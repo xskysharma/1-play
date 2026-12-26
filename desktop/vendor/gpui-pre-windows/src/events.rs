@@ -27,6 +27,8 @@ pub(crate) const WM_GPUI_DOCK_MENU_ACTION: u32 = WM_USER + 4;
 pub(crate) const WM_GPUI_FORCE_UPDATE_WINDOW: u32 = WM_USER + 5;
 pub(crate) const WM_GPUI_KEYBOARD_LAYOUT_CHANGED: u32 = WM_USER + 6;
 pub(crate) const WM_GPUI_GPU_DEVICE_LOST: u32 = WM_USER + 7;
+/// Stream Tube patch: a window's answer to `WM_GPUI_GPU_DEVICE_LOST` when it has to be asked again.
+pub(crate) const DEVICE_NOT_BACK: isize = 7;
 pub(crate) const WM_GPUI_DISPLAYS_CHANGED: u32 = WM_USER + 10;
 
 const SIZE_MOVE_LOOP_TIMER_ID: usize = 1;
@@ -1405,14 +1407,15 @@ impl WindowsWindowInner {
         }
         let devices = lparam.0 as *const DirectXDevices;
         let devices = unsafe { &*devices };
-        if let Err(err) = self
-            .state
-            .renderer
-            .borrow_mut()
-            .handle_device_lost(&devices)
-        {
-            panic!("Device lost: {err}");
+        // Stream Tube patch: no panic, the vsync thread asks again.
+        let Ok(mut renderer) = self.state.renderer.try_borrow_mut() else {
+            return Some(DEVICE_NOT_BACK);
+        };
+        if let Err(err) = renderer.handle_device_lost(&devices) {
+            log::error!("a window could not take the new graphics device: {err:#}");
+            return Some(DEVICE_NOT_BACK);
         }
+        drop(renderer);
         // Make sure the first `draw_window` after recovery (whether it comes
         // from the forced WM_GPUI_FORCE_UPDATE_WINDOW or a stray WM_PAINT in
         // between) is treated as a forced render so it both clears

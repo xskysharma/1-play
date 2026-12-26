@@ -25,6 +25,9 @@ pub struct VideoItem {
     /// Only channel members can watch it (youtube.com's green "Members only" label).
     #[serde(default)]
     pub is_members_only: bool,
+    /// 4320 or 2160 where the list itself says that the video comes in 8K or 4K, else 0.
+    #[serde(default)]
+    pub quality: u32,
     /// youtube.com's "Not interested" feedback token from this item's menu. It
     /// is tied to the session that fetched the page, so it is never saved.
     #[serde(skip)]

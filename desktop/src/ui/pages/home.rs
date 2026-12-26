@@ -581,10 +581,7 @@ impl Render for HomePage {
         let width = content_width(cx);
         let (columns, card_width) = grid_columns(width, 340.0, rem);
         let mut chips: Vec<AnyElement> = vec![
-            pill("chip-spare", Some("timer"), "Time to spare", cx).h(rems(2.25)).bg(p.wash(0.30))
-                .on_click(|_, window, cx| crate::ui::app::open_spare(window, cx))
-                .into_any_element(),
-            chip(
+            tab_chip(
                 "chip-all",
                 if !crate::incognito::active() && (crate::api::auth::signed_in() || crate::api::web::connected() || store::follows_any()) {
                     t("All")
@@ -604,7 +601,7 @@ impl Render for HomePage {
         ];
         if !crate::incognito::active() {
             chips.push(
-                chip("chip-recent", t("Recently uploaded"), self.chip == RECENT, cx)
+                tab_chip("chip-recent", t("Recently uploaded"), self.chip == RECENT, cx)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.chip = RECENT;
                         this.load(cx);
@@ -615,7 +612,7 @@ impl Render for HomePage {
         if !s.hide_explore {
             for (i, (name, _)) in EXPLORE.iter().enumerate() {
                 chips.push(
-                    chip_with(SharedString::from(format!("chip-{i}")), ["music", "gaming", "news", "sports", "live", "fashion", "learning"].get(i).copied(), t(name), self.chip == i + 1, cx)
+                    tab_chip(SharedString::from(format!("chip-{i}")), t(name), self.chip == i + 1, cx)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.chip = i + 1;
                             this.load(cx);
@@ -633,6 +630,14 @@ impl Render for HomePage {
                     .into_any_element(),
             );
         }
+        // at the end, on its own: it is a tool, not a category
+        chips.push(
+            tab_chip("chip-spare", t("Time to spare"), false, cx)
+                .gap_2()
+                .child(icon("timer").size_4().text_color(p.tint))
+                .on_click(|_, window, cx| crate::ui::app::open_spare(window, cx))
+                .into_any_element(),
+        );
         let message = |content: AnyElement| {
             div().absolute().inset_0().px_6().pt_2().pb_24().child(content).into_any_element()
         };
@@ -669,7 +674,8 @@ impl Render for HomePage {
             .size_full()
             .flex()
             .flex_col()
-            .child(chip_row("home-chips", &self.chip_scroll, chips, cx.entity_id(), cx).py_3().bg(p.pane))
+            .child(chip_row("home-chips", &self.chip_scroll, chips, cx.entity_id(), cx).pt_2p5().pb_2().bg(p.pane))
+            .child(liquid::groove(&p).mx_6())
             .child(liquid::arrive(div().flex_1().min_h_0().w_full().child(scroll_viewport("home-scroll", &self.scroll, body, window, cx)), "home-feed", 1))
     }
 }

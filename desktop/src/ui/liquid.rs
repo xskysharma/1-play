@@ -444,6 +444,108 @@ pub fn voice_bead(id: &'static str, size: f32, cx: &App) -> Stateful<Div> {
         .child(icon("mic-wave").size(rems(size * 0.62)).text_color(p.on_accent))
 }
 
+/// The line between two parts: a groove cut into the glass that fades out towards both ends.
+pub fn groove(p: &Pal) -> Div {
+    let (dark, lit) = if p.dark { (black().opacity(0.45), white().opacity(0.13)) } else { (black().opacity(0.13), white().opacity(0.95)) };
+    let half = |c: Hsla, left: bool| {
+        let (a, b) = if left { (c.opacity(0.), c) } else { (c, c.opacity(0.)) };
+        div().flex_1().h_full().bg(linear_gradient(90., linear_color_stop(a, 0.), linear_color_stop(b, 1.)))
+    };
+    let line = |c: Hsla| div().flex().w_full().h(px(1.)).child(half(c, true)).child(half(c, false));
+    div().flex().flex_col().flex_none().h(px(2.)).child(line(dark)).child(line(lit))
+}
+
+/// How far something has come, as a capsule of glass that fills with light: a groove pressed into the
+/// page, a body with a bright upper edge, and a bead at its head. It glides from one value to the next
+/// and asks for frames only until it is there. `tall` is its height in px; from 20 on it says how far.
+pub fn capsule(id: impl Into<SharedString>, done: f32, tall: f32, still: bool, cx: &App) -> Div {
+    let p = pal(cx);
+    let done = if done.is_finite() { done.clamp(0., 1.) } else { 0. };
+    let pad = if tall >= 14. { 3. } else { 0. };
+    let inner = tall - pad * 2.;
+    let body = if still { linear_gradient(180., linear_color_stop(p.text3, 0.), linear_color_stop(p.text3.opacity(0.75), 1.)) } else { p.sheen() };
+    let fill = div()
+        .relative()
+        .flex_none()
+        .h_full()
+        .min_w(px(inner))
+        .rounded_full()
+        .bg(body)
+        .shadow(vec![edge(white().opacity(0.55), 0., 1.), edge(black().opacity(0.18), 0., -1.)])
+        // the light along the upper half
+        .when(inner >= 8., |d| d.child(div().absolute().top(px(inner * 0.14)).left(px(inner * 0.4)).right(px(inner * 0.4)).h(px(inner * 0.28)).rounded_full().bg(white().opacity(0.30))))
+        // the bead at its head
+        .when(inner >= 12. && !still, |d| {
+            d.child(div().absolute().top(px(inner * 0.18)).bottom(px(inner * 0.18)).right(px(inner * 0.18)).w(px(inner * 0.64)).rounded_full().bg(white().opacity(0.92)).shadow(vec![soft(black().opacity(0.30), 1., 3., 0.)]))
+        });
+    let groove = if p.dark { black().opacity(0.34) } else { black().opacity(0.08) };
+    div()
+        .relative()
+        .w_full()
+        .h(px(tall))
+        .p(px(pad))
+        .rounded_full()
+        .bg(groove)
+        .when(tall >= 8., |d| d.shadow(p.engraved()))
+        .child(fill.with_spring(id.into(), SpringAnimation::new(SpringConfig::new(120., 24., 1.)).to(done).with_epsilon(0.002), |d, v| d.w(relative(v.clamp(0., 1.)))))
+        .when(tall >= 20., |d| {
+            // on the side that has more room, so it is never cut in two by the head of the light
+            let left = done > 0.5;
+            d.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .px(px(tall * 0.55))
+                    .flex()
+                    .items_center()
+                    .when(!left, |d| d.justify_end())
+                    .text_size(px(tall * 0.46))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(if left && !still { p.on_accent } else { p.text })
+                    .child(format!("{:.0}%", done * 100.)),
+            )
+        })
+}
+
+/// How sharp a picture is, as a small raised plate: metal for 8K and HD, enamel for 4K and 1440p.
+pub fn quality_plate(height: u32, large: bool) -> Option<Div> {
+    let (name, top, mid, low, side, ink): (_, u32, u32, u32, u32, u32) = match height {
+        4000.. => ("8K", 0xfff0bf, 0xf6c244, 0xd08a12, 0x7a4b04, 0x2e1b00),
+        2000.. => ("4K", 0x8cc8ff, 0x2f7df0, 0x1a50c4, 0x0b2a72, 0xffffff),
+        1300.. => ("1440p", 0xc9b4ff, 0x7d57e8, 0x5230b8, 0x2a1569, 0xffffff),
+        1000.. => ("1080p", 0xffffff, 0xd3dce9, 0xa3b0c5, 0x5c6a82, 0x17223a),
+        700.. => ("720p", 0xffffff, 0xd3dce9, 0xa3b0c5, 0x5c6a82, 0x17223a),
+        _ => return None,
+    };
+    let (deep, high, size) = if large { (2.5, 22., 12.5) } else { (2., 16., 10.) };
+    let color = |c: u32| Hsla::from(rgb(c));
+    Some(
+        div()
+            .relative()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .h(px(high))
+            .px(px(if large { 8. } else { 5. }))
+            .rounded(px(if large { 7. } else { 5. }))
+            .bg(linear_gradient(180., linear_color_stop(color(top), 0.), linear_color_stop(over(color(mid).opacity(0.65), color(low)), 0.75)))
+            .shadow(vec![
+                // its side, then what it throws on the picture
+                BoxShadow { color: color(side), offset: point(px(0.), px(deep)), blur_radius: px(0.), spread_radius: px(0.), inset: false },
+                soft(black().opacity(0.45), deep + 2., 6., 0.),
+                edge(white().opacity(0.85), 0., 1.),
+                edge(white().opacity(0.25), 1., 0.),
+                edge(black().opacity(0.18), 0., -1.),
+            ])
+            .text_size(px(size))
+            .line_height(px(high))
+            .font_weight(FontWeight::BLACK)
+            .text_color(color(ink))
+            .child(name),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

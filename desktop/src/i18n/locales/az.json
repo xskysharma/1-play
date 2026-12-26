@@ -410,7 +410,7 @@
   "MP4 (H.264 + AAC, 720p)": "MP4 (H.264 + AAC, 720p)",
   "MP4 (H.264 + AAC, 480p)": "MP4 (H.264 + AAC, 480p)",
   "MP4 (H.264 + AAC, 360p)": "MP4 (H.264 + AAC, 360p)",
-  "Best available (up to 4K, large files)": "Ən yaxşı mövcud (4K-a qədər, böyük fayllar)",
+  "Best available (up to 8K, large files)": "Ən yaxşı mövcud (8K-a qədər, böyük fayllar)",
   "Up to 720p": "720p-ə qədər",
   "Up to 480p": "480p-ə qədər",
   "Save video to…": "Videonu _Buraya Qeyd Et",
@@ -1130,5 +1130,13 @@
   "No videos yet": "Hələ video yoxdur",
   "Folder unavailable": "Qovluq əlçatan deyil",
   "The connection stopped sending the video.": "Bağlantı videonu göndərməyi dayandırdı.",
-  "1 file on this computer": "Bu kompüterdə 1 fayl"
+  "1 file on this computer": "Bu kompüterdə 1 fayl",
+  "Up to 4K": "4K-ə qədər",
+  "Up to 8K": "8K-ə qədər",
+  "Up to 1440p": "1440p-ə qədər",
+  "Quad HD": "Quad HD",
+  "Ultra HD": "Ultra HD",
+  "Recent searches": "Son axtarışlar",
+  "Suggestions": "Təkliflər",
+  "Go to": "Keçid"
 }

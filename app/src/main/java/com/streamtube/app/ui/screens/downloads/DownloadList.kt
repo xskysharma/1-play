@@ -55,6 +55,13 @@ internal fun statusText(d: DownloadEntity, pace: Pace? = null): String = when (d
     else -> d.status
 }
 
+/** The height in a download's label, such as "2160p60 MP4" or "4K", or 0. */
+internal fun sharpness(label: String): Int = when {
+    label.startsWith("8K") -> 4320
+    label.startsWith("4K") -> 2160
+    else -> Regex("(\\d{3,4})p").find(label)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+}
+
 internal fun percent(d: DownloadEntity) = "${(d.progress * 100).toInt().coerceIn(0, 100)}%"
 
 internal fun timeLeft(seconds: Long): String = when {

@@ -57,6 +57,9 @@ half4 main(float2 at) {
     half4 c = content.eval(clamp(at + by, float2(0.5), size - 0.5));
     c.r = content.eval(clamp(at + by * 1.10, float2(0.5), size - 0.5)).r;
     c.b = content.eval(clamp(at + by * 0.90, float2(0.5), size - 0.5)).b;
+    // Frosted glass gathers the colours behind it: a little stronger than they are, at the same brightness.
+    float grey = dot(c.rgb, half3(0.2126, 0.7152, 0.0722));
+    c.rgb = half3(grey) + (c.rgb - half3(grey)) * 1.45;
     float edge = smoothstep(0.80, 1.0, slope);
     float lit = pow(abs(dot(n, normalize(float2(-0.55, -0.85)))), 2.5);
     c.rgb += half3(edge * (0.05 + 0.26 * lit) * mix(0.6, 1.0, dark));
@@ -106,9 +109,9 @@ fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = 
                     if (lens != null && Build.VERSION.SDK_INT >= 33) renderEffect = lens.at(size.width, size.height, corner.toPx(), density)
                 }
                 .hazeEffect(state) {
-                    blurRadius = if (writing) 7.dp else 5.dp
+                    blurRadius = if (writing) 18.dp else 12.dp
                     noiseFactor = 0f
-                    inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(0.5f)
+                    inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(0.4f)
                     backgroundColor = base
                     tints = listOf(HazeTint(base.copy(alpha = liquidTint(look, writing))))
                     fallbackTint = HazeTint(base.copy(alpha = 0.95f))

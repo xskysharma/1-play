@@ -181,6 +181,11 @@ fun VideoThumbnail(
                 }
             }
         }
+        // Only what stands out is said on the picture: 1440p, 4K and 8K, where it is known.
+        if (showBadges && !video.isLive && !LocalTelevision.current) {
+            val sharp = com.streamtube.app.data.innertube.QualityBadges.of(video.id)
+            if (sharp >= 1300) QualityTag(sharp, Modifier.align(Alignment.BottomStart).padding(start = 9.dp, bottom = if (progress > 0.01f) 13.dp else 9.dp))
+        }
         if (progress > 0.01f) {
             // How far it was watched, as a thin thread that keeps clear of the round corners.
             Box(Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 5.dp).fillMaxWidth().height(3.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color.White.copy(alpha = 0.38f))) {

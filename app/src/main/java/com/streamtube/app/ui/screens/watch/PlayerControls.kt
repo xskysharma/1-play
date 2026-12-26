@@ -138,6 +138,7 @@ fun PlayerControls(
     onToggleFullscreen: () -> Unit,
     onCollapse: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenQuality: () -> Unit = onOpenSettings,
     onOpenChapters: () -> Unit,
     modifier: Modifier = Modifier,
     /** Like, dislike, comments, save and share, under the seek bar in fullscreen (as on YouTube). */
@@ -492,6 +493,10 @@ fun PlayerControls(
                                 hostActivity.listenInBackground()
                             }
                         }
+                        // How sharp the picture is right now; a tap leads to the other qualities.
+                        if (!state.audioOnly && state.playingQuality > 0 && controlWidth >= 300.dp) Box(
+                            Modifier.height(40.dp).clip(CircleShape).clickable(onClickLabel = "Choose the quality") { interaction++; onOpenQuality() }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center,
+                        ) { com.streamtube.app.ui.components.QualityTag(state.playingQuality, exact = true) }
                         GlassButton(Icons.Rounded.Tune, "Settings", if (fullscreen) 42.dp else 38.dp, glass = false, bead = 34.dp) { interaction++; onOpenSettings() }
                     }
                 }

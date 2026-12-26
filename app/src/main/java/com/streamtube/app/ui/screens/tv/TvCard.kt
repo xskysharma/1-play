@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.tv
 
+import com.streamtube.app.ui.components.QualityTag
 import android.view.KeyEvent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing

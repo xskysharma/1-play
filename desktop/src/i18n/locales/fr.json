@@ -410,7 +410,7 @@
   "MP4 (H.264 + AAC, 720p)": "MP4 (H.264 + AAC, 720p)",
   "MP4 (H.264 + AAC, 480p)": "MP4 (H.264 + AAC, 480p)",
   "MP4 (H.264 + AAC, 360p)": "MP4 (H.264 + AAC, 360p)",
-  "Best available (up to 4K, large files)": "Meilleur disponible (jusqu'à 4K, fichiers volumineux)",
+  "Best available (up to 8K, large files)": "Meilleur disponible (jusqu'à 8K, fichiers volumineux)",
   "Up to 720p": "Jusqu'à 720p",
   "Up to 480p": "Jusqu'à 480p",
   "Save video to…": "Enregistrer la vidéo…",
@@ -1130,5 +1130,13 @@
   "No videos yet": "Aucune vidéo pour le moment",
   "Folder unavailable": "Dossier indisponible",
   "The connection stopped sending the video.": "La connexion n'envoie plus la vidéo.",
-  "1 file on this computer": "1 fichier sur cet ordinateur"
+  "1 file on this computer": "1 fichier sur cet ordinateur",
+  "Up to 4K": "Jusqu'à 4K",
+  "Up to 8K": "Jusqu'à 8K",
+  "Up to 1440p": "Jusqu'à 1440p",
+  "Quad HD": "Quad HD",
+  "Ultra HD": "Ultra HD",
+  "Recent searches": "Recherches récentes",
+  "Suggestions": "Suggestions",
+  "Go to": "Aller à"
 }

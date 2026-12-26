@@ -44,8 +44,9 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.streamtube.app.ui.components.GlassSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
+import com.streamtube.app.ui.components.Slider
+import com.streamtube.app.ui.components.Switch
+import com.streamtube.app.ui.components.Grouped
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -77,9 +78,9 @@ fun PlayerSettingsSheet(
     onZoom: (Boolean) -> Unit,
     showStats: Boolean,
     onStats: (Boolean) -> Unit,
-    onDismiss: () -> Unit,
+    startAtQuality: Boolean = false, onDismiss: () -> Unit,
 ) {
-    var page by remember { mutableStateOf(Page.Main) }
+    var page by remember { mutableStateOf(if (startAtQuality) Page.Quality else Page.Main) }
     val container = com.streamtube.app.ui.LocalContainer.current
     val settings = com.streamtube.app.ui.LocalSettings.current
     val actions = com.streamtube.app.ui.LocalActions.current
@@ -113,13 +114,16 @@ fun PlayerSettingsSheet(
             Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(top = if (isLandscape) 6.dp else 0.dp, bottom = if (isLandscape) 6.dp else 12.dp)) {
                 when (p) {
                     Page.Main -> {
-                        if (!state.audioOnly && state.qualities.isNotEmpty()) MenuRow(Icons.Outlined.Tune, "Quality", state.qualitySummary, isLandscape) { page = Page.Quality }
+                        Grouped {
+                        if (!state.audioOnly && state.qualities.isNotEmpty()) MenuRow(Icons.Outlined.Tune, "Quality", if (state.selectedQuality == 0) "Auto" else if (state.playingQuality == state.selectedQuality) "" else state.qualitySummary, isLandscape, state.playingQuality) { page = Page.Quality }
                         if (state.current?.isLive != true) MenuRow(Icons.Outlined.Speed, "Playback speed", if (state.speed == 1f) "Normal" else Format.speed(state.speed), isLandscape) { page = Page.Speed }
                         MenuRow(Icons.Outlined.ClosedCaption, "Captions", state.captions.firstOrNull { it.id == state.selectedCaption }?.label ?: if (state.captions.isEmpty()) "Unavailable" else "Off", isLandscape) {
                             if (state.captions.isNotEmpty()) page = Page.Captions
                         }
                         if (state.details?.captions?.isNotEmpty() == true) MenuRow(Icons.Outlined.Translate, "Translate captions", target?.let { com.streamtube.app.data.captions.CaptionTranslator.languageName(it) } ?: "Off", isLandscape) { page = Page.Translate }
                         if (state.audioTracks.size > 1) MenuRow(Icons.AutoMirrored.Outlined.VolumeUp, "Audio track", state.audioTracks.firstOrNull { it.id == state.selectedAudio }?.label ?: "Default", isLandscape) { page = Page.Audio }
+                        }
+                        Grouped {
                         ToggleRow(Icons.Outlined.PlayCircleOutline, "Autoplay next video", settings.autoplayNext, isLandscape) { set(K.autoplayNext, it) }
                         ToggleRow(Icons.Outlined.Loop, "Loop video", state.loop, isLandscape) { manager.setLoop(it) }
                         if (!com.streamtube.app.ui.LocalTelevision.current) {
@@ -128,9 +132,13 @@ fun PlayerSettingsSheet(
                                 manualSilence, isLandscape) { manager.calls.setManual(it) }
                         }
                         if (!silent && state.current?.isLive != true) ToggleRow(Icons.Outlined.Headphones, "Audio only", state.audioOnly, isLandscape) { manager.setAudioOnly(it); onDismiss() }
+                        }
+                        Grouped {
                         ToggleRow(Icons.Outlined.GraphicEq, "Skip silence", settings.skipSilence, isLandscape) { set(K.skipSilence, it) }
                         MenuRow(Icons.AutoMirrored.Outlined.VolumeUp, "Volume boost", if (settings.volumeBoost > 0) "+${settings.volumeBoost} dB" else "Off", isLandscape) { page = Page.Boost }
                         MenuRow(Icons.Outlined.Equalizer, "Equaliser", SoundPreset.of(settings.equaliser).label, isLandscape) { page = Page.Equaliser }
+                        }
+                        Grouped {
                         if (!state.audioOnly) MenuRow(Icons.Outlined.PhotoCamera, "Save a screenshot", "", isLandscape) {
                             saveScreenshot(container.scope, context, manager, state.current?.title.orEmpty(), actions); onDismiss()
                         }
@@ -141,6 +149,7 @@ fun PlayerSettingsSheet(
                             else -> "Off"
                         }, isLandscape) { page = Page.Sleep }
                         ToggleRow(Icons.Outlined.Info, "Stats for nerds", showStats, isLandscape) { onStats(it); onDismiss() }
+                        }
                     }
                     Page.Quality -> {
                         Header("Quality", isLandscape) { page = Page.Main }
@@ -154,11 +163,13 @@ fun PlayerSettingsSheet(
                             Text("$actual, ${state.selectedQuality}p $status", Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        Grouped {
                         Choice("Auto", "Adjusts to your connection", state.selectedQuality == 0, isLandscape) { manager.pickQuality(0); onDismiss() }
                         state.qualities.forEach { q ->
                             Choice(q.label, if (q.height >= 4320) "8K" else if (q.height >= 2160) "4K" else if (q.height >= 1440) "2K" else if (q.height >= 720) "HD" else null, state.selectedQuality == q.height, isLandscape, q.height) {
                                 manager.pickQuality(q.height); onDismiss()
                             }
+                        }
                         }
                         if (state.tooLarge.isNotEmpty()) Text(
                             "This video also comes in ${state.tooLarge.joinToString(" and ") { h -> if (h >= 4320) "8K" else if (h >= 2160) "4K" else "${h}p" }}, which this device can't decode.",
@@ -172,14 +183,16 @@ fun PlayerSettingsSheet(
                             Text(Format.speed(custom), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.align(Alignment.CenterHorizontally))
                             Slider(value = custom, onValueChange = { custom = (Math.round(it * 20) / 20f) }, valueRange = 0.25f..4f, onValueChangeFinished = { manager.setSpeed(custom) })
                         }
-                        listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 3f).forEach { s ->
+                        Grouped { listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 3f).forEach { s ->
                             Choice(if (s == 1f) "Normal" else Format.speed(s), null, state.speed == s, isLandscape) { manager.setSpeed(s); onDismiss() }
-                        }
+                        } }
                     }
                     Page.Captions -> {
                         Header("Captions", isLandscape) { page = Page.Main }
+                        Grouped {
                         Choice("Off", null, state.selectedCaption == null, isLandscape) { manager.selectCaption(null); onDismiss() }
                         state.captions.forEach { c -> Choice(c.label, null, state.selectedCaption == c.id, isLandscape) { manager.selectCaption(c.id); onDismiss() } }
+                        }
                     }
                     Page.Translate -> {
                         Header("Translate captions", isLandscape) { page = Page.Main }
@@ -187,32 +200,36 @@ fun PlayerSettingsSheet(
                             "Translated on this phone. A language is downloaded once (about 30 MB).",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
                         )
-                        Choice("Off", null, target == null, isLandscape) { container.translator.stop(); onDismiss() }
                         val languages = remember {
                             val first = listOf(settings.translateTo, java.util.Locale.getDefault().language)
                             com.streamtube.app.data.captions.CaptionTranslator.languages().sortedBy { l -> first.indexOf(l.first).let { if (it < 0) 9 else it } }
                         }
-                        languages.forEach { (code, name) -> Choice(name, null, target == code, isLandscape) { translate(code); onDismiss() } }
+                        Grouped {
+                            Choice("Off", null, target == null, isLandscape) { container.translator.stop(); onDismiss() }
+                            languages.forEach { (code, name) -> Choice(name, null, target == code, isLandscape) { translate(code); onDismiss() } }
+                        }
                     }
                     Page.Boost -> {
                         Header("Volume boost", isLandscape) { page = Page.Main }
-                        listOf(0, 3, 6, 9, 12, 15).forEach { db ->
+                        Grouped { listOf(0, 3, 6, 9, 12, 15).forEach { db ->
                             Choice(if (db == 0) "Off" else "+$db dB", if (db >= 12) "May distort" else null, settings.volumeBoost == db, isLandscape) { set(K.volumeBoost, db); onDismiss() }
-                        }
+                        } }
                     }
                     Page.Equaliser -> {
                         Header("Equaliser", isLandscape) { page = Page.Main }
-                        SoundPreset.entries.forEach { p -> Choice(p.label, p.detail, settings.equaliser == p.key, isLandscape) { set(K.equaliser, p.key); onDismiss() } }
+                        Grouped { SoundPreset.entries.forEach { p -> Choice(p.label, p.detail, settings.equaliser == p.key, isLandscape) { set(K.equaliser, p.key); onDismiss() } } }
                     }
                     Page.Audio -> {
                         Header("Audio track", isLandscape) { page = Page.Main }
-                        state.audioTracks.forEach { a -> Choice(a.label, null, state.selectedAudio == a.id, isLandscape) { manager.selectAudio(a.id); onDismiss() } }
+                        Grouped { state.audioTracks.forEach { a -> Choice(a.label, null, state.selectedAudio == a.id, isLandscape) { manager.selectAudio(a.id); onDismiss() } } }
                     }
                     Page.Sleep -> {
                         Header("Sleep timer", isLandscape) { page = Page.Main }
+                        Grouped {
                         Choice("Off", null, state.sleepAt == 0L && !state.sleepAtEnd, isLandscape) { manager.setSleepTimer(0); onDismiss() }
                         listOf(10, 15, 20, 30, 45, 60).forEach { m -> Choice("$m minutes", null, false, isLandscape) { manager.setSleepTimer(m); onDismiss() } }
                         Choice("End of video", null, state.sleepAtEnd, isLandscape) { manager.setSleepTimer(-1); onDismiss() }
+                        }
                     }
                 }
             }
@@ -230,11 +247,12 @@ private fun Header(title: String, compact: Boolean = false, onBack: () -> Unit) 
 }
 
 @Composable
-private fun MenuRow(icon: ImageVector, title: String, value: String, compact: Boolean = false, onClick: () -> Unit) {
+private fun MenuRow(icon: ImageVector, title: String, value: String, compact: Boolean = false, quality: Int = 0, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = if (compact) 8.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null)
         Spacer(Modifier.width(20.dp))
         Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        if (quality > 0) com.streamtube.app.ui.components.QualityTag(quality, Modifier.padding(end = 8.dp), exact = true)
         Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -256,7 +274,7 @@ private fun Choice(title: String, badge: String?, selected: Boolean, compact: Bo
         Icon(Icons.Filled.Check, null, Modifier.size(22.dp), tint = if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent)
         Spacer(Modifier.width(20.dp))
         Text(title, style = MaterialTheme.typography.bodyLarge)
-        if (badge != null && quality > 0 && com.streamtube.app.ui.LocalTelevision.current) com.streamtube.app.ui.screens.tv.QualityTag(quality, Modifier.padding(start = 12.dp))
+        if (badge != null && quality > 0) com.streamtube.app.ui.components.QualityTag(quality, Modifier.padding(start = 12.dp))
         else if (badge != null) {
             Spacer(Modifier.width(6.dp))
             Text(badge, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)

@@ -194,59 +194,77 @@ mod platform {
     use gpui_kit::Window;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows::Win32::Foundation::HWND;
-    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
+    use std::sync::mpsc::{Sender, channel};
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+    };
     use windows::Win32::UI::Shell::{
         ITaskbarList3, TBPF_INDETERMINATE, TBPF_NOPROGRESS, TBPF_NORMAL, TBPF_PAUSED, TaskbarList,
     };
 
+    /// The taskbar belongs to Explorer, and a call waits until Explorer answers. All of them are made
+    /// on a thread of their own, so a busy Explorer never holds up the window.
     pub(super) struct Backend {
-        hwnd: HWND,
-        taskbar: ITaskbarList3,
+        tell: Sender<ProgressState>,
     }
 
     impl Backend {
         pub(super) fn new(window: &Window) -> Option<Self> {
             let handle = HasWindowHandle::window_handle(window).ok()?;
             let RawWindowHandle::Win32(win32) = handle.as_raw() else { return None };
-            let hwnd = HWND(win32.hwnd.get() as _);
-            let taskbar: ITaskbarList3 =
-                unsafe { CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER) }.ok()?;
-            // SAFETY: `HrInit` must be called once before any taskbar progress method.
-            unsafe { taskbar.HrInit() }.ok()?;
-            Some(Self { hwnd, taskbar })
+            let hwnd = win32.hwnd.get();
+            let (tell, told) = channel::<ProgressState>();
+            std::thread::Builder::new()
+                .name("taskbar".into())
+                .spawn(move || {
+                    let hwnd = HWND(hwnd as _);
+                    // SAFETY: COM is started on this thread before it is used, and the object never leaves it.
+                    let taskbar: ITaskbarList3 = unsafe {
+                        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+                        match CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER) {
+                            Ok(t) => t,
+                            Err(_) => return,
+                        }
+                    };
+                    // SAFETY: `HrInit` must be called once before any taskbar progress method.
+                    if unsafe { taskbar.HrInit() }.is_err() {
+                        return;
+                    }
+                    while let Ok(mut state) = told.recv() {
+                        // only the newest state counts
+                        while let Ok(newer) = told.try_recv() {
+                            state = newer;
+                        }
+                        apply(&taskbar, hwnd, state);
+                    }
+                })
+                .ok()?;
+            Some(Self { tell })
         }
 
         pub(super) fn apply(&mut self, state: ProgressState) {
-            // SAFETY: `self.hwnd` is the main window on this thread and `self.taskbar`
-            // was initialized via `HrInit`. Setting value before state ensures `TBPF_PAUSED`
-            // is not reverted to `TBPF_NORMAL` when transitioning from `TBPF_NOPROGRESS`.
-            unsafe {
-                match state {
-                    ProgressState::None => {
-                        let _ = self.taskbar.SetProgressState(self.hwnd, TBPF_NOPROGRESS);
-                    }
-                    ProgressState::Indeterminate => {
-                        let _ = self.taskbar.SetProgressState(self.hwnd, TBPF_INDETERMINATE);
-                    }
-                    ProgressState::Playing(v) => {
-                        let _ = self
-                            .taskbar
-                            .SetProgressValue(self.hwnd, u64::from(v), u64::from(PROGRESS_SCALE));
-                        let _ = self.taskbar.SetProgressState(self.hwnd, TBPF_NORMAL);
-                    }
-                    ProgressState::Paused(v) => {
-                        let _ = self
-                            .taskbar
-                            .SetProgressValue(self.hwnd, u64::from(v), u64::from(PROGRESS_SCALE));
-                        let _ = self.taskbar.SetProgressState(self.hwnd, TBPF_PAUSED);
-                    }
-                }
-            }
+            let _ = self.tell.send(state);
         }
 
         pub(super) fn shutdown(&mut self) -> std::future::Ready<()> {
             self.apply(ProgressState::None);
             std::future::ready(())
+        }
+    }
+
+    fn apply(taskbar: &ITaskbarList3, hwnd: HWND, state: ProgressState) {
+        // SAFETY: a window handle that is gone only makes these calls fail. The value goes before the
+        // state, so that `TBPF_PAUSED` is not turned back into `TBPF_NORMAL`.
+        unsafe {
+            let flag = match state {
+                ProgressState::None => TBPF_NOPROGRESS,
+                ProgressState::Indeterminate => TBPF_INDETERMINATE,
+                ProgressState::Playing(v) | ProgressState::Paused(v) => {
+                    let _ = taskbar.SetProgressValue(hwnd, u64::from(v), u64::from(PROGRESS_SCALE));
+                    if matches!(state, ProgressState::Paused(_)) { TBPF_PAUSED } else { TBPF_NORMAL }
+                }
+            };
+            let _ = taskbar.SetProgressState(hwnd, flag);
         }
     }
 }

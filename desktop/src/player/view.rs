@@ -2733,6 +2733,26 @@ impl PlayerView {
                         }),
                 )
             })
+            // how sharp the picture is right now; a click opens the choice
+            .when(bar_w >= 420. && !pl_audio_only, |d| {
+                d.children(crate::ui::liquid::quality_plate(self.player.read(cx).current_height(), true).map(|plate| {
+                    div()
+                        .id("c-quality")
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .px_1p5()
+                        .cursor_pointer()
+                        .when(self.menu.is_none(), |b| b.tooltip(|window, cx| component::tooltip::Tooltip::new(translate("Quality")).build(window, cx)))
+                        .child(plate)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            cx.stop_propagation();
+                            let just_closed = this.menu_closed_at.elapsed() < std::time::Duration::from_millis(400);
+                            this.menu = if this.menu.is_some() || just_closed { None } else { Some(Menu::Quality) };
+                            cx.notify();
+                        }))
+                }))
+            })
             .child(ctl_btn("c-settings", "settings").when(self.menu.is_none(), |b| b.tooltip(|window, cx| component::tooltip::Tooltip::new(translate("Settings")).build(window, cx))).on_click(cx.listener(|this, _, _, cx| {
                 // a mouse-down here already closed an open menu (outside click); don't reopen it
                 let just_closed = this.menu_closed_at.elapsed() < std::time::Duration::from_millis(400);
@@ -3090,6 +3110,7 @@ impl PlayerView {
                 for (q, fps) in quals {
                     panel = panel.child(
                         row(SharedString::from(format!("q-{q}")), None, quality_label(q, fps), None, q == missed.map_or(cur, |(_, now)| now))
+                            .children(crate::ui::liquid::quality_plate(q, false))
                             .on_click(cx.listener(move |t, _, _, cx| {
                                 t.menu = None;
                                 // set_quality keeps it as the default only when "Remember last quality" is on

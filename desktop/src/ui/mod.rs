@@ -627,6 +627,23 @@ pub fn chip_with(id: impl Into<ElementId>, art: Option<&str>, label: impl Into<S
         .child(label.into())
 }
 
+/// A category at the top of a page: a plain word, and a pill of glass once it is chosen.
+pub fn tab_chip(id: impl Into<ElementId>, label: impl Into<SharedString>, active: bool, cx: &App) -> Stateful<Div> {
+    let p = pal(cx);
+    div()
+        .id(id.into())
+        .flex()
+        .flex_none()
+        .items_center()
+        .px(rems(0.9375))
+        .h(rems(2.125))
+        .rounded_full()
+        .text_sm()
+        .cursor_pointer()
+        .map(|d| if active { p.filled(d).font_weight(FontWeight::SEMIBOLD) } else { d.font_weight(FontWeight::MEDIUM).text_color(p.text2).hover(move |s| s.bg(p.hover).text_color(p.text)).active(move |s| s.bg(p.pressed())) })
+        .child(label.into())
+}
+
 pub fn spinner(cx: &App) -> impl IntoElement {
     let p = pal(cx);
     div()

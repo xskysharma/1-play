@@ -410,7 +410,7 @@
   "MP4 (H.264 + AAC, 720p)": "MP4（H.264 + AAC、720p）",
   "MP4 (H.264 + AAC, 480p)": "MP4（H.264 + AAC、480p）",
   "MP4 (H.264 + AAC, 360p)": "MP4（H.264 + AAC、360p）",
-  "Best available (up to 4K, large files)": "最高の画質 (最大 4K, 大ファイル)",
+  "Best available (up to 8K, large files)": "最高の画質 (最大 8K, 大ファイル)",
   "Up to 720p": "720pまで",
   "Up to 480p": "480pまで",
   "Save video to…": "動画を保存先...",
@@ -1130,5 +1130,13 @@
   "No videos yet": "動画はまだありません",
   "Folder unavailable": "フォルダーを利用できません",
   "The connection stopped sending the video.": "接続が途切れ、動画を受信できなくなりました。",
-  "1 file on this computer": "このパソコンに1個のファイル"
+  "1 file on this computer": "このパソコンに1個のファイル",
+  "Up to 4K": "最大4K",
+  "Up to 8K": "最大8K",
+  "Up to 1440p": "最大1440p",
+  "Quad HD": "Quad HD",
+  "Ultra HD": "Ultra HD",
+  "Recent searches": "最近の検索",
+  "Suggestions": "候補",
+  "Go to": "移動先"
 }

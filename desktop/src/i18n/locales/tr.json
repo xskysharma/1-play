@@ -410,7 +410,7 @@
   "MP4 (H.264 + AAC, 720p)": "MP4 (H.264 + AAC, 720p)",
   "MP4 (H.264 + AAC, 480p)": "MP4 (H.264 + AAC, 480p)",
   "MP4 (H.264 + AAC, 360p)": "MP4 (H.264 + AAC, 360p)",
-  "Best available (up to 4K, large files)": "En yüksek kalite (4K'ya kadar, büyük dosya)",
+  "Best available (up to 8K, large files)": "En yüksek kalite (8K'ya kadar, büyük dosya)",
   "Up to 720p": "720p'ye kadar",
   "Up to 480p": "480p'ye kadar",
   "Save video to…": "Videoyu şuraya kaydet…",
@@ -1130,5 +1130,13 @@
   "No videos yet": "Henüz video yok",
   "Folder unavailable": "Klasör kullanılamıyor",
   "The connection stopped sending the video.": "Bağlantı videoyu göndermeyi durdurdu.",
-  "1 file on this computer": "Bu bilgisayarda 1 dosya"
+  "1 file on this computer": "Bu bilgisayarda 1 dosya",
+  "Up to 4K": "En fazla 4K",
+  "Up to 8K": "En fazla 8K",
+  "Up to 1440p": "En fazla 1440p",
+  "Quad HD": "Quad HD",
+  "Ultra HD": "Ultra HD",
+  "Recent searches": "Son aramalar",
+  "Suggestions": "Öneriler",
+  "Go to": "Git"
 }

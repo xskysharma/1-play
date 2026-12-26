@@ -79,7 +79,7 @@ import com.streamtube.app.player.TrackOption
 import com.streamtube.app.ui.LocalSettings
 import com.streamtube.app.ui.components.pressable
 import com.streamtube.app.ui.screens.tv.TvCard
-import com.streamtube.app.ui.screens.tv.QualityTag
+import com.streamtube.app.ui.components.QualityTag
 import com.streamtube.app.ui.screens.tv.TvChannel
 import com.streamtube.app.ui.screens.tv.TvClock
 import com.streamtube.app.ui.screens.tv.TvPane
@@ -426,7 +426,7 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                     Column {
                         Text(state.queueTitle ?: "Up next", color = Color.White.copy(alpha = 0.92f), fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = gutter, top = 16.dp))
                         LazyRow(Modifier.focusRequester(nextFocus).onFocusChanged { if (it.hasFocus) lower = true }.focusRestorer().focusGroup(), contentPadding = PaddingValues(start = gutter, end = gutter, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                            items(next.size, key = { next[it].id }) { i -> TvCard(next[i], 0f, width = 164.dp) { manager.playFrom(state, next[i]) } }
+                            items(next.size, key = { next[it].id }) { i -> com.streamtube.app.ui.theme.OverVideoTheme(com.streamtube.app.ui.LocalSettings.current) { TvCard(next[i], 0f, width = 164.dp) { manager.playFrom(state, next[i]) } } }
                         }
                     }
                 }

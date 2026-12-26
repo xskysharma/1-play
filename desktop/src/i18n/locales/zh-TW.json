@@ -410,7 +410,7 @@
   "MP4 (H.264 + AAC, 720p)": "MP4（H.264 + AAC，720p）",
   "MP4 (H.264 + AAC, 480p)": "MP4（H.264 + AAC，480p）",
   "MP4 (H.264 + AAC, 360p)": "MP4（H.264 + AAC，360p）",
-  "Best available (up to 4K, large files)": "最佳可用 (高達 4K, 大文件)",
+  "Best available (up to 8K, large files)": "最佳可用 (高達 8K, 大文件)",
   "Up to 720p": "最高可達720p",
   "Up to 480p": "最高可達480p",
   "Save video to…": "保存影片到",
@@ -1130,5 +1130,13 @@
   "No videos yet": "還沒有影片",
   "Folder unavailable": "資料夾無法使用",
   "The connection stopped sending the video.": "連線已停止傳送影片。",
-  "1 file on this computer": "此電腦上有 1 個檔案"
+  "1 file on this computer": "此電腦上有 1 個檔案",
+  "Up to 4K": "最高 4K",
+  "Up to 8K": "最高 8K",
+  "Up to 1440p": "最高 1440p",
+  "Quad HD": "Quad HD",
+  "Ultra HD": "Ultra HD",
+  "Recent searches": "最近搜尋",
+  "Suggestions": "建議",
+  "Go to": "前往"
 }

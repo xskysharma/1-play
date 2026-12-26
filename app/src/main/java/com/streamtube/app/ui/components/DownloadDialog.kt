@@ -34,7 +34,6 @@ import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -272,6 +271,7 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
 }
 
 private fun heightName(h: Int) = when (h) { 4320 -> "8K"; 2160 -> "4K"; else -> "${h}p" }
+private fun heightOf(name: String) = when (name) { "8K" -> 4320; "4K" -> 2160; else -> name.removeSuffix("p").toIntOrNull()?.takeIf { name.endsWith("p") } ?: 0 }
 private fun heightNote(h: Int) = when (h) { 4320 -> "4320p"; 2160 -> "2160p"; 1440 -> "Quad HD"; 1080 -> "Full HD"; 720 -> "HD"; 480 -> "Standard"; 360 -> "Small"; 240 -> "Smaller"; else -> "Smallest" }
 
 @Composable
@@ -387,12 +387,15 @@ private fun Tile(name: String, note: String, on: Boolean, modifier: Modifier, wi
         .border(1.5.dp, if (on) Brush.linearGradient(glow) else Brush.linearGradient(listOf(ink.copy(alpha = 0.07f), ink.copy(alpha = 0.11f))), shape)
     if (wide) Row(body.heightIn(min = 50.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         val words = name.split("  ")
-        Text(words[0], Modifier.widthIn(min = 56.dp), color = ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+        val sharp = heightOf(words[0])
+        if (sharp > 0) Box(Modifier.widthIn(min = 66.dp)) { QualityTag(sharp, large = true, exact = true, word = false) }
+        else Text(words[0], Modifier.widthIn(min = 56.dp), color = ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
         if (words.size > 1) Text(words[1], Modifier.weight(1f).padding(start = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(note, if (words.size > 1) Modifier else Modifier.weight(1f).padding(start = 8.dp), color = if (words.size > 1) ink else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp)
         Icon(if (on) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, Modifier.padding(start = 10.dp).size(22.dp), tint = if (on) ink else ink.copy(alpha = 0.4f))
     } else Column(body.heightIn(min = 56.dp).padding(horizontal = 6.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Text(name, color = ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        val sharp = heightOf(name)
+        if (sharp > 0) QualityTag(sharp, Modifier.padding(bottom = 3.dp), large = true, exact = true, word = false) else Text(name, color = ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         Text(note, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.5.sp, maxLines = 1, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
     }
 }

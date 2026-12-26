@@ -442,23 +442,33 @@ impl WindowsPlatform {
             .name("VSyncProvider".to_owned())
             .spawn(move || {
                 let vsync_provider = VSyncProvider::new();
+                // Stream Tube patch: a graphics driver that needs longer than the five quick tries (an
+                // update, waking from sleep, another GPU) used to end this thread, and with it every
+                // redraw: the window stood still for good. Now it goes on trying.
+                let mut unrecovered = false;
                 loop {
                     let signal_source = vsync_provider.wait_for_vsync();
                     let signal_at = PlatformFrameSignal::capture(scheduler::Instant::now);
                     if stop.load(Ordering::Acquire) {
                         break;
                     }
-                    if check_device_lost(&directx_device.device)
+                    if unrecovered
+                        || check_device_lost(&directx_device.device)
                         || invalidate_devices.fetch_and(false, Ordering::Acquire)
                     {
-                        if let Err(err) = handle_gpu_device_lost(
+                        unrecovered = match handle_gpu_device_lost(
                             &mut directx_device,
                             platform_window.as_raw(),
                             validation_number,
                             &all_windows,
                         ) {
-                            panic!("Device lost: {err}");
-                        }
+                            Ok(()) => false,
+                            Err(err) => {
+                                log::error!("graphics device not back yet, trying again: {err:#}");
+                                std::thread::sleep(std::time::Duration::from_secs(1));
+                                true
+                            }
+                        };
                     }
                     let Some(all_windows) = all_windows.upgrade() else {
                         break;
@@ -1778,19 +1788,29 @@ fn handle_gpu_device_lost(
         );
     }
 
-    if let Some(all_windows) = all_windows.upgrade() {
-        for window in all_windows.read().iter() {
-            unsafe {
+    // Stream Tube patch: the list is copied first. `SendMessageW` waits for the window's thread, and that
+    // one waits for this lock when it opens or closes a window: both stood still for good.
+    let handles: Option<Vec<SafeHwnd>> = all_windows
+        .upgrade()
+        .map(|all| all.read().iter().map(|w| w.as_raw().into()).collect());
+    if let Some(handles) = handles {
+        let mut failed = false;
+        for window in &handles {
+            let answer = unsafe {
                 SendMessageW(
                     window.as_raw(),
                     WM_GPUI_GPU_DEVICE_LOST,
                     Some(WPARAM(validation_number)),
                     Some(lparam),
-                );
-            }
+                )
+            };
+            failed |= answer.0 == DEVICE_NOT_BACK;
+        }
+        if failed {
+            return Err(anyhow!("a window could not take the new graphics device"));
         }
         std::thread::sleep(std::time::Duration::from_millis(200));
-        for window in all_windows.read().iter() {
+        for window in &handles {
             unsafe {
                 SendMessageW(
                     window.as_raw(),

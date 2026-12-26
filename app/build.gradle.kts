@@ -36,8 +36,8 @@ android {
         applicationId = "app.bbmtube.player"
         minSdk = 26
         targetSdk = 36
-        versionCode = 212
-        versionName = "2.0.12"
+        versionCode = 215
+        versionName = "2.0.15"
         // Where in-app updates come from, as owner/name; it can also be set in the app (Settings › About).
         buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("xskysharma/bbm-tube")}\"")
         vectorDrawables { useSupportLibrary = true }
@@ -49,7 +49,7 @@ android {
     flavorDimensions += "device"
     productFlavors {
         create("phone") { dimension = "device"; buildConfigField("boolean", "TELEVISION", "false") }
-        create("tv") { dimension = "device"; applicationId = "app.bbmtube.tv"; versionCode = 213; versionName = "2.0.13"; buildConfigField("boolean", "TELEVISION", "true") }
+        create("tv") { dimension = "device"; applicationId = "app.bbmtube.tv"; versionCode = 215; versionName = "2.0.15"; buildConfigField("boolean", "TELEVISION", "true") }
     }
 
     signingConfigs {

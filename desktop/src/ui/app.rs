@@ -4,6 +4,7 @@ mod fold;
 mod links;
 mod notices;
 mod side;
+mod spot;
 pub use links::{copy_from, open_link, open_share_menu, paste_link};
 pub use notices::{notify_page, open_notice};
 pub use side::set_first_card;
@@ -953,10 +954,11 @@ const DOWNLOAD_CHOICES: &[(&str, &str, &str, &str)] = &[
     ("mp4-720", "720p", "HD", "MP4"),
     ("mp4-480", "480p", "Standard", "MP4"),
     ("mp4-360", "360p", "Small file", "MP4"),
-    ("best", "Best", "Up to 4K", "Any"),
+    ("best", "Best", "Up to 8K", "Any"),
+    ("2160", "4K", "Ultra HD", "Any"),
+    ("1440", "1440p", "Quad HD", "Any"),
     ("1080", "1080p", "Full HD", "Any"),
     ("720", "720p", "HD", "Any"),
-    ("480", "480p", "Standard", "Any"),
     ("audio", "Sound only", "The best sound the video has", "Sound"),
 ];
 
@@ -1667,6 +1669,8 @@ pub struct AppView {
     show_suggestions: bool,
     suggestion_serial: u64,
     sel_suggestion: Option<usize>,
+    /// what was typed before the arrow keys began to walk through the suggestions
+    asked: String,
     ignore_search_change: bool,
     /// length of the text in the search field before its latest change
     search_len: usize,
@@ -1871,12 +1875,12 @@ impl AppView {
         let mut subs = Vec::new();
         subs.push(cx.subscribe_in(&search, window, |this: &mut Self, state, ev: &InputEvent, window, cx| match ev {
             InputEvent::PressEnter { .. } => {
-                let q = if let Some(i) = this.sel_suggestion {
-                    this.all_suggestions().get(i).cloned().unwrap_or_default()
+                if let Some(find) = this.sel_suggestion.and_then(|i| this.finds(cx).into_iter().nth(i)) {
+                    this.take_find(find, window, cx);
                 } else {
-                    state.read(cx).value().to_string()
-                };
-                this.submit_search(q, window, cx);
+                    let q = state.read(cx).value().to_string();
+                    this.submit_search(q, window, cx);
+                }
             }
             InputEvent::Change => {
                 if this.ignore_search_change {
@@ -1900,11 +1904,14 @@ impl AppView {
             }
             InputEvent::Blur => {
                 // delay so clicks on suggestions register
-                cx.spawn(async move |this, cx| {
+                cx.spawn_in(window, async move |this, cx| {
                     cx.background_executor().timer(std::time::Duration::from_millis(200)).await;
-                    let _ = this.update(cx, |a, cx| {
-                        a.show_suggestions = false;
-                        cx.notify();
+                    let _ = this.update_in(cx, |a, window, cx| {
+                        // it may have been opened again meanwhile
+                        if !a.search.read(cx).focus_handle(cx).is_focused(window) {
+                            a.show_suggestions = false;
+                            cx.notify();
+                        }
                     });
                 })
                 .detach();
@@ -2114,6 +2121,7 @@ impl AppView {
             show_suggestions: false,
             suggestion_serial: 0,
             sel_suggestion: None,
+            asked: String::new(),
             ignore_search_change: false,
             search_len: 0,
             mini_view,
@@ -3193,17 +3201,6 @@ impl AppView {
         }
     }
 
-    fn all_suggestions(&self) -> Vec<String> {
-        let mut v = self.history_suggestions.clone();
-        for s in &self.suggestions {
-            if !v.contains(s) {
-                v.push(s.clone());
-            }
-        }
-        v.truncate(14);
-        v
-    }
-
     fn update_suggestions(&mut self, q: String, cx: &mut Context<Self>) {
         self.show_suggestions = true;
         self.history_suggestions = if crate::incognito::active() {
@@ -3917,15 +3914,7 @@ impl AppView {
                         .child(div().text_sm().font_weight(FontWeight::MEDIUM).text_color(p.text).truncate().child(title))
                         .child(div().text_xs().text_color(color).truncate().child(line))
                         .when(running, |d| {
-                            d.child(
-                                div()
-                                    .mt_1()
-                                    .h(px(3.))
-                                    .w_full()
-                                    .rounded_full()
-                                    .bg(p.border)
-                                    .child(div().h_full().rounded_full().bg(p.accent).w(relative(j.progress.clamp(0.02, 1.0)))),
-                            )
+                            d.child(liquid::capsule(format!("dlp-bar-{id}"), j.progress, 8., false, cx).mt_1())
                         }),
                 );
             if running {
@@ -4172,23 +4161,8 @@ impl AppView {
         }
         if search_focused || dialog_focused {
             if search_focused && (k == "down" || k == "up") {
-                let suggestions = self.all_suggestions();
-                let n = suggestions.len();
-                if n > 0 {
-                    let idx = match (self.sel_suggestion, k) {
-                        (None, "down") => 0,
-                        (None, _) => n - 1,
-                        (Some(i), "down") => (i + 1) % n,
-                        (Some(i), _) => (i + n - 1) % n,
-                    };
-
-                    self.sel_suggestion = Some(idx);
-                    if let Some(text) = suggestions.get(idx).cloned() {
-                        self.ignore_search_change = true;
-                        self.search.update(cx, |s, cx| s.set_value(text, window, cx));
-                    }
-                    cx.notify();
-                }
+                self.step_find(k == "down", window, cx);
+                cx.stop_propagation();
             }
             return;
         }
@@ -4201,8 +4175,7 @@ impl AppView {
             return;
         }
         if m.control && (k == "l" || k == "k") || k == "/" {
-            let fh = self.search.read(cx).focus_handle(cx);
-            window.focus(&fh, cx);
+            self.focus_search(window, cx);
             return;
         }
         // outside a text field, which keeps its own paste
@@ -4404,9 +4377,6 @@ impl AppView {
         let p = pal(cx);
         let can_back = !self.history.is_empty();
         let can_forward = !self.forward.is_empty();
-        let suggestions = if self.show_suggestions { self.all_suggestions() } else { Vec::new() };
-        let hist: std::collections::HashSet<String> = self.history_suggestions.iter().cloned().collect();
-        let sel = self.sel_suggestion;
         let maximized = window.is_maximized();
         // a narrow window drops the extras first, so the search box and the window's own
         // buttons always fit (they used to be pushed off the right edge)
@@ -4449,9 +4419,8 @@ impl AppView {
                         )
                     })
                     .when(roomy, |d| d.child(tool("refresh", "rotate-cw", "Reload", cx).on_click(cx.listener(|this, _, window, cx| this.refresh(window, cx)))))
-                    // like a browser's home button, after reload: back to the home page
-                    .when(!narrow, |d| d.child(tool("home", "house", "Home", cx).on_click(|_, window, cx| navigate(Route::Home, window, cx))))
-                    .when(roomy, |d| d.child(tool("new-tab", "plus", "New tab", cx).on_click(cx.listener(|this, _, window, cx| this.new_tab(Route::Home, true, window, cx))))),
+                    // the way home is the logo beside it, and a new tab is Ctrl T
+                    ,
             )
             .when(!narrow, |d| {
                 d.child(
@@ -4483,77 +4452,8 @@ impl AppView {
                     // YouTube-width search box that gives way on narrow windows
                     .flex_shrink(1.)
                     .min_w(px(120.))
-                    .w(px(620.))
-                    .child(
-                        p.pane(div().flex().flex_1().h(rems(CAPSULE)).items_center().pl(rems(0.25)).pr(rems(0.3125)).rounded_full(), false)
-                            // a long query scrolls inside the box instead of widening it (#574)
-                            .min_w_0()
-                            .overflow_hidden()
-                            .child(tool("search-btn", "search", "Search", cx).on_click(cx.listener(|this, _, window, cx| {
-                                let q = this.search.read(cx).value().to_string();
-                                if q.trim().is_empty() { this.focus_search(window, cx) } else { this.submit_search(q, window, cx) }
-                            })))
-                            .child(div().flex_1().min_w_0().overflow_hidden().child(Input::new(&self.search).appearance(false).cleanable(true)))
-                            // the foot of a narrow window has it already
-                            .when(!narrow, |d| d.child(liquid::voice_bead("voice-btn", 2., cx).on_click(|_, window, cx| window.defer(cx, open_voice)))),
-                    )
-                    .when(!suggestions.is_empty(), |d| {
-                        d.child(
-                            deferred(
-                                div()
-                                    .id("suggestions")
-                                    .when(cfg!(target_os = "linux"), |d| d.occlude())
-                                    .absolute()
-                                    .top(rems(2.75))
-                                    .left_0()
-                                    .right_0()
-                                    .when(narrow, |d| d.left(px(-60.)).right(px(-60.)))
-                                    .py_2()
-                                    .rounded(px(liquid::CARD_RADIUS))
-                                    .map(|d| p.panel(d))
-                                    .children(suggestions.into_iter().enumerate().map(|(i, s)| {
-                                        let is_hist = hist.contains(&s);
-                                        let s2 = s.clone();
-                                        let s3 = s.clone();
-                                        div()
-                                            .id(SharedString::from(format!("sug-{i}")))
-                                            .flex()
-                                            .items_center()
-                                            .gap_3()
-                                            .px_4()
-                                            .py_2()
-                                            .mx_1p5()
-                                            .rounded(px(liquid::LENS_RADIUS))
-                                            .cursor_pointer()
-                                            .when(sel == Some(i), |d| d.bg(p.hover))
-                                            .hover(move |st| st.bg(p.hover))
-                                            .child(icon(if is_hist { "history" } else { "search" }).size_4().text_color(p.text2))
-                                            // one line, cut with "…", so long queries stay inside the list (#574)
-                                            .child(div().flex_1().min_w_0().truncate().text_color(p.text).font_weight(FontWeight::MEDIUM).child(s))
-                                            .when(is_hist, |d| {
-                                                d.child(
-                                                    div()
-                                                        .id(SharedString::from(format!("sugx-{i}")))
-                                                        .flex_none()
-                                                        .text_xs()
-                                                        .text_color(p.link)
-                                                        .child(t("Remove"))
-                                                        .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, _, cx| {
-                                                            cx.stop_propagation();
-                                                            store::search_history_remove(&s3);
-                                                            let q = this.search.read(cx).value().to_string();
-                                                            this.update_suggestions(q, cx);
-                                                        })),
-                                                )
-                                            })
-                                            .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| {
-                                                this.submit_search(s2.clone(), window, cx);
-                                            }))
-                                    })),
-                            )
-                            .with_priority(2),
-                        )
-                    }),
+                    .w(px(520.))
+                    .child(self.render_search_capsule(narrow, cx)),
             )
             .child(drag_gap("drag-r").flex_1().min_w(px(8.)))
             .child(
@@ -4565,7 +4465,6 @@ impl AppView {
                     .children(self.render_update_pill(roomy, cx))
                     .child(
                         group(div())
-                            .when(roomy, |d| d.child(tool("transfer-btn", "qr-code", "Move your channels to or from another device", cx).on_click(|_, window, cx| window.defer(cx, open_transfer))))
                             .child(self.render_dl_button(cx))
                             .child(self.render_bell(cx))
                             .when(!narrow, |d| d.child(tool("settings", "settings", "Settings", cx).on_click(cx.listener(|this, _, window, cx| this.go(Route::Settings, window, cx))))),
@@ -4756,7 +4655,9 @@ impl AppView {
     }
 
     pub(super) fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let fh = self.search.read(cx).focus_handle(cx);
+        let (q, fh) = (self.search.read(cx).value().to_string(), self.search.read(cx).focus_handle(cx));
+        self.sel_suggestion = None;
+        self.update_suggestions(q, cx);
         window.focus(&fh, cx);
         cx.notify();
     }
@@ -4958,7 +4859,7 @@ impl AppView {
         };
         let sep = || {
             at.set(at.get() + rem * 1.25 + 1.);
-            div().flex_none().mx_3().my_2p5().h(px(1.)).bg(p.border)
+            liquid::groove(&p).mx_3().my_2p5()
         };
 
         let mut col = div()
@@ -5164,7 +5065,7 @@ impl AppView {
                             // the pills lie under the rows and scroll with them
                             .child(div().relative().flex_none().w_full().children(pills).child(col)),
                     )
-                    .children(quick.map(|q| div().flex_none().mx_2p5().pt_3().when(ask.is_none(), |d| d.pb_2p5()).border_t_1().border_color(p.border).child(q)))
+                    .children(quick.map(|q| div().flex_none().mx_2p5().when(ask.is_none(), |d| d.pb_2p5()).child(liquid::groove(&p).mb_3()).child(q)))
                     .children(ask),
             ).into_any_element()
     }
@@ -5453,24 +5354,8 @@ impl AppView {
                     .flex()
                     .flex_col()
                     .gap_2()
-                    .child(
-                        div()
-                            .flex()
-                            .justify_between()
-                            .text_sm()
-                            .child(div().text_color(p.text).font_weight(FontWeight::MEDIUM).child(if installing { t("Installing…") } else { t("Downloading…") }))
-                            .child(div().text_color(p.text2).child(format!("{:.0}%", f * 100.0))),
-                    )
-                    .child(
-                        div().relative().w_full().h(px(8.)).rounded_full().overflow_hidden().bg(p.hover).child(
-                            div()
-                                .relative()
-                                .h_full()
-                                .rounded_full()
-                                .w(relative(f.max(0.02)))
-                                .bg(p.sheen()),
-                        ),
-                    )
+                    .child(div().text_sm().text_color(p.text).font_weight(FontWeight::MEDIUM).child(if installing { t("Installing…") } else { t("Downloading…") }))
+                    .child(liquid::capsule("upd-bar", f, 30., false, cx))
                     .child(div().text_xs().text_color(p.text2).child(if installing { t("BBM-Tube restarts by itself when it's done.") } else { t("It comes in the background, so go on watching. Nothing is installed until you say so.") })),
             );
             if !installing {
@@ -6232,7 +6117,7 @@ impl Render for AppView {
             root = root.children(self.render_drawer(window, cx).map(deferred));
         }
         root = root.children(self.render_dl_panel(cx)).children(self.render_notices(window, cx));
-        root = root.children(self.render_menu(window, cx)).children(self.render_dialog(cx)).child(deferred(self.render_toasts(window, cx)).with_priority(5));
+        root = root.children(self.render_spot(window, cx)).children(self.render_menu(window, cx)).children(self.render_dialog(cx)).child(deferred(self.render_toasts(window, cx)).with_priority(5));
         root
     }
 }
@@ -6564,7 +6449,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
             .children(items.into_iter().enumerate().flat_map(|(i, it)| {
                 let mut elements = Vec::new();
                 if it.divider {
-                    elements.push(div().mx_2().my_1().h(px(1.)).bg(p.border).into_any_element());
+                    elements.push(liquid::groove(&p).mx_2().my_1().into_any_element());
                 }
                 let act = it.action.clone();
                 elements.push(

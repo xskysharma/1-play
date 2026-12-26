@@ -26,6 +26,11 @@
   <url type="bugtracker">https://github.com/xskysharma/bbm-tube/issues</url>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="2.0.15" date="2026-12-26" type="stable">
+      <description>
+        <p>A search that floats over the page, a calmer home, a new progress bar for downloads and updates, quality plates for 4K and 8K, and a window that recovers after the graphics driver restarts.</p>
+      </description>
+    </release>
     <release version="2.0.12" date="2026-12-26" type="stable">
       <description>
         <p>Search that goes on past its first page, updates that finish in the background, faster alerts for new videos, a chosen quality that stays, and glass edges on every thumbnail.</p>

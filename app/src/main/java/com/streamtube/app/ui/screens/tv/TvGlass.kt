@@ -6,6 +6,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -39,10 +40,13 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import coil3.request.allowHardware
+import coil3.toBitmap
 import com.streamtube.app.ui.LocalSettings
 import com.streamtube.app.ui.components.glassRim
 import com.streamtube.app.ui.theme.StreamTubeTheme
@@ -139,8 +143,121 @@ internal fun Modifier.tvGlass(shape: Shape, over: Boolean = false): Modifier {
     val ground = if (over) scheme.background.copy(alpha = if (dark) 0.52f else 0.66f) else Color.Transparent
     return clip(shape).drawWithCache {
         val shine = Brush.verticalGradient(0f to Color.White.copy(alpha = if (dark) 0.13f else 0.5f), 0.5f to Color.White.copy(alpha = if (dark) 0.02f else 0.1f), 1f to Color.Transparent, endY = minOf(size.height, 120.dp.toPx()).coerceAtLeast(1f))
-        onDrawBehind { if (over) drawRect(ground); drawRect(paneColour(dark)); drawRect(shine) }
+        onDrawBehind {
+            if (over) { air.value?.let { p -> drawImage(p, srcSize = IntSize(p.width, (p.height / 6).coerceAtLeast(1)), dstSize = IntSize(size.width.toInt() + 1, size.height.toInt() + 1), alpha = 0.9f, filterQuality = FilterQuality.Low) }; drawRect(ground) }
+            drawRect(paneColour(dark)); drawRect(shine) }
     }.border(1.dp, glassRim(dark, glow.last()), shape)
+}
+
+/** Melts a small picture into soft colour and keeps it in the range in which the theme's writing can be read. */
+internal fun softened(source: android.graphics.Bitmap, wide: Int, high: Int, dark: Boolean): ImageBitmap {
+    val small = android.graphics.Bitmap.createScaledBitmap(source, wide, high, true)
+    var p = IntArray(wide * high); small.getPixels(p, 0, wide, 0, 0, wide, high)
+    val reach = (wide / 14).coerceAtLeast(2)
+    // Three passes of a box come close to a true blur; the edges repeat.
+    repeat(3) { p = smear(p, wide, high, reach, true); p = smear(p, wide, high, reach, false) }
+    for (i in p.indices) p[i] = calmed(p[i], dark)
+    return android.graphics.Bitmap.createBitmap(p, wide, high, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+}
+
+private fun smear(p: IntArray, w: Int, h: Int, reach: Int, across: Boolean): IntArray {
+    val out = IntArray(p.size); val n = reach * 2 + 1
+    for (y in 0 until h) for (x in 0 until w) {
+        var r = 0; var g = 0; var b = 0
+        for (d in -reach..reach) {
+            val c = if (across) p[y * w + (x + d).coerceIn(0, w - 1)] else p[(y + d).coerceIn(0, h - 1) * w + x]
+            r += c shr 16 and 255; g += c shr 8 and 255; b += c and 255
+        }
+        out[y * w + x] = (255 shl 24) or (r / n shl 16) or (g / n shl 8) or (b / n)
+    }
+    return out
+}
+
+/** A little more colour, and never brighter than dark glass or darker than light glass may be. */
+internal fun calmed(argb: Int, dark: Boolean): Int {
+    val r = argb shr 16 and 255; val g = argb shr 8 and 255; val b = argb and 255
+    val grey = 0.299f * r + 0.587f * g + 0.114f * b
+    fun rich(v: Int) = (grey + (v - grey) * 1.35f).coerceIn(0f, 255f) / 255f
+    var c = Color(rich(r), rich(g), rich(b))
+    if (dark) while (c.luminance() > 0.045f) c = Color(c.red * 0.93f, c.green * 0.93f, c.blue * 0.93f)
+    else while (c.luminance() < 0.60f) c = androidx.compose.ui.graphics.lerp(c, Color.White, 0.08f)
+    return c.toArgb()
+}
+
+/** One soft picture of the page behind a panel. Without one the panel is the plain surface it always was. */
+@Stable
+internal class Frost {
+    internal var picture by mutableStateOf<ImageBitmap?>(null)
+    internal val shown = Animatable(0f)
+    internal var at by mutableStateOf(Offset.Zero)
+    internal var screen by mutableStateOf(IntSize.Zero)
+    val place: Modifier = Modifier.onGloballyPositioned { if (it.isAttached) at = it.positionOnScreen() }
+
+    fun androidx.compose.ui.graphics.drawscope.DrawScope.behind(base: Color) {
+        val p = picture ?: return
+        if (screen.width == 0) return
+        drawImage(p, dstOffset = IntOffset(-at.x.toInt(), -at.y.toInt()), dstSize = screen, alpha = shown.value, filterQuality = FilterQuality.Low)
+        drawRect(base.copy(alpha = 0.35f * shown.value))
+    }
+}
+
+/** The panels of a TV open in windows of their own, so the page below stands still and one picture of it is enough. */
+@Composable
+internal fun rememberFrost(): Frost {
+    val frost = remember { Frost() }
+    val wall = LocalTvWallpaper.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    val dark = StreamTubeTheme.extra.isDark
+    androidx.compose.runtime.LaunchedEffect(wall != null, dark) {
+        if (wall == null || view.parent !is androidx.compose.ui.window.DialogWindowProvider) return@LaunchedEffect
+        var context = view.context
+        while (context is android.content.ContextWrapper && context !is android.app.Activity) context = context.baseContext
+        val window = (context as? android.app.Activity)?.window ?: return@LaunchedEffect
+        val size = IntSize(window.decorView.width, window.decorView.height)
+        if (size.width == 0 || size.height == 0) return@LaunchedEffect
+        val copy = android.graphics.Bitmap.createBitmap(160, 90, android.graphics.Bitmap.Config.ARGB_8888)
+        val done = kotlinx.coroutines.withTimeoutOrNull(250) {
+            kotlinx.coroutines.suspendCancellableCoroutine { next ->
+                runCatching { android.view.PixelCopy.request(window, copy, { if (next.isActive) next.resumeWith(Result.success(it == android.view.PixelCopy.SUCCESS)) }, android.os.Handler(android.os.Looper.getMainLooper())) }
+                    .onFailure { if (next.isActive) next.resumeWith(Result.success(false)) }
+            }
+        }
+        if (done != true) return@LaunchedEffect
+        frost.screen = size
+        frost.picture = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { softened(copy, 160, 90, dark) }
+        frost.shown.animateTo(1f, tween(220))
+    }
+    return frost
+}
+
+/** The colours of the video on Home, which also shine through the bar above it. */
+private val air = mutableStateOf<ImageBitmap?>(null)
+
+/** Lets the colours of the chosen video fill the page behind Home, softly and only there. */
+@Composable
+internal fun TvAmbience(thumbnail: String?) {
+    if (LocalTvWallpaper.current == null) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val dark = StreamTubeTheme.extra.isDark
+    var picture by remember { mutableStateOf<ImageBitmap?>(null) }
+    androidx.compose.runtime.LaunchedEffect(thumbnail, dark) {
+        // While the remote runs along a row nothing is fetched.
+        kotlinx.coroutines.delay(260)
+        val got = if (thumbnail == null) null else runCatching {
+            val request = coil3.request.ImageRequest.Builder(context).data(thumbnail).allowHardware(false).size(96, 54).build()
+            val image = (coil3.SingletonImageLoader.get(context).execute(request) as? coil3.request.SuccessResult)?.image
+            image?.let { i -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { softened(i.toBitmap(96, 54, android.graphics.Bitmap.Config.ARGB_8888), 64, 36, dark) } }
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+        picture = got; air.value = got
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { air.value = null } }
+    androidx.compose.animation.Crossfade(picture, Modifier.fillMaxSize(), tween(700), label = "air") { p ->
+        // It is gone at the foot of the page, where the rows melt into the wallpaper.
+        if (p != null) Box(Modifier.fillMaxSize().graphicsLayer(alpha = 0.72f, compositingStrategy = CompositingStrategy.Offscreen).drawBehind {
+            drawImage(p, dstSize = IntSize(size.width.toInt() + 1, size.height.toInt() + 1), filterQuality = FilterQuality.Low)
+            drawRect(Brush.verticalGradient(0f to Color.Black, 0.55f to Color.Black.copy(alpha = 0.8f), 0.9f to Color.Transparent), blendMode = BlendMode.DstIn)
+        })
+    }
 }
 
 /**

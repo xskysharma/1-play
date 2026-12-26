@@ -406,7 +406,7 @@
   "Download": "Tải xuống",
   "Downloaded": "Đã tải xuống",
   "1080p (recommended)": "1080p (khuyên dùng)",
-  "Best available (up to 4K, large files)": "Tốt nhất hiện có (tới 4K, tệp lớn)",
+  "Best available (up to 8K, large files)": "Tốt nhất hiện có (tới 8K, tệp lớn)",
   "Up to 720p": "Tối đa 720p",
   "Up to 480p": "Tối đa 480p",
   "Save video to…": "Lưu video vào…",
@@ -1130,5 +1130,13 @@
   "No videos yet": "Chưa có video",
   "Folder unavailable": "Thư mục không khả dụng",
   "The connection stopped sending the video.": "Kết nối đã ngừng gửi video.",
-  "1 file on this computer": "1 tệp trên máy tính này"
+  "1 file on this computer": "1 tệp trên máy tính này",
+  "Up to 4K": "Tối đa 4K",
+  "Up to 8K": "Tối đa 8K",
+  "Up to 1440p": "Tối đa 1440p",
+  "Quad HD": "Quad HD",
+  "Ultra HD": "Ultra HD",
+  "Recent searches": "Tìm kiếm gần đây",
+  "Suggestions": "Gợi ý",
+  "Go to": "Đi tới"
 }

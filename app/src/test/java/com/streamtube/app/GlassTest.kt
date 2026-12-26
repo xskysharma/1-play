@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import com.streamtube.app.ui.components.GlassLook
 import com.streamtube.app.ui.components.beadAccent
 import com.streamtube.app.ui.components.beadInk
@@ -81,6 +82,18 @@ class GlassTest {
                     check("dark=$dark $accent", if (dark) Color(0xFFF1F1F1) else Color(0xFF0F0F0F), ground)
                     check("grey dark=$dark $accent", if (dark) Color(0xFFC4CDDD) else Color(0xFF46536A), ground)
                 }
+            }
+        }
+    }
+
+    /** A panel on the TV that shows the page behind it: writing stays readable over any page. */
+    @Test fun frostKeepsItsContrast() {
+        for (dark in listOf(true, false)) for (behind in accents + listOf(Color.White, Color.Black, Color(0xFF808080))) {
+            val base = if (dark) Color(0xFF1B1D24) else Color(0xFFF2F4F8)
+            val soft = Color(com.streamtube.app.ui.screens.tv.calmed(behind.toArgb(), dark))
+            for (ground in listOf(soft, base.copy(alpha = 0.35f).compositeOver(soft))) {
+                check("dark=$dark $behind", if (dark) Color(0xFFF1F1F1) else Color(0xFF0F0F0F), ground)
+                check("grey dark=$dark $behind", if (dark) Color(0xFFC4CDDD) else Color(0xFF46536A), ground)
             }
         }
     }

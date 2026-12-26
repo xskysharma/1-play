@@ -183,10 +183,22 @@ pub(crate) fn init(window: &Window, cx: &mut App) {
     });
     let seek_token = transport.PlaybackPositionChangeRequested(&seek_handler).ok();
 
-    let mut published = Published::default();
     let observed = transport.clone();
+    // Windows answers these calls from another process, which can take its time (waking from sleep, a
+    // busy shell). On the window's own thread every such wait was a frozen window.
+    let (tell, told) = std::sync::mpsc::channel::<(Option<Snapshot>, f64)>();
+    let _ = std::thread::Builder::new().name("media-panel".into()).spawn(move || {
+        let mut published = Published::default();
+        while let Ok(mut now) = told.recv() {
+            // only the newest state counts
+            while let Ok(newer) = told.try_recv() {
+                now = newer;
+            }
+            let _ = published.update(&observed, now.0, now.1);
+        }
+    });
     media_session::follow(cx, move |snapshot, time, _| {
-        let _ = published.update(&observed, snapshot, time);
+        let _ = tell.send((snapshot, time));
     });
 
     cx.spawn(async move |cx| {

@@ -410,7 +410,7 @@
   "MP4 (H.264 + AAC, 720p)": "MP4 (H.264 + AAC, 720p)",
   "MP4 (H.264 + AAC, 480p)": "MP4 (H.264 + AAC, 480p)",
   "MP4 (H.264 + AAC, 360p)": "MP4 (H.264 + AAC, 360p)",
-  "Best available (up to 4K, large files)": "Бар ең жақсысы (4K дейін, үлкен файлдар)",
+  "Best available (up to 8K, large files)": "Бар ең жақсысы (8K дейін, үлкен файлдар)",
   "Up to 720p": "720p дейін",
   "Up to 480p": "480p дейін",
   "Save video to…": "Видеоны сақтау...",
@@ -1130,5 +1130,13 @@
   "No videos yet": "Әзірге бейне жоқ",
   "Folder unavailable": "Қалта қолжетімсіз",
   "The connection stopped sending the video.": "Байланыс бейнені жіберуді тоқтатты.",
-  "1 file on this computer": "Осы компьютерде 1 файл"
+  "1 file on this computer": "Осы компьютерде 1 файл",
+  "Up to 4K": "4K дейін",
+  "Up to 8K": "8K дейін",
+  "Up to 1440p": "1440p дейін",
+  "Quad HD": "Quad HD",
+  "Ultra HD": "Ultra HD",
+  "Recent searches": "Соңғы іздеулер",
+  "Suggestions": "Ұсыныстар",
+  "Go to": "Өту"
 }

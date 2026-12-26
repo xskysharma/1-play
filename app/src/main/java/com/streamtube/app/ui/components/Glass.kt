@@ -118,10 +118,10 @@ fun Modifier.glass(state: HazeState, shape: Shape, base: Color = MaterialTheme.c
     val light = Color.White.copy(alpha = GlassLook.sheen(dark))
     val own = if (blurs) GlassLook.tint(look) else 0.94f
     val filled = if (blurs) clip(shape).hazeEffect(state) {
-        blurRadius = if (look == "clear") 26.dp else 36.dp
+        blurRadius = if (look == "clear") 38.dp else 52.dp
         noiseFactor = 0f
-        // Blurred at a third of the size: it looks the same, for a ninth of the work in every frame of scrolling.
-        inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(0.33f)
+        // Blurred at under a third of the size: it looks the same, for a tenth of the work in every frame of scrolling.
+        inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(0.3f)
         backgroundColor = base
         tints = listOf(HazeTint(base.copy(alpha = own)), HazeTint(glow.first().copy(alpha = GlassLook.accent(look))))
         // Before Android 12 there is no blur, so the glass is nearly solid.
@@ -202,11 +202,13 @@ internal fun Modifier.panel(shape: Shape): Modifier {
     // On the TV a panel takes its light from the pages' blue, or it would look like a warning.
     val glow = if (com.streamtube.app.ui.screens.tv.LocalTvWallpaper.current != null) TvLight else StreamTubeTheme.extra.glow
     val base = scheme.surfaceContainerHigh
-    return clip(shape).drawWithCache {
+    // A panel on the TV lies on one soft picture of the page behind it, taken as it opens.
+    val frost = com.streamtube.app.ui.screens.tv.rememberFrost()
+    return clip(shape).then(frost.place).drawWithCache {
         val reach = maxOf(minOf(size.width, 420.dp.toPx()), 1f)
         val left = Brush.radialGradient(listOf(glow.first().copy(alpha = if (dark) 0.15f else 0.12f), Color.Transparent), androidx.compose.ui.geometry.Offset.Zero, reach)
         val right = Brush.radialGradient(listOf(glow.last().copy(alpha = if (dark) 0.11f else 0.10f), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width, 0f), reach * 0.8f)
-        onDrawBehind { drawRect(base); drawRect(left); drawRect(right) }
+        onDrawBehind { drawRect(base); with(frost) { behind(base) }; drawRect(left); drawRect(right) }
     }.border(1.dp, glassRim(dark, glow.last()), shape)
 }
 
@@ -219,11 +221,10 @@ internal fun OnPanel(content: @Composable () -> Unit) {
     if (LocalGlass.current == null) inked() else OnGlass(inked)
 }
 
-/** The handle of a panel, in the accent's colours. */
+/** The handle of a panel: quiet, so that the eye goes to what stands below it. */
 @Composable
 private fun Handle(modifier: Modifier) {
-    val glow = StreamTubeTheme.extra.glow
-    Box(modifier.padding(top = 12.dp, bottom = 10.dp).size(44.dp, 5.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Brush.horizontalGradient(glow)))
+    Box(modifier.padding(top = 9.dp, bottom = 11.dp).size(38.dp, 5.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)))
 }
 
 /** The app's panel: it floats above the lower edge of a phone, and beside the right edge of a wide screen or a TV. */
@@ -345,15 +346,34 @@ fun GlassMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Modifie
 @Composable
 fun ChoicePanel(title: String, note: String?, options: List<String>, notes: List<String>?, selected: Int, onDismiss: () -> Unit, onSelect: (Int) -> Unit) {
     val glow = StreamTubeTheme.extra.glow
+    val tv = LocalTelevision.current
     val rows = androidx.compose.foundation.lazy.rememberLazyListState((selected - 2).coerceAtLeast(0))
     GlassSheet(onDismiss, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         androidx.compose.material3.Text(title, Modifier.padding(horizontal = 22.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         if (note != null) androidx.compose.material3.Text(note, Modifier.padding(start = 22.dp, end = 22.dp, top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         androidx.compose.foundation.lazy.LazyColumn(
             Modifier.weight(1f, fill = false).selectableGroup(), state = rows,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(if (tv) 6.dp else 0.dp),
         ) {
-            items(options.size) { i ->
+            if (!tv) items(options.size) { i ->
+                val on = i == selected
+                val ink = MaterialTheme.colorScheme.onSurface
+                val top = if (i == 0) 22.dp else 0.dp
+                val foot = if (i == options.lastIndex) 22.dp else 0.dp
+                Row(
+                    Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(top, top, foot, foot)).background(ink.copy(alpha = 0.055f))
+                        .then(if (i == 0) Modifier else Modifier.drawWithCache { onDrawBehind { drawRect(ink.copy(alpha = 0.10f), androidx.compose.ui.geometry.Offset(18.dp.toPx(), 0f), androidx.compose.ui.geometry.Size(size.width - 18.dp.toPx(), 1f)) } })
+                        .pressable(onClick = { onSelect(i) }, sink = 1f, corner = 0.dp).semantics(mergeDescendants = true) { this.selected = on; role = androidx.compose.ui.semantics.Role.RadioButton }
+                        .heightIn(min = 54.dp).padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        androidx.compose.material3.Text(options[i], style = MaterialTheme.typography.bodyLarge, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal)
+                        notes?.getOrNull(i)?.let { androidx.compose.material3.Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                    if (on) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Check, null, Modifier.padding(start = 12.dp).size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                }
+            } else items(options.size) { i ->
                 val on = i == selected
                 val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
                 val ink = MaterialTheme.colorScheme.onSurface
@@ -395,36 +415,23 @@ fun MessagePanel(message: String, action: String?, modifier: Modifier = Modifier
     }
 }
 
-/** "Download started": a pane with a fine line of light that grows with the file, gone again after a few moments. */
+/** "Download started": a pane with a capsule that fills with the file, gone again after a few moments. */
 @Composable
 fun DownloadNotice(message: String, progress: Float?, onView: () -> Unit) {
     val glow = StreamTubeTheme.extra.glow
     val known = progress != null && progress > 0f
-    val at = androidx.compose.animation.core.animateFloatAsState(if (known) progress!!.coerceIn(0f, 1f) else 0f, androidx.compose.animation.core.tween(500), label = "notice")
-    val sweep = if (known) null else androidx.compose.animation.core.rememberInfiniteTransition(label = "noticeSweep").animateFloat(
-        -0.35f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1150)), label = "noticeSweep",
-    )
-    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
     OnPanel {
         Column(Modifier.padding(horizontal = 14.dp).widthIn(max = 380.dp).panel(shape).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 11.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.Text(message, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 2)
-                if (known) androidx.compose.material3.Text("${(progress!! * 100).toInt()}%", Modifier.padding(horizontal = 10.dp), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Box(
                     Modifier.pressable(onClick = onView, sink = 0.94f, corner = 18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Brush.linearGradient(glow)).heightIn(min = 36.dp).padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center,
                 ) { androidx.compose.material3.Text("View", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge) }
             }
-            // Read while drawing alone, so nothing is laid out as it moves.
-            androidx.compose.foundation.Canvas(Modifier.padding(top = 9.dp, end = 10.dp).fillMaxWidth().heightIn(min = 3.dp, max = 3.dp)) {
-                val round = androidx.compose.ui.geometry.CornerRadius(size.height)
-                drawRoundRect(track, cornerRadius = round)
-                val s = sweep?.value ?: 0f
-                val from = if (known) 0f else size.width * s.coerceAtLeast(0f)
-                val to = if (known) size.width * at.value else size.width * (s + 0.35f).coerceAtMost(1f)
-                if (to > from) drawRoundRect(Brush.horizontalGradient(glow), androidx.compose.ui.geometry.Offset(from, 0f), androidx.compose.ui.geometry.Size(to - from, size.height), round)
-            }
+            val saved = known && progress!! >= 1f
+            ProgressCapsule(progress ?: 0f, if (saved) "Saved" else if (known) "${(progress!! * 100).toInt()}%" else "Starting…", null, Modifier.padding(top = 9.dp, end = 10.dp), 24.dp, done = saved)
         }
     }
 }

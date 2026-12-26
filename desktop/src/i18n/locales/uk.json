@@ -410,7 +410,7 @@
   "MP4 (H.264 + AAC, 720p)": "MP4 (H.264 + AAC, 720p)",
   "MP4 (H.264 + AAC, 480p)": "MP4 (H.264 + AAC, 480p)",
   "MP4 (H.264 + AAC, 360p)": "MP4 (H.264 + AAC, 360p)",
-  "Best available (up to 4K, large files)": "Найкраща доступна (до 4K, великі файли)",
+  "Best available (up to 8K, large files)": "Найкраща доступна (до 8K, великі файли)",
   "Up to 720p": "До 720p",
   "Up to 480p": "До 480p",
   "Save video to…": "Зберегти відео до…",
@@ -1130,5 +1130,13 @@
   "No videos yet": "Відео поки немає",
   "Folder unavailable": "Папка недоступна",
   "The connection stopped sending the video.": "З'єднання перестало передавати відео.",
-  "1 file on this computer": "1 файл на цьому комп'ютері"
+  "1 file on this computer": "1 файл на цьому комп'ютері",
+  "Up to 4K": "До 4K",
+  "Up to 8K": "До 8K",
+  "Up to 1440p": "До 1440p",
+  "Quad HD": "Quad HD",
+  "Ultra HD": "Ultra HD",
+  "Recent searches": "Останні запити",
+  "Suggestions": "Підказки",
+  "Go to": "Перейти"
 }

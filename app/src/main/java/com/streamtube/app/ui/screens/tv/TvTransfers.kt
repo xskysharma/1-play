@@ -316,7 +316,7 @@ private fun DownloadRow(d: DownloadEntity, pace: Pace?, pause: () -> Unit, retry
         DownloadEntity.MERGING -> "Putting the file together"
         DownloadEntity.DONE -> Format.meta("Saved", d.totalBytes.takeIf { it > 0 }?.let(Format::bytes), d.qualityLabel)
         DownloadEntity.FAILED -> d.error?.ifBlank { null } ?: "The download failed"
-        else -> Format.meta("Waiting for its turn", d.qualityLabel)
+        else -> "Waiting for its turn"
     }
     TransferRow(
         d.title, detail, d.progress.takeIf { d.status in DownloadEntity.ACTIVE }, sign, act,
@@ -365,7 +365,7 @@ internal fun TvUpdateCard(focus: androidx.compose.ui.focus.FocusRequester, inMen
                 }
                 .panel(RoundedCornerShape(28.dp)).focusGroup().padding(8.dp),
         ) {
-            UpdateRow(c, state, onDismiss = {}, main = Modifier.focusRequester(focus), line = 8.dp, stopped = reached.takeIf { state is UpdateState.Available }, floating = true) {
+            UpdateRow(c, state, onDismiss = {}, main = Modifier.focusRequester(focus), stopped = reached.takeIf { state is UpdateState.Available }, floating = true) {
                 if (here) {
                     SecondAct(Icons.Rounded.Info, "What's new", false) { c.updater.showDialog(true) }
                     SecondAct(Icons.Rounded.Close, "Hide", false) { leave(); hidden = stage }
@@ -381,7 +381,7 @@ internal fun TvUpdateCard(focus: androidx.compose.ui.focus.FocusRequester, inMen
 
 @Composable
 private fun UpdateRow(
-    c: AppContainer, state: UpdateState, onDismiss: () -> Unit, main: Modifier = Modifier, line: androidx.compose.ui.unit.Dp = 4.dp, stopped: Float? = null, floating: Boolean = false,
+    c: AppContainer, state: UpdateState, onDismiss: () -> Unit, main: Modifier = Modifier, stopped: Float? = null, floating: Boolean = false,
     second: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val release = state.about ?: return
@@ -395,7 +395,7 @@ private fun UpdateRow(
     val size = release.apkSize.takeIf { it > 0 }
     val detail = when (state) {
         is UpdateState.Downloading -> if (state.waiting) Format.meta("Waiting for the connection", percent(state.progress).takeIf { state.progress > 0f })
-            else Format.meta(percent(state.progress), size?.let { "${Format.bytes((it * state.progress).toLong())} of ${Format.bytes(it)}" })
+            else Format.meta(percent(state.progress), size?.let { if (floating) "${Format.bytes((it * state.progress).toLong())} of ${Format.bytes(it)}" else Format.bytes(it) })
         is UpdateState.Available if stopped != null -> "Paused at ${percent(stopped)}"
         is UpdateState.Ready -> "Ready to install"
         is UpdateState.Installing -> "Being installed"
@@ -413,13 +413,13 @@ private fun UpdateRow(
             }
         },
         second = second ?: { SecondAct(Icons.Rounded.Info, "What's new", false) { onDismiss(); c.updater.showDialog(true) } },
-        main = main, line = line,
+        main = main,
     ) { Box(Modifier.width(if (floating) 52.dp else 92.dp).height(52.dp), contentAlignment = Alignment.Center) { WovenIcon(R.drawable.ic_logo_badge, 48.dp) } }
 }
 
 /** One transfer: its picture, its name, how far it is and what OK does; to its right, the other thing one may want. */
 @Composable
-private fun TransferRow(title: String, detail: String, progress: Float?, sign: ImageVector?, act: String, onClick: () -> Unit, second: (@Composable RowScope.() -> Unit)?, main: Modifier = Modifier, line: androidx.compose.ui.unit.Dp = 4.dp, picture: @Composable () -> Unit) {
+private fun TransferRow(title: String, detail: String, progress: Float?, sign: ImageVector?, act: String, onClick: () -> Unit, second: (@Composable RowScope.() -> Unit)?, main: Modifier = Modifier, picture: @Composable () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
     val glow = StreamTubeTheme.extra.glow
@@ -435,14 +435,14 @@ private fun TransferRow(title: String, detail: String, progress: Float?, sign: I
             picture()
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text(title, color = ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(detail, color = ink.copy(alpha = 0.78f), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (progress != null) {
-                    val at = animateFloatAsState(progress.coerceIn(0f, 1f), spring(dampingRatio = 1f, stiffness = 120f), label = "transfer")
-                    Box(Modifier.padding(top = 7.dp).fillMaxWidth().height(line).drawBehind {
-                        val round = CornerRadius(size.height / 2)
-                        drawRoundRect(ink.copy(alpha = 0.18f), cornerRadius = round)
-                        if (at.value > 0f) drawRoundRect(Brush.horizontalGradient(glow, 0f, size.width * at.value), size = Size(maxOf(size.width * at.value, size.height), size.height), cornerRadius = round)
-                    })
+                if (progress == null) Text(detail, color = ink.copy(alpha = 0.78f), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                else {
+                    // What it says stands in the bar itself.
+                    val words = detail.split(" \u2022 ", limit = 2)
+                    com.streamtube.app.ui.components.ProgressCapsule(
+                        progress, words[0], words.getOrNull(1), Modifier.padding(top = 6.dp), 28.dp,
+                        moving = act == "Pause" || act == "Saving" || act == "Installing", done = act == "Install", ink = ink,
+                    )
                 }
             }
             if (sign != null) Column(Modifier.width(56.dp), horizontalAlignment = Alignment.CenterHorizontally) {

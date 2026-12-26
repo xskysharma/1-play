@@ -247,20 +247,7 @@ private fun Foot(state: UpdateState, onUpdate: () -> Unit, onLater: () -> Unit) 
 /** The button turned into the download's progress. */
 @Composable
 private fun Filling(progress: Float, installing: Boolean) {
-    val glow = StreamTubeTheme.extra.glow
-    val ink = MaterialTheme.colorScheme.onSurface
-    val filled = animateFloatAsState(progress.coerceIn(0f, 1f), tween(350), label = "download")
-    Column(Modifier.fillMaxWidth().height(52.dp), verticalArrangement = Arrangement.Center) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 9.dp)) {
-            Text(if (installing) "Installing" else "Downloading", Modifier.weight(1f), color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            if (!installing) Text("${(progress * 100).toInt()}%", color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        }
-        Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).semantics { progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f) }.drawBehind {
-            drawRect(ink.copy(alpha = 0.14f))
-            val w = size.width * filled.value
-            drawRoundRect(Brush.linearGradient(glow, end = androidx.compose.ui.geometry.Offset(size.width, 0f)), size = androidx.compose.ui.geometry.Size(w, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
-        })
-    }
+    ProgressCapsule(progress, if (installing) "Installing" else "Downloading", if (installing) null else "${(progress * 100).toInt()}%", height = 50.dp)
 }
 
 @Composable

@@ -222,7 +222,7 @@ private fun Backups() {
                 Text("Back up by itself", style = MaterialTheme.typography.titleSmall)
                 Text(if (auto) "Every ${if (s.autoBackupDays == 1) "day" else "${s.autoBackupDays} days"}, $where" else "Every week, on this device", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            androidx.compose.material3.Switch(auto, null)
+            com.streamtube.app.ui.components.Switch(auto, null)
         }
         val note = busy ?: said
         if (note != null) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {

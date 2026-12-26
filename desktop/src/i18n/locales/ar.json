@@ -406,7 +406,7 @@
   "Download": "تنزيل",
   "Downloaded": "تم التنزيل",
   "1080p (recommended)": "1080p (موصى به)",
-  "Best available (up to 4K, large files)": "أعلى جودة متوفرة (حتى 4K، ملفات كبيرة)",
+  "Best available (up to 8K, large files)": "أعلى جودة متوفرة (حتى 8K، ملفات كبيرة)",
   "Up to 720p": "حتى 720p",
   "Up to 480p": "حتى 480p",
   "Save video to…": "حفظ الفيديو في…",
@@ -1130,5 +1130,13 @@
   "No videos yet": "لا توجد فيديوهات بعد",
   "Folder unavailable": "المجلد غير متاح",
   "The connection stopped sending the video.": "توقف الاتصال عن إرسال الفيديو.",
-  "1 file on this computer": "ملف واحد على هذا الكمبيوتر"
+  "1 file on this computer": "ملف واحد على هذا الكمبيوتر",
+  "Up to 4K": "حتى 4K",
+  "Up to 8K": "حتى 8K",
+  "Up to 1440p": "حتى 1440p",
+  "Quad HD": "Quad HD",
+  "Ultra HD": "Ultra HD",
+  "Recent searches": "عمليات البحث الأخيرة",
+  "Suggestions": "اقتراحات",
+  "Go to": "الانتقال إلى"
 }

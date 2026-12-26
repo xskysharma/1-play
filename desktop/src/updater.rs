@@ -1221,7 +1221,7 @@ mod tests {
     }
     #[test]
     fn versions() {
-        assert!(is_newer("v2.0.12", "2.0.11") && !is_newer("v2.0.11", "2.0.11"));
+        assert!(is_newer("v2.0.15", "2.0.12") && !is_newer("v2.0.12", "2.0.12"));
         assert!(is_newer("v0.1.0", "0.1.0-alpha"));
         assert!(is_newer("v0.1.0-beta", "0.1.0-alpha"));
         assert!(is_newer("v0.1.0-alpha.2", "0.1.0-alpha"));

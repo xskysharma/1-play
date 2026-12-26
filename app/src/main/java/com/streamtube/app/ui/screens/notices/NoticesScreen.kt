@@ -151,8 +151,15 @@ fun NoticesScreen() {
             else -> actions.openDownloads()
         }
     }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val page = androidx.compose.runtime.rememberCoroutineScope()
     fun remove(n: Notice) {
-        c.scope.launch { c.notices.remove(n.id) }
+        // The remote goes to a neighbour before its row disappears, or it would be lost.
+        if (tv) page.launch {
+            kotlinx.coroutines.delay(150)
+            if (!focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)) focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)
+            c.scope.launch { c.notices.remove(n.id) }
+        } else c.scope.launch { c.notices.remove(n.id) }
         actions.toast("Notification removed", "Undo") { c.scope.launch { c.notices.putBack(listOf(n)) } }
     }
 

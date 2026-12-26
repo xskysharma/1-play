@@ -551,23 +551,23 @@ private fun ActiveCard(d: DownloadEntity, pace: Pace?, modifier: Modifier, onPau
             }
             Column(Modifier.weight(1f)) {
                 Text(d.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(Format.meta(d.qualityLabel, d.channelName.ifBlank { null }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val sharp = if (d.audioOnly) 0 else sharpness(d.qualityLabel)
+                    if (sharp > 0) com.streamtube.app.ui.components.QualityTag(sharp, Modifier.padding(end = 7.dp), exact = true)
+                    Text(Format.meta(d.qualityLabel.takeIf { sharp == 0 }, d.channelName.ifBlank { null }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             if (d.status != DownloadEntity.MERGING) RoundAction(if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (paused) "Resume" else "Pause", onPause)
             RoundAction(Icons.Rounded.Close, "Cancel", onCancel, quiet = true)
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
         val running = d.status == DownloadEntity.RUNNING
-        if (running && d.progress <= 0f) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        else FlowBar(d)
-        Spacer(Modifier.height(10.dp))
-        val label = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
         val speed = pace?.bytesPerSec ?: 0L
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (!running) statusText(d) else if (speed > 0) Format.bytes(speed) + "/s" else "Measuring speed…",
-                style = label, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-            if (running && d.progress > 0) Text(percent(d), style = label, fontWeight = FontWeight.Bold)
-        }
+        com.streamtube.app.ui.components.ProgressCapsule(
+            d.progress, if (!running) statusText(d) else if (d.progress <= 0f) "Starting…" else percent(d),
+            if (running && speed > 0) Format.bytes(speed) + "/s" else null, moving = running || d.status == DownloadEntity.MERGING,
+        )
+        Spacer(Modifier.height(8.dp))
         if (running || paused) {
             val total = pace?.total?.takeIf { it > 0 } ?: d.totalBytes
             val received = pace?.received?.takeIf { it >= 0 } ?: if (d.totalBytes > 0) (d.progress / 0.97f * d.totalBytes).toLong().coerceIn(0L, d.totalBytes) else -1L
@@ -582,26 +582,6 @@ private fun ActiveCard(d: DownloadEntity, pace: Pace?, modifier: Modifier, onPau
             Text(Format.meta(prefix + sizes, eta), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp))
         }
-    }
-}
-
-/** The progress of one download, with a soft light running along it while data is coming in. */
-@Composable
-private fun FlowBar(d: DownloadEntity) {
-    val p by animateFloatAsState(d.progress.coerceIn(0f, 1f), spring(stiffness = 90f), label = "progress")
-    val moving = d.status == DownloadEntity.RUNNING || d.status == DownloadEntity.MERGING
-    val accent by animateColorAsState(if (d.status == DownloadEntity.PAUSED) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary, label = "progressColour")
-    val glow = StreamTubeTheme.extra.glow
-    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-    Canvas(Modifier.fillMaxWidth().height(8.dp).semantics { progressBarRangeInfo = ProgressBarRangeInfo(d.progress.coerceIn(0f, 1f), 0f..1f) }) {
-        val round = CornerRadius(size.height / 2)
-        drawRoundRect(track, cornerRadius = round)
-        val w = size.width * p
-        if (w <= 0f) return@Canvas
-        val filled = Size(w.coerceAtLeast(size.height), size.height)
-        if (moving) drawRoundRect(Brush.horizontalGradient(glow, 0f, filled.width), size = filled, cornerRadius = round) else drawRoundRect(accent, size = filled, cornerRadius = round)
-        // The highlight follows the bytes, with no perpetual animation for each row.
-        if (moving) drawCircle(Color.White.copy(alpha = 0.82f), size.height * 0.25f, Offset(filled.width - size.height / 2, size.height / 2))
     }
 }
 

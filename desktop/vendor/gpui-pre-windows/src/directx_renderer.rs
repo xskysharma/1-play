@@ -54,6 +54,8 @@ pub(crate) struct DirectXRenderer {
     /// In that case we want to discard the first frame that we draw as we got reset in the middle of a frame
     /// meaning we lost all the allocated gpu textures and scene resources.
     skip_draws: bool,
+    /// Stream Tube patch: whether this window does without DirectComposition, kept while a lost device comes back.
+    plain_composition: Option<bool>,
 }
 
 /// Direct3D objects
@@ -194,6 +196,7 @@ impl DirectXRenderer {
             width: 1,
             height: 1,
             skip_draws: false,
+            plain_composition: None,
         })
     }
 
@@ -261,7 +264,11 @@ impl DirectXRenderer {
     }
 
     fn handle_device_lost_impl(&mut self, directx_devices: &DirectXDevices) -> Result<()> {
-        let disable_direct_composition = self.direct_composition.is_none();
+        // Stream Tube patch: a second try finds nothing left of the first, so the choice is kept.
+        let disable_direct_composition = *self
+            .plain_composition
+            .get_or_insert(self.direct_composition.is_none());
+        self.skip_draws = true;
 
         unsafe {
             #[cfg(debug_assertions)]
@@ -866,7 +873,8 @@ impl DirectXRenderer {
     }
 
     pub(crate) fn mark_drawable(&mut self) {
-        self.skip_draws = false;
+        // Stream Tube patch: nothing is drawn while there is no device to draw with.
+        self.skip_draws = self.devices.is_none() || self.resources.is_none();
     }
 }
 

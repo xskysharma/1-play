@@ -260,9 +260,26 @@ pub(crate) fn parse_tile(t: &Value) -> Option<VideoItem> {
         published_text: published,
         is_live,
         playlist_id: show_playlist,
-        is_members_only: crate::api::json::is_members_only(t),
+        is_members_only: crate::api::json::is_members_only(t), quality: badge_quality(t),
         ..Default::default()
     })
+}
+
+/// The height YouTube's own "4K" or "8K" badge on an item stands for, else 0.
+fn badge_quality(item: &Value) -> u32 {
+    let mut badges = Vec::new();
+    find_all(item, "metadataBadgeRenderer", &mut badges);
+    find_all(item, "badgeViewModel", &mut badges);
+    badges
+        .iter()
+        .filter_map(|b| b.get("label").or_else(|| b.get("badgeText")).and_then(Value::as_str))
+        .map(|name| match name {
+            "8K" => 4320,
+            "4K" => 2160,
+            _ => 0,
+        })
+        .max()
+        .unwrap_or(0)
 }
 
 fn parse_video_renderer(r: &Value) -> Option<VideoItem> {
@@ -324,6 +341,7 @@ fn parse_video_renderer(r: &Value) -> Option<VideoItem> {
         is_short,
         is_upcoming,
         playlist_id: None,
+        quality: badge_quality(r),
         is_members_only: crate::api::json::is_members_only(r),
         feedback_token: None,
     })
@@ -525,7 +543,7 @@ fn parse_lockup(l: &Value) -> Option<Item> {
                 is_live,
                 is_upcoming,
                 is_short,
-                is_members_only: crate::api::json::is_members_only(l),
+                is_members_only: crate::api::json::is_members_only(l), quality: badge_quality(l),
                 ..Default::default()
             }))
         }

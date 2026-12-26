@@ -34,7 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
+import com.streamtube.app.ui.components.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -215,16 +215,14 @@ private fun ChoiceRow(p: PrefItem.Choice) {
         trailing = {
             Box {
                 Row(
-                    Modifier.widthIn(max = 168.dp).clip(CircleShape)
-                        .background(StreamTubeTheme.extra.chip)
-                        .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    Modifier.widthIn(max = 150.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        current, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface,
+                        current, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                     )
-                    Icon(Icons.Rounded.UnfoldMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.UnfoldMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 3.dp).size(18.dp))
                 }
             }
         },

@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.tv
 
+import com.streamtube.app.ui.components.QualityTag
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -146,6 +147,8 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
     val lists = tabs.map { it to vm.pager(it).state.collectAsState().value }
     // One after another, so that the first row is never held up by the others.
     LaunchedEffect(tabs.size) { tabs.forEach { vm.pager(it).load(); delay(350) } }
+    // Back on Home after watching or following something: its rows follow, as on the phone, but never under the remote.
+    LaunchedEffect(Unit) { if (!inPage) vm.refreshIfWatchedSince() }
     val goOn = stringResource(R.string.home_continue)
     val names = tabs.map { if (it == HomeTab.ForYou) stringResource(R.string.tv_for_you) else stringResource(it.label) }
     val shelves = remember(unfinished, lists, filter, goOn, names) { buildList {
@@ -205,6 +208,7 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val bar = if (barOnTop) TvBarHeight else 0.dp
+        if (settings.tvHero) TvAmbience((shown ?: opening)?.thumbnail)
         val top = if (settings.tvHero) minOf(maxHeight * 0.50f, maxHeight - (tvCardWidth(settings) * 9f / 16f + 106.dp)).coerceAtLeast(bar) else bar + 20.dp
         if (settings.tvHero) TvHero({ shown ?: opening }, Modifier.fillMaxWidth().height(maxHeight * 0.68f), top)
         // A row the remote reaches moves up until its title is at the top; within a row Android's own TV rule stays.

@@ -35,7 +35,6 @@ import androidx.compose.material3.MaterialTheme
 import com.streamtube.app.ui.components.GlassSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -82,8 +81,8 @@ fun VideoMenuSheet(
                 Text(video.channelName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
         }
-        Hairline(Modifier.padding(vertical = 6.dp))
-        Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
+        Column(Modifier.navigationBarsPadding().padding(top = 2.dp, bottom = 6.dp)) {
+            Grouped {
             if (playlistId != null) {
                 val liked = playlistId == com.streamtube.app.data.db.AppDatabase.LIKED
                 val watchLater = playlistId == com.streamtube.app.data.db.AppDatabase.WATCH_LATER
@@ -131,7 +130,8 @@ fun VideoMenuSheet(
                 }
                 onDismiss()
             }
-            if (video.channelUrl.isNotBlank()) {
+            }
+            if (video.channelUrl.isNotBlank()) Grouped {
                 val subscribed by remember(video.channelUrl) { c.library.isSubscribed(video.channelUrl) }.collectAsState(null)
                 subscribed?.let { on ->
                     MenuItem(if (on) Icons.Outlined.NotificationsOff else Icons.Outlined.NotificationsActive, if (on) "Unsubscribe from ${video.channelName}" else "Subscribe to ${video.channelName}") {
@@ -146,14 +146,14 @@ fun VideoMenuSheet(
                     onDismiss()
                 }
             }
-            if (fromHistory) MenuItem(Icons.Outlined.Delete, "Remove from watch history") {
+            if (fromHistory) Grouped { MenuItem(Icons.Outlined.Delete, "Remove from watch history") {
                 c.scope.launch {
                     val entry = c.db.history().get(video.id)
                     c.library.removeFromHistory(video.id)
                     if (entry != null) actions.toast("Removed from watch history", "Undo") { c.scope.launch { c.db.history().upsert(entry) } }
                 }
                 onDismiss()
-            }
+            } }
         }
     }
 }

@@ -223,12 +223,7 @@ fn job_row(j: &Job, cx: &App) -> AnyElement {
                 .min_w_0()
                 .child(div().truncate().text_size(rems(0.8125)).font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(title.clone()))
                 .child(
-                    div()
-                        .w_full()
-                        .h(px(3.))
-                        .rounded_full()
-                        .bg(p.border)
-                        .child(div().h_full().rounded_full().w(relative(j.progress.clamp(0.01, 1.))).bg(if paused { p.text3 } else { p.accent })),
+                    liquid::capsule(format!("fold-bar-{id}"), j.progress, 6., paused, cx),
                 )
                 .child(div().truncate().text_size(rems(0.75)).text_color(p.text2).child(progress_line(j))),
         )

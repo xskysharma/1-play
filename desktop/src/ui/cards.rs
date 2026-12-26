@@ -200,6 +200,7 @@ pub fn thumbnail(v: &VideoItem, url: String, w: Pixels, h: Pixels, radius: Pixel
         // the decoded image, preview bounds and scroll layout unchanged.
         .child(liquid::rim(radius, Some("card".into()), cx))
         .children(badge(v, cx))
+        .children(liquid::quality_plate(v.quality, false).map(|plate| div().absolute().bottom(px(9.)).left(px(8.)).child(plate)))
         .when_some(progress.filter(|p| *p > 0.01), |d, pr| {
             d.child(
                 // a rectangle would stick out past the rounded bottom corners, so the bar

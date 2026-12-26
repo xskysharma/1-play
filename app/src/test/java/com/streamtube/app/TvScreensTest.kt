@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.NativeKeyEvent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isFocused
@@ -186,6 +187,10 @@ class TvScreensTest {
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         repeat(8) { if (!focused("Subscribe")) press(KeyEvent.KEYCODE_DPAD_RIGHT) }
         shot("player_subscribe")
+        // The row below lies on the dark veil of the video, whatever the app's own theme is.
+        val names = compose.onAllNodes(androidx.compose.ui.test.hasText("GANGNAM STYLE"), useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue("Up next is there", names.isNotEmpty())
+        for (n in names) { val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(out); val light = out.first().layoutInput.style.color.luminance(); assertTrue("light writing on the dark: $light", light > 0.6f) }
         val bounds = compose.onNode(hasContentDescription("Stop")).fetchSemanticsNode().boundsInRoot
         assertTrue("the last button is on the screen: $bounds", bounds.width > 40f && bounds.right <= compose.activity.resources.displayMetrics.widthPixels)
         assertTrue("the channel says its name", compose.onAllNodes(hasContentDescription("Open the channel Rick Astley")).fetchSemanticsNodes().isNotEmpty())
@@ -438,8 +443,8 @@ class TvScreensTest {
                 androidx.compose.foundation.layout.Column {
                     for (ground in listOf(0xFFEFF4FC, 0xFF0A101D)) androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color(ground)).padding(24.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp)) {
                         for (big in listOf(true, false)) androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(18.dp)) {
-                            for (h in listOf(4320, 2160, 1440, 1080, 720, 480)) com.streamtube.app.ui.screens.tv.QualityTag(h, large = big, exact = true)
-                            com.streamtube.app.ui.screens.tv.QualityTag(2160, large = big, exact = true, note = "AUTO")
+                            for (h in listOf(4320, 2160, 1440, 1080, 720, 480)) com.streamtube.app.ui.components.QualityTag(h, large = big, exact = true)
+                            com.streamtube.app.ui.components.QualityTag(2160, large = big, exact = true, note = "AUTO")
                         }
                     }
                 }

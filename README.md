@@ -2,10 +2,10 @@
   <img src="desktop/assets/logo.png" width="108" alt="BBM-Tube red stitched play logo">
 </p>
 <h1 align="center">BBM-Tube</h1>
-<p align="center"><strong>Version 2.0.12</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
+<p align="center"><strong>Version 2.0.15</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
 Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</strong></a> &nbsp; · &nbsp; <a href="https://x.com/xskysharma">X (Twitter)</a></p>
 
-<p align="center"><a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/BBM-Tube-2.0.12.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/BBM-Tube-Android-TV-2.0.13.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/BBM-Tube-Setup-2.0.12.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/tag/v2.0.12"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
+<p align="center"><a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/BBM-Tube-2.0.15.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/BBM-Tube-Android-TV-2.0.15.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/BBM-Tube-Setup-2.0.15.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/tag/v2.0.15"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
 
 ## About BBM-Tube
 
@@ -16,6 +16,16 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 <td width="68%" valign="top" align="center"><strong>Windows and Linux</strong><br><br><img src="docs/images/desktop-settings.webp" width="100%" alt="Settings of the desktop app, with stitched icons and a glass background in the accent colour"><br><br><img src="docs/images/desktop-downloads.webp" width="100%" alt="The Downloads page of the desktop app"></td></tr>
 <tr><td colspan="2" align="center"><strong>Android TV</strong><br><br><img src="docs/images/tv-settings.webp" width="100%" alt="Settings of the Android TV app, with the side menu and the choices for fitting the TV"></td></tr>
 </table>
+
+## What's new in 2.0.15
+
+- **Softer glass on every device.** Panels blur what lies behind them more strongly, dividers are fine grooves that fade at both ends, and lists stand in calm, grouped panels.
+- **A new progress bar.** Downloads and app updates fill a glass capsule with light and glide from one value to the next, on phones, Android TV, Windows and Linux.
+- **Quality you can see.** 8K, 4K, 1440p and HD each have a raised plate in the player and the quality menu. Videos that YouTube marks as 4K or 8K carry it on their picture.
+- **Floating search on Windows and Linux.** Press **Ctrl K** and one bar opens over the page, with recent searches, suggestions and quick ways to Downloads, History or Settings.
+- **A quieter home page on Windows and Linux.** Fewer buttons in the title bar, plain words for the categories and more room for the videos.
+- **Steadier on Windows.** After a graphics driver restarts or the computer wakes up, the window tries again until it can draw, instead of standing still. The media panel and the taskbar no longer hold up the window either.
+- **Save in 4K and 1440p.** The download window on Windows and Linux offers both, next to the best quality there is.
 
 ## What's new on Android TV: 2.0.13
 
@@ -46,18 +56,18 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 
 ## Move your subscriptions
 
-Connect both devices to the same trusted Wi-Fi. Open the QR button at the top, show the code on the TV and scan it with your phone. Choose which way to copy channels, or merge both lists. Existing subscriptions stay in place. Keep the pairing code private.
+Connect both devices to the same trusted Wi-Fi. Open the QR button at the top (on Windows and Linux: **Settings → Move channels by QR code**), show the code on the TV and scan it with your phone. Choose which way to copy channels, or merge both lists. Existing subscriptions stay in place. Keep the pairing code private.
 
-## Get BBM-Tube 2.0.12
+## Get BBM-Tube 2.0.15
 
 | Download | Best for |
 | --- | --- |
-| [Android APK](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/BBM-Tube-2.0.12.apk) | Phones, foldables and tablets with Android 8 or later |
-| [Android TV APK](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/BBM-Tube-Android-TV-2.0.13.apk) | Android TV and Google TV with Android 8 or later |
-| [Windows installer](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/BBM-Tube-Setup-2.0.12.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
-| [Windows portable, x64](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/BBM-Tube-2.0.12-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/BBM-Tube-2.0.12-Windows-ARM64-portable.zip) | Running without installing |
-| [Linux DEB](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/bbm-tube_2.0.12_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
-| [Linux AppImage](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/BBM-Tube-2.0.12-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
+| [Android APK](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/BBM-Tube-2.0.15.apk) | Phones, foldables and tablets with Android 8 or later |
+| [Android TV APK](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/BBM-Tube-Android-TV-2.0.15.apk) | Android TV and Google TV with Android 8 or later |
+| [Windows installer](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/BBM-Tube-Setup-2.0.15.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
+| [Windows portable, x64](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/BBM-Tube-2.0.15-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/BBM-Tube-2.0.15-Windows-ARM64-portable.zip) | Running without installing |
+| [Linux DEB](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/bbm-tube_2.0.15_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
+| [Linux AppImage](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/BBM-Tube-2.0.15-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
 
 **Android 9 or 10 and an older BBM-Tube?** The updater inside those versions cannot install this one. Download the package above once and open it over the existing app. Your data stays, and later updates work inside the app again.
 
@@ -82,7 +92,7 @@ Connect both devices to the same trusted Wi-Fi. Open the QR button at the top, s
 
 ## Trust and compatibility
 
-Compare your file's SHA-256 hash with [the published checksums](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.12/SHA256SUMS.txt). [SECURITY.md](SECURITY.md) shows how. The Windows installer has no paid publisher certificate, so SmartScreen may warn about an unknown publisher. Only save media you have permission to download. Which streams and qualities are available depends on YouTube, your connection and your device.
+Compare your file's SHA-256 hash with [the published checksums](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/SHA256SUMS.txt). [SECURITY.md](SECURITY.md) shows how. The Windows installer has no paid publisher certificate, so SmartScreen may warn about an unknown publisher. Only save media you have permission to download. Which streams and qualities are available depends on YouTube, your connection and your device.
 
 ## Credits
 

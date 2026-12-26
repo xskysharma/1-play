@@ -92,7 +92,9 @@ pub const FORMATS: &[(&str, &str, bool)] = &[
     ("mp4-720", "MP4 (H.264 + AAC, 720p)", false),
     ("mp4-480", "MP4 (H.264 + AAC, 480p)", false),
     ("mp4-360", "MP4 (H.264 + AAC, 360p)", false),
-    ("best", "Best available (up to 4K, large files)", true),
+    ("best", "Best available (up to 8K, large files)", true),
+    ("2160", "Up to 4K", false),
+    ("1440", "Up to 1440p", false),
     ("720", "Up to 720p", false),
     ("480", "Up to 480p", false),
     ("audio", "Audio only", true),
@@ -1570,7 +1572,7 @@ mod format_tests {
 
     #[test]
     fn every_quality_choice_is_capped_at_the_height_in_its_name() {
-        for (id, height) in [("1080", 1080), ("mp4", 1080), ("mp4-720", 720), ("mp4-480", 480), ("mp4-360", 360), ("720", 720), ("480", 480)] {
+        for (id, height) in [("1080", 1080), ("mp4", 1080), ("mp4-720", 720), ("mp4-480", 480), ("mp4-360", 360), ("2160", 2160), ("1440", 1440), ("720", 720), ("480", 480)] {
             let f = super::ytdlp_format(id);
             assert!(f.contains(&format!("height<={height}")), "{id}: {f}");
         }

@@ -243,15 +243,7 @@ fn job_card(j: &Job, cx: &App) -> Div {
                 .child(selectable_text(SharedString::from(format!("dl-title-{id}")), j.video.title.clone()).text_base().font_weight(FontWeight::SEMIBOLD).text_color(p.text).truncate())
                 .child(selectable_text(SharedString::from(format!("dl-meta-{id}")), facts).text_xs().text_color(p.text2).truncate())
                 .when(running || (paused && j.progress > 0.), |d| {
-                    d.child(
-                        div()
-                            .w_full()
-                            .h(px(5.))
-                            .mt_1()
-                            .rounded_full()
-                            .bg(p.hover)
-                            .child(div().h_full().rounded_full().w(relative(j.progress.clamp(0.01, 1.0))).map(|d| if paused { d.bg(p.text3) } else { d.bg(p.sheen()) })),
-                    )
+                    d.child(liquid::capsule(format!("dl-bar-{id}"), j.progress, 24., paused, cx).my_1())
                 })
                 .child(selectable_text(SharedString::from(format!("dl-status-{id}")), status).text_xs().text_color(color).truncate()),
         )

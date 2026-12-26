@@ -277,7 +277,7 @@ impl Render for ChannelsPage {
                 .pt_3()
                 .pb_2()
                 .child(div().text_xl().font_weight(FontWeight::EXTRA_BOLD).text_color(p.accent).child(letter.to_string()))
-                .child(div().flex_1().h(px(1.)).bg(p.border))
+                .child(liquid::groove(&p).flex_1())
                 .into_any_element(),
             Row::Channels(range) => {
                 let page = page.read(cx);
