@@ -1960,6 +1960,7 @@ impl AppView {
             if window.is_window_active() {
                 super::history::refresh_current(cx, false);
                 crate::notify::window_opened();
+                crate::updater::foreground(cx);
             } else {
                 this.space_down = false;
                 player(cx).update(cx, |p, cx| {
@@ -6254,6 +6255,20 @@ impl Render for AppView {
             } else {
                 Some(self.render_sidebar(ui.sidebar_open && vp.width >= px(RAIL_BELOW), false, window, cx))
             };
+            let update_banner = match crate::updater::status(cx) {
+                crate::updater::Status::Available(r) => Some((r.tag, "Update available", "View update")),
+                crate::updater::Status::Ready(r) => Some((r.tag, "Ready to install", "Review")),
+                _ => None,
+            }.map(|(tag, status, action)| {
+                div().id("oneplay-update-banner").flex().flex_none().items_center().justify_center()
+                    .gap_3().h(px(44.)).px_3().bg(p.surface2).border_b_1().border_color(p.border)
+                    .text_sm().text_color(p.text).cursor_pointer()
+                    .child(icon("arrow-down-to-line").size_4().text_color(p.link))
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(format!("1-play {tag}")))
+                    .when(vp.width >= px(550.), |d| d.child(t(status)))
+                    .child(div().rounded_full().px_3().py_1().bg(p.chip).text_color(p.link).child(t(action)))
+                    .on_click(|_, window, cx| open_dialog(Dialog::Update, window, cx))
+            });
             let incognito_banner = crate::incognito::active().then(|| {
                 div()
                     .id("incognito-banner")
@@ -6291,7 +6306,7 @@ impl Render for AppView {
             }
             let left = liquid::GAP + if full { f32::from(window.rem_size()) * SIDEBAR_REMS } else { COLLAPSED_SIDEBAR_WIDTH };
             let fly = self.render_fly(left, full, window, cx);
-            root = root.child(self.render_topbar(window, cx)).children(self.render_tabs(cx)).children(incognito_banner).child(
+            root = root.child(self.render_topbar(window, cx)).children(self.render_tabs(cx)).children(update_banner).children(incognito_banner).child(
                 div()
                     .flex()
                     .flex_1()

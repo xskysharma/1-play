@@ -15,6 +15,28 @@ class AppUpdaterTest {
     private fun release(tag: String, vararg assets: String, extra: String = "") = """{"tag_name":"$tag","body":"## New\n- **Faster**"$extra,"assets":[${assets.joinToString(",")}]}"""
     private fun pick(vararg releases: String, current: String = "1.0.0") = AppUpdater.pick("[${releases.joinToString(",")}]", "me/tube", current, listOf("arm64-v8a", "armeabi-v7a"))
 
+    @Test fun reconnectRetriesFailuresButCoalescesStartup() {
+        assertTrue(AppUpdater.due(1000, 0, false, false))
+        assertFalse(AppUpdater.due(2500, 1000, true, false))
+        assertTrue(AppUpdater.due(2500, 1000, true, true))
+        assertTrue(AppUpdater.due(61000, 1000, false, false))
+        assertTrue(AppUpdater.reminderActive("3.0.3 2000", "3.0.3", 1999))
+        assertFalse(AppUpdater.reminderActive("3.0.3 2000", "3.0.3", 2000))
+        assertFalse(AppUpdater.reminderActive("3.0.3 2000", "3.0.4", 1000))
+    }
+
+    @Test fun stable303SelectsCorrectDeviceOnlyAfterPublication() {
+        val phone = "1-play-3.0.3.apk"
+        val tv = "1-play-Android-TV-3.0.3.apk"
+        val next = release("v3.0.3", asset(tv), asset(phone))
+        for (isTv in listOf(false, true)) {
+            fun check(json: String, current: String) = AppUpdater.pick("[$json]", "me/tube", current, listOf("arm64-v8a"), isTv)
+            assertEquals(if (isTv) tv else phone, check(next, "3.0.0")?.apkName)
+            assertNull(check(next, "3.0.3"))
+            assertNull(check(release("v3.0.3", asset(tv), asset(phone), extra = ",\"draft\":true"), "3.0.0"))
+        }
+    }
+
     @Test fun onePlayUpgradesExistingInstallations() {
         val phone = "BBM-Tube-3.0.0.apk"
         val tv = "BBM-Tube-Android-TV-3.0.0.apk"
