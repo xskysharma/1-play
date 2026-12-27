@@ -75,7 +75,28 @@ class AppContainer(val context: Context) {
         // What a network does to names holds for that network only.
         runCatching {
             context.getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                private var online: android.net.Network? = null
+
                 override fun onAvailable(network: android.net.Network) = com.streamtube.app.data.net.Http.dns.reset()
+
+                override fun onLost(network: android.net.Network) {
+                    if (online == network) online = null
+                }
+
+                override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) {
+                    if (!caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                        if (online == network) online = null
+                        return
+                    }
+                    if (online == network) return
+                    online = network
+                    scope.launch {
+                        kotlinx.coroutines.delay(1500)
+                        if (androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                            updater.reconnected()
+                        }
+                    }
+                }
             })
         }
         scope.launch {

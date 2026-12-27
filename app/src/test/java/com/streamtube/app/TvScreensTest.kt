@@ -826,6 +826,15 @@ class TvScreensTest {
             assertFalse("right leads to its buttons: ${remoteOn()}", focused("Short: ") || remoteOn().isEmpty())
             press(KeyEvent.KEYCODE_DPAD_LEFT)
             assertTrue("left leads back: ${remoteOn()}", focused("Short: ${videos[1].title}"))
+            val clean = hasContentDescription("Clean view") and androidx.compose.ui.test.hasClickAction()
+            compose.onAllNodes(clean)[0].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            settle(800)
+            assertTrue("clean view hides the action rail", compose.onAllNodes(clean).fetchSemanticsNodes().isEmpty())
+            press(KeyEvent.KEYCODE_DPAD_UP); settle(800)
+            assertTrue("clean view keeps paging", focused("Short: " + videos[0].title))
+            back()
+            assertTrue("Back restores controls", compose.onAllNodes(clean).fetchSemanticsNodes().isNotEmpty())
+            assertTrue("Back keeps the current Short", focused("Short: " + videos[0].title))
         } finally { com.streamtube.app.ui.screens.shorts.ShortsViewModel.forTests = null }
     }
 

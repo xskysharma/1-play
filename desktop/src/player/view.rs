@@ -923,7 +923,7 @@ impl Render for PlayerView {
                 .id("click-layer")
                 .absolute()
                 .inset_0()
-                .when(settings.video_wheel_volume && !mini && !self.pip, |layer| {
+                .when(settings.video_wheel_volume && !ui.shorts && !mini && !self.pip, |layer| {
                     layer.on_scroll(cx.listener(|this, ev: &ScrollEvent, _, cx| {
                         if crate::ui::music::scroll_volume_of(ev, &this.player, cx) {
                             this.player.update(cx, |p, cx| p.show_keyboard_feedback(KeyboardFeedback::Volume(p.volume), cx));
@@ -1011,7 +1011,7 @@ impl Render for PlayerView {
                 })),
         );
 
-        if !mini && !audio_only {
+        if !mini && !audio_only && !(ui.fullscreen && ui.shorts) {
             if let Some(layer) = self.render_annotations(time, vsize, aspect, full_height, cx) {
                 root = root.child(layer);
             }
@@ -1176,7 +1176,7 @@ impl Render for PlayerView {
             return root.child(self.render_mini_controls(show, paused, time, duration, radius, cx)).into_any_element();
         }
 
-        if let Some(video) = video.filter(|v| ui.shorts && !self.pip && v.is_short) {
+        if let Some(video) = video.filter(|v| ui.shorts && !ui.fullscreen && !self.pip && v.is_short) {
             root = root.child(
                 icon_button("sh-download", "download", cx)
                     .absolute()
@@ -1262,7 +1262,7 @@ impl Render for PlayerView {
             self.vol_hover = false;
         }
         if show {
-            if !self.mini && !self.pip && store::settings_snapshot().show_player_title {
+            if !self.mini && !self.pip && !ui.shorts && store::settings_snapshot().show_player_title {
                 if let Some(v) = &self.player.read(cx).video {
                     // youtube.com's top bar: a shade fading down from the top edge,
                     // the title and the channel under it

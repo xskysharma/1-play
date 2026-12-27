@@ -75,12 +75,12 @@ import com.streamtube.app.ui.theme.StreamTubeTheme
 import dev.chrisbanes.haze.HazeState
 
 /** The bar's own height; [BarGap] is what it keeps from the screen's lower edge as glass. */
-internal val BarHeight = 56.dp
+internal val BarHeight = 62.dp
 internal val BarGap = 10.dp
 /** The round button for search and voice, and what it keeps from the bar and the screen's side. */
-internal val SeekSize = 56.dp
+internal val SeekSize = 60.dp
 internal val SeekWidth = SeekSize
-internal val SeekGap = 14.dp
+internal val SeekGap = 12.dp
 
 class BarPlace(val label: String, val short: String, val icon: ImageVector, val iconSelected: ImageVector, val held: ((Dp) -> Unit)? = null, val picture: String? = null, val open: () -> Unit)
 
@@ -106,7 +106,7 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
     val spot = remember { Animatable(chosen.toFloat()) }
     val scope = rememberCoroutineScope()
     var sliding by remember { mutableStateOf(false) }
-    LaunchedEffect(chosen, sliding) { if (!sliding) spot.animateTo(chosen.toFloat(), spring(dampingRatio = 0.76f, stiffness = 430f)) }
+    LaunchedEffect(chosen, sliding) { if (!sliding) spot.animateTo(chosen.toFloat(), spring(dampingRatio = 0.9f, stiffness = 510f)) }
     // It lifts off the glass while a finger holds it.
     val lift = animateFloatAsState(if (sliding) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "lift")
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -190,7 +190,7 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
             com.streamtube.app.ui.components.Avatar(place.picture, if (names) 20.dp else 24.dp, name = place.label)
         } else Icon(if (on) place.iconSelected else place.icon, null, mark.size(if (names) 25.dp else 28.dp), tint = ink)
         // The whole word where there is room for it.
-        if (names) Text(if (room.value >= 98f * density.fontScale) place.label else place.short, Modifier.padding(top = 1.dp), color = ink, fontSize = if (room >= 56.dp) 12.sp else 11.sp, lineHeight = 15.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, letterSpacing = 0.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        if (names) Text(if (room.value >= 98f * density.fontScale) place.label else place.short, Modifier.padding(top = 1.dp), color = ink, fontSize = if (room >= 68.dp) 13.sp else 12.sp, lineHeight = 16.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, letterSpacing = 0.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 

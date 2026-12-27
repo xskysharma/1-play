@@ -477,10 +477,16 @@ class ScreensTest {
 
     @Test fun shortsLive() {
         assumeLiveScreens()
-        host { com.streamtube.app.ui.screens.shorts.ShortsScreen(session = null) }
+        var clean by mutableStateOf(false)
+        host { com.streamtube.app.ui.screens.shorts.ShortsScreen(clean = clean, onClean = { clean = it }, session = null) }
         waitFor(90_000, "a Short") { exists("Comments") || exists("Couldn't") }
         settle(5000)
         shot("shorts")
+        compose.onNode(hasContentDescription("Clean view")).performClick()
+        compose.onNode(hasContentDescription("Clean view")).assertDoesNotExist()
+        compose.onNode(hasContentDescription("Search")).assertDoesNotExist()
+        compose.runOnIdle { clean = false }
+        compose.onNode(hasContentDescription("Clean view")).assertExists()
         assert(!exists("Couldn't")) { "Shorts failed to load" }
         assert(!exists("Something went wrong")) { "A Short failed to open" }
     }

@@ -158,10 +158,28 @@ fun VideoThumbnail(
     Box(modifier.aspectRatio(16f / 9f).clip(shape).posterRim(shape, light).background(extra.skeleton)) {
         Poster(thumbnailOverride ?: video.thumbnail, Modifier.fillMaxSize())
         if (showBadges) {
+            val youtube = LocalContainer.current.youtube
+            val cached = remember(video.id, video.durationSec) { youtube.cachedDetails(video.id) }
+            val seconds = video.durationSec.takeIf { it > 0 } ?: cached?.durationSec ?: 0L
+            if (!LocalTelevision.current && !video.isLive && !video.isUpcoming) {
+                val height = remember(video.id, cached) {
+                    cached?.let(com.streamtube.app.data.innertube.QualityBadges::note)
+                        ?: com.streamtube.app.data.innertube.QualityBadges.of(video.id)
+                }
+                if (height >= 1080) {
+                    com.streamtube.app.data.innertube.QualityBadges.name(height)?.let { label ->
+                        Text(label, color = Color.White, fontSize = 11.sp, lineHeight = 15.sp,
+                            fontWeight = FontWeight.Bold, maxLines = 1,
+                            modifier = Modifier.align(Alignment.TopStart).padding(9.dp)
+                                .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(7.dp))
+                                .padding(horizontal = 7.dp, vertical = 3.dp))
+                    }
+                }
+            }
             val badge = when {
                 video.isLive -> stringResource(R.string.meta_live_badge)
                 video.isUpcoming -> stringResource(R.string.meta_upcoming_badge)
-                video.durationSec > 0 -> Format.duration(video.durationSec)
+                seconds > 0 -> Format.duration(seconds)
                 video.isShort -> "SHORTS"
                 else -> null
             }
@@ -169,7 +187,7 @@ fun VideoThumbnail(
                 Row(
                     Modifier.align(Alignment.BottomEnd).padding(end = 9.dp, bottom = if (progress > 0.01f) 13.dp else 9.dp)
                         .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(if (video.isLive) extra.live else Color.Black.copy(alpha = 0.72f))
+                        .background(if (video.isLive) extra.live else Color.Black.copy(alpha = 0.82f))
                         .padding(horizontal = 9.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -177,7 +195,7 @@ fun VideoThumbnail(
                         Icon(Icons.Filled.Sensors, null, Modifier.size(12.dp), tint = Color.White)
                         Spacer(Modifier.width(3.dp))
                     }
-                    Text(badge, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 15.sp)
+                    Text(badge, maxLines = 1, softWrap = false, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, lineHeight = 15.sp)
                 }
             }
         }

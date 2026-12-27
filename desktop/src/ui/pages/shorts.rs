@@ -896,7 +896,7 @@ impl ShortsPage {
             .into_any_element()
     }
 
-    fn scroll_shorts(&mut self, ev: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn scroll_shorts(&mut self, ev: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         // A touchpad swipe is a stream of small deltas and a wheel notch one big one.
         // Sum them, move one Short past a threshold, and ignore the rest of that
         // gesture (it ends after a short pause).
@@ -953,6 +953,7 @@ impl Render for ShortsPage {
         let ui = *cx.global::<UiState>();
         let pl = player(cx);
         let playing = pl.read(cx);
+        let cc = playing.caption.is_some();
         let ready = playing.playback_ready && self.list.get(self.idx).zip(playing.video.as_ref()).is_some_and(|(short, video)| short.id == video.id);
         crate::player::shorts_preload::update(&self.list[self.idx..], playing.quality, playing.audio_only, ready);
         if self.initial_play && !self.list.is_empty() {
@@ -994,7 +995,7 @@ impl Render for ShortsPage {
         };
         // a title column narrower than this wrapped a word or two per line and split
         // hashtags mid-word, in either layout
-        let below = side_space < rem * 12.;
+        let below = !ui.fullscreen && side_space < rem * 12.;
         let info_width = if yt_layout { px(250.) } else { side_space.min(px(250.)) };
         let compact_channel = below && !ui.fullscreen && !v.channel_name.is_empty();
         let caption_h = rem * if compact_channel { 4.5 } else { 3.5 };
@@ -1079,11 +1080,7 @@ impl Render for ShortsPage {
                 .flex()
                 .items_center()
                 .justify_center()
-                .on_scroll(cx.listener(Self::scroll_shorts))
-                .when(!below, |d| d.child(
-                    div().absolute().right((ui.viewport.width + w) * 0.5 + rem).bottom_4().w(side_space.min(px(250.))).child(title(white())),
-                ))
-                .child(video_column(cards.child(current)))
+                .child(cards.child(current))
                 .into_any_element();
         }
         let votes = self.votes.get(&v.id).cloned();
@@ -1262,9 +1259,7 @@ impl Render for ShortsPage {
                 div()
                     .flex()
                     .flex_col()
-                    .justify_end()
-                    .h(h)
-                    .gap_4()
+                    .id("short-actions").overflow_y_scroll().h(h).gap_2()
                     .pb_4()
                     .child(
                         action_on(
@@ -1292,7 +1287,14 @@ impl Render for ShortsPage {
                             }
                         }))
                     })
-                    .child(action("sh-share", "share-2", t("Share").into(), cx).on_click(move |_, _, cx| copy_to_clipboard(format!("https://youtube.com/shorts/{share_id}"), cx)))
+                    .child(action_on("short-cc", if cc { "cc-fill" } else { "cc-outline" }, if cc { "CC on".into() } else { "CC off".into() }, cc, cx)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.player.update(cx, |p, cx| p.toggle_captions(cx));
+                        cx.notify();
+                    })))
+                .child(action("short-clean", "maximize", "Clean view".into(), cx)
+                    .on_click(|_, window, cx| crate::ui::app::toggle_fullscreen(window, cx)))
+                .child(action("sh-share", "share-2", t("Share").into(), cx).on_click(move |_, _, cx| copy_to_clipboard(format!("https://youtube.com/shorts/{share_id}"), cx)))
                     .child(action("sh-watch", "monitor-play", t("Open video").into(), cx).on_click(move |_, window, cx| {
                         navigate(Route::Watch { id: watch_id.clone(), playlist: None, start: None }, window, cx)
                     })),

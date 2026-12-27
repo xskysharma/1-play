@@ -4,15 +4,15 @@
 use super::*;
 
 /// Panes that hold a whole part of the window: the sidebar, dialogs.
-pub const PANE_RADIUS: f32 = 26.;
+pub const PANE_RADIUS: f32 = 28.;
 /// Cards on a page, and lists that open over it.
 pub const CARD_RADIUS: f32 = 22.;
 /// What is chosen inside a pane.
-pub const LENS_RADIUS: f32 = 14.;
+pub const LENS_RADIUS: f32 = 16.;
 /// Free space around a floating pane.
 pub const GAP: f32 = 10.;
 /// Height of the bar at the foot of a narrow window, as on the phone.
-pub const BAR_HEIGHT: f32 = 62.;
+pub const BAR_HEIGHT: f32 = 66.;
 
 /// Contrast of two solid colours, from 1 to 21.
 pub fn contrast(a: Hsla, b: Hsla) -> f32 {

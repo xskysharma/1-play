@@ -83,7 +83,7 @@ fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, wid
     val c = LocalContainer.current
     var focused by remember { mutableStateOf(false) }
     // Read only while drawing: a card that rises is never built anew.
-    val rise = animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 0.72f, stiffness = 420f), label = "tvCard")
+    val rise = animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 1f, stiffness = 570f), label = "tvCard")
     var quality by remember(video.id) { mutableIntStateOf(TvQuality.known(c, video.id)) }
     LaunchedEffect(focused, video.id) { if (focused && menu) TvQuality.find(c, video).let { if (it > quality) quality = it } }
     Column(
@@ -91,10 +91,8 @@ fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, wid
             .onFocusChanged { if (it.isFocused && !focused) onReach(); focused = it.isFocused }
             .graphicsLayer {
                 val r = rise.value
-                scaleX = 1f + 0.06f * r; scaleY = scaleX
-                // It tips towards the viewer on its way up and is flat again once it is there.
-                rotationX = -9f * r * (1f - r) * 4f * 0.5f
-                cameraDistance = 14f
+                scaleX = 1f + 0.04f * r; scaleY = scaleX
+
             }
             .lifted(rise::value)
             // Menu and Info do what holding OK does.
@@ -108,7 +106,7 @@ fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, wid
         VideoThumbnail(video, Modifier.fillMaxWidth(), shape = PosterShape, progress = progress) { if (focused) Sheen() }
         val ink = MaterialTheme.colorScheme.onBackground
         Text(
-            video.title.replace('\n', ' '), Modifier.padding(start = 4.dp, end = 4.dp, top = 9.dp), color = if (focused) ink else ink.copy(alpha = 0.92f), fontSize = 14.sp, lineHeight = 18.sp,
+            video.title.replace('\n', ' '), Modifier.padding(start = 4.dp, end = 4.dp, top = 9.dp), color = if (focused) ink else ink.copy(alpha = 0.92f), fontSize = 15.sp, lineHeight = 19.sp,
             // The same weight in either state: a title that grew bold would break its lines anew.
             fontWeight = FontWeight.SemiBold, maxLines = if (width == null) 2 else 1, overflow = TextOverflow.Ellipsis,
         )
@@ -151,13 +149,13 @@ private fun Modifier.lifted(rise: () -> Float): Modifier {
     }
 }
 
-private const val RINGS = 7
+private const val RINGS = 4
 
 /** Light that runs over the glass once, when the remote rests on it: passing by costs nothing. */
 @Composable
 private fun BoxScope.Sheen() {
     val at = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { delay(260); at.animateTo(1f, tween(520, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(Unit) { delay(440); at.animateTo(1f, tween(340, easing = FastOutSlowInEasing)) }
     Box(Modifier.matchParentSize().drawBehind {
         val t = at.value
         if (t <= 0f || t >= 1f) return@drawBehind
