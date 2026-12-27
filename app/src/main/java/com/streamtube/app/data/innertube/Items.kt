@@ -72,11 +72,15 @@ internal object Items {
             ?: J.str(J.find(r, "browseEndpoint")["browseId"])?.takeIf { it.startsWith("UC") }
         val canonicalChannel = J.s(channelEndpoint, "/browseEndpoint/canonicalBaseUrl")
             ?.takeIf { it.startsWith("/") }?.let { "https://www.youtube.com$it" }
-        var duration = J.optText(r["lengthText"])
-            ?: J.findAll(r, "thumbnailOverlayTimeStatusRenderer").firstOrNull()?.let { J.optText(it["text"]) }
+        val overlays = J.findAll(r, "thumbnailOverlayTimeStatusRenderer")
+        val duration = J.optText(r["lengthText"])
         val badges = r["badges"]?.toString().orEmpty()
         val live = badges.contains("LIVE_NOW") || badges.contains("\"LIVE\"") || duration.equals("live", true)
-        if (live) duration = null
+            || overlays.any { J.str(it["style"]) == "LIVE" || J.optText(it["text"]).equals("live", true) }
+        val seconds = if (live) 0L else J.parseDuration(duration)?.takeIf { it > 0 }
+            ?: J.long(r["lengthSeconds"])?.takeIf { it > 0 }
+            ?: overlays.firstNotNullOfOrNull { J.parseDuration(J.optText(it["text"]))?.takeIf { n -> n > 0 } }
+            ?: 0L
         QualityBadges.note(id, J.findAll(r["badges"], "label").map(J::str))
         val published = J.optText(r["publishedTimeText"])
         val views = J.optText(r["shortViewCountText"]) ?: J.optText(r["viewCountText"])
@@ -85,7 +89,7 @@ internal object Items {
             id = id, title = oneLine(title), channelName = oneLine(J.text(owner)),
             channelUrl = channelId?.let(::channelUrl) ?: canonicalChannel.orEmpty(), channelAvatar = J.smallThumb(avatar),
             thumbnail = J.bestThumb(r["thumbnail"]) ?: VideoItem.thumbnailFor(id),
-            durationSec = J.parseDuration(duration) ?: 0, viewCount = J.parseCount(views),
+            durationSec = seconds, viewCount = J.parseCount(views),
             uploadedText = published, uploadedAt = J.parseRelativeTime(published),
             isLive = live, isUpcoming = r["upcomingEventData"] != null,
             isShort = J.at(r, "/navigationEndpoint/reelWatchEndpoint") != null,
@@ -120,7 +124,7 @@ internal object Items {
         val meta = J.at(t, "/metadata/tileMetadataRenderer") ?: return null
         val images = J.at(t, "/header/tileHeaderRenderer/thumbnail")
         val overlays = J.findAll(t, "thumbnailOverlayTimeStatusRenderer")
-        val badge = overlays.firstOrNull()?.let { J.text(it["text"]) }
+        val badge = overlays.firstNotNullOfOrNull { J.parseDuration(J.text(it["text"]))?.takeIf { n -> n > 0 } }
         val live = overlays.any { J.str(it["style"]) == "LIVE" }
         QualityBadges.note(id, J.findAll(meta, "metadataBadgeRenderer").map { J.str(it["label"]) })
         val parts = ArrayList<String>()
@@ -136,7 +140,7 @@ internal object Items {
         val views = parts.firstOrNull { it.lowercase().let { l -> "view" in l || "watching" in l } }
             ?: parts.drop(1).firstOrNull { it != published && it.firstOrNull()?.isDigit() == true }
         val channel = parts.firstOrNull { it != views && it != published }.orEmpty()
-        val dur = J.parseDuration(badge)
+        val dur = if (live) null else badge
         return VideoItem(
             id = id, title = oneLine(J.text(meta["title"])), channelName = channel,
             channelUrl = channelId?.let(::channelUrl).orEmpty(),
@@ -154,7 +158,7 @@ internal object Items {
         val thumbVm = J.at(l, "/contentImage/thumbnailViewModel")
             ?: J.at(l, "/contentImage/collectionThumbnailViewModel/primaryThumbnail/thumbnailViewModel")
         val thumbnail = J.bestThumb(thumbVm["image"])
-        val badges = J.findAll(thumbVm, "thumbnailBadgeViewModel").mapNotNull { J.str(it["text"]) }
+        val badges = J.findAll(thumbVm, "thumbnailBadgeViewModel").mapNotNull { J.optText(it["text"]) }
         QualityBadges.note(id, badges + J.findAll(meta, "badgeViewModel").map { J.str(it["badgeText"]) })
         var channelName: String? = null
         var channelId: String? = null
@@ -182,7 +186,7 @@ internal object Items {
         return when (type) {
             "LOCKUP_CONTENT_TYPE_VIDEO", "LOCKUP_CONTENT_TYPE_MUSIC", "LOCKUP_CONTENT_TYPE_SHORT" -> {
                 val live = badges.any { it.equals("live", true) }
-                val duration = badges.firstOrNull { J.parseDuration(it) != null }
+                val duration = badges.firstOrNull { (J.parseDuration(it) ?: 0) > 0 }
                 val pub = published ?: others.firstOrNull { J.parseRelativeTime(it) != null }
                 val v = views ?: others.firstOrNull { it != pub && it != channelName && it.firstOrNull()?.isDigit() == true }
                 VideoItem(

@@ -114,7 +114,7 @@ internal object J {
 
     /** "1:02:03" -> 3723. */
     fun parseDuration(s: String?): Long? {
-        val t = s?.trim().orEmpty()
+        val t = arabicDigits(s.orEmpty()).filterNot { Character.getType(it) == Character.FORMAT.toInt() }.trim()
         if (t.isEmpty()) return null
         var total = 0L
         for (p in t.split(':')) total = total * 60 + (p.trim().toLongOrNull() ?: return null)

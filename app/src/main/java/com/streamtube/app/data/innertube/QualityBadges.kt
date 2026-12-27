@@ -59,17 +59,18 @@ object QualityBadges {
         height >= 4000 -> "8K"
         height >= 2000 -> "4K"
         height >= 1300 -> "1440p"
+        height == 1080 -> "1080p"
         height >= 700 -> "HD"
         else -> "${height}p"
     }
 
-    private fun heightOf(label: String?) = when (label) { "8K" -> 4320; "4K" -> 2160; else -> 0 }
+    private fun heightOf(label: String?) = when (label) { "8K" -> 4320; "4K", "2160p" -> 2160; "1080p" -> 1080; else -> 0 }
 
     private fun put(id: String, height: Int) {
         if (best.size >= ROOM) best.keys.take(ROOM / 3).forEach(best::remove)
         best[id] = height
     }
 
-    private val LABELS = listOf("4K", "8K")
+    private val LABELS = listOf("4K", "8K", "1080p", "2160p")
     private const val ITEM = "\"videoRenderer\":{\"videoId\":\""
 }
