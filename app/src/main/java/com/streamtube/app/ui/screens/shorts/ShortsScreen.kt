@@ -24,6 +24,10 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -244,7 +248,7 @@ class ShortsViewModel(private val c: AppContainer, session: ShortsSession?) : Vi
 }
 
 @Composable
-fun ShortsScreen(session: ShortsSession?, /** Android TV: takes the remote up to the menu. */ toMenu: () -> Unit = {}) {
+fun ShortsScreen(clean: Boolean, onClean: (Boolean) -> Unit, session: ShortsSession?, /** Android TV: takes the remote up to the menu. */ toMenu: () -> Unit = {}) {
     val television = com.streamtube.app.ui.LocalTelevision.current
     val c = LocalContainer.current
     val actions = LocalActions.current
@@ -253,6 +257,14 @@ fun ShortsScreen(session: ShortsSession?, /** Android TV: takes the remote up to
     val items by vm.items.collectAsState()
     val loading by vm.loading.collectAsState()
     val error by vm.error.collectAsState()
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("shorts_view", android.content.Context.MODE_PRIVATE) }
+    var captions by remember { mutableStateOf(prefs.getBoolean("captions", true)) }
+    val toggleCaptions = {
+        captions = !captions
+        prefs.edit().putBoolean("captions", captions).apply()
+        Unit
+    }
     val deck = remember(c) { ShortsDeck(c) }
     val covered = com.streamtube.app.ui.LocalMediaActionOpen.current
     val actionOpen = androidx.compose.runtime.rememberUpdatedState(covered)
@@ -312,22 +324,40 @@ fun ShortsScreen(session: ShortsSession?, /** Android TV: takes the remote up to
                     }
                 }
                 val remote = remember { ShortsRemote() }
-                val stage = if (television) shortsStage(remote, pager, items, sheetOpen = commentsFor != null || descriptionFor != null, toMenu) else Modifier
+                val enterClean = {
+                    if (television) runCatching { remote.stage.requestFocus() }
+                    onClean(true)
+                }
+                androidx.activity.compose.BackHandler(clean && !covered && commentsFor == null && descriptionFor == null) { onClean(false) }
+                val stage = if (television) shortsStage(clean, { onClean(false) }, remote, pager, items, sheetOpen = commentsFor != null || descriptionFor != null, toMenu) else Modifier
                 Box(stage.fillMaxSize()) {
                     VerticalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !covered, beyondViewportPageCount = 1, key = { items[it].id }) { page ->
                         OverVideoTheme(settings) {
-                            ShortPage(items[page], active = pager.currentPage == page, deck = deck, onComments = { commentsFor = it }, onDescription = { descriptionFor = it }, onDetails = vm::dropIfBlocked, remote = remote)
+                            ShortPage(items[page], clean, captions, toggleCaptions, enterClean, active = pager.currentPage == page, deck = deck, onComments = { commentsFor = it }, onDescription = { descriptionFor = it }, onDetails = vm::dropIfBlocked, remote = remote)
                         }
                     }
                 }
             }
         }
         // A TV has its menu here, with Search in it, and a Back key.
-        if (!television) Row(Modifier.steadyStatusBar().fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (clean) {
+            var hint by remember { mutableStateOf(true) }
+            LaunchedEffect(Unit) { delay(2600); hint = false }
+            if (hint) Text("Back to show controls", color = Color.White,
+                modifier = Modifier.align(Alignment.TopCenter).steadyStatusBar().padding(20.dp)
+                    .background(Color.Black.copy(alpha = 0.72f), CircleShape).padding(horizontal = 18.dp, vertical = 10.dp))
+        } else if (!television) Row(Modifier.steadyStatusBar().fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (session != null) IconButton(onClick = { actions.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
             else Text("Shorts", color = Color.White, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 12.dp))
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = { actions.openSearch() }) { Icon(Icons.Outlined.Search, "Search", tint = Color.White) }
+            Row(Modifier.background(Color.Black.copy(alpha = 0.54f), CircleShape)) {
+                IconButton(onClick = toggleCaptions) {
+                    Icon(Icons.Filled.ClosedCaption, if (captions) "Turn captions off" else "Turn captions on",
+                        tint = Color.White.copy(alpha = if (captions) 1f else 0.55f))
+                }
+                IconButton(onClick = { onClean(true) }) { Icon(Icons.Filled.Fullscreen, "Clean view", tint = Color.White) }
+                IconButton(onClick = { actions.openSearch() }) { Icon(Icons.Outlined.Search, "Search", tint = Color.White) }
+            }
         }
         ShortsSheet(commentsFor, onDismiss = { commentsFor = null }) { v -> ShortsComments(c, v) { commentsFor = null } }
         ShortsSheet(descriptionFor, onDismiss = { descriptionFor = null }) { v -> ShortsDescription(c, v) { descriptionFor = null } }
@@ -347,7 +377,7 @@ private class ShortsRemote {
  * left or Back returns. From the first Short, up leads to the menu.
  */
 @Composable
-private fun shortsStage(remote: ShortsRemote, pager: androidx.compose.foundation.pager.PagerState, items: List<VideoItem>, sheetOpen: Boolean, toMenu: () -> Unit): Modifier {
+private fun shortsStage(clean: Boolean, restore: () -> Unit, remote: ShortsRemote, pager: androidx.compose.foundation.pager.PagerState, items: List<VideoItem>, sheetOpen: Boolean, toMenu: () -> Unit): Modifier {
     val actions = LocalActions.current
     val scope = rememberCoroutineScope()
     var onStage by remember { mutableStateOf(false) }
@@ -376,9 +406,9 @@ private fun shortsStage(remote: ShortsRemote, pager: androidx.compose.foundation
             KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (once) remote.presses.tryEmit(false); true }
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> { if (once) items.getOrNull(pager.currentPage)?.let { actions.showVideoMenu(it) }; true }
             KeyEvent.KEYCODE_DPAD_DOWN -> if (onStage) { if (once) go(1); true } else false
-            KeyEvent.KEYCODE_DPAD_UP -> if (onStage) { if (once) { if (pager.targetPage == 0) toMenu() else go(-1) }; true } else false
-            KeyEvent.KEYCODE_DPAD_RIGHT -> { if (once && onStage) runCatching { remote.buttons.requestFocus() }; true }
-            KeyEvent.KEYCODE_DPAD_LEFT -> { if (once) { if (onStage) toMenu() else toStage() }; true }
+            KeyEvent.KEYCODE_DPAD_UP -> if (onStage) { if (once) { if (pager.targetPage == 0) { if (!clean) toMenu() } else go(-1) }; true } else false
+            KeyEvent.KEYCODE_DPAD_RIGHT -> { if (once && onStage) { if (clean) restore() else runCatching { remote.buttons.requestFocus() } }; true }
+            KeyEvent.KEYCODE_DPAD_LEFT -> { if (once) { if (clean) restore() else if (onStage) toMenu() else toStage() }; true }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> if (onStage) { if (once) remote.presses.tryEmit(null); true } else false
             else -> false
         }
@@ -420,7 +450,7 @@ private fun androidx.compose.foundation.layout.BoxScope.ShortsSheet(target: Vide
 }
 
 @Composable
-private fun ShortPage(video: VideoItem, active: Boolean, deck: ShortsDeck, onComments: (VideoItem) -> Unit, onDescription: (VideoItem) -> Unit, onDetails: (VideoItem) -> Unit, remote: ShortsRemote) {
+private fun ShortPage(video: VideoItem, clean: Boolean, captions: Boolean, toggleCaptions: () -> Unit, enterClean: () -> Unit, active: Boolean, deck: ShortsDeck, onComments: (VideoItem) -> Unit, onDescription: (VideoItem) -> Unit, onDetails: (VideoItem) -> Unit, remote: ShortsRemote) {
     val television = com.streamtube.app.ui.LocalTelevision.current
     val c = LocalContainer.current
     val actions = LocalActions.current
@@ -519,7 +549,7 @@ private fun ShortPage(video: VideoItem, active: Boolean, deck: ShortsDeck, onCom
         // A Short fills the screen when that hides next to nothing of it, like on YouTube; its cover is drawn the same way.
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val fill = fillsScreen(maxHeight / maxWidth, shape)
-            VideoSurface(shorts.player, Modifier.fillMaxSize(), zoom = fill, main = active)
+            VideoSurface(shorts.player, Modifier.fillMaxSize(), zoom = fill, main = active, showCaptions = captions)
             androidx.compose.animation.AnimatedVisibility(!ready, enter = androidx.compose.animation.EnterTransition.None, exit = fadeOut(androidx.compose.animation.core.tween(160))) {
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
                     AsyncImage(
@@ -551,12 +581,17 @@ private fun ShortPage(video: VideoItem, active: Boolean, deck: ShortsDeck, onCom
             // Clear of the buttons on the right.
             modifier = Modifier.align(Alignment.Center).padding(horizontal = 80.dp, vertical = 32.dp).widthIn(max = 360.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(16.dp),
         )
+        if (!clean) {
         Box(Modifier.fillMaxWidth().height(260.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))))
 
         // Right action rail.
         // Up and down stay within the buttons: the next ones there belong to another Short.
         val held = if (!television) Modifier else (if (active) Modifier.focusRequester(remote.buttons) else Modifier).focusProperties { onExit = { if (requestedFocusDirection != FocusDirection.Enter) cancelFocusChange() } }.focusGroup()
-        Column(held.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = if (television) 12.dp else 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (television) 2.dp else ShortRailGap)) {
+        Column(held.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = if (television) 12.dp else 28.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (television) 2.dp else ShortRailGap)) {
+            if (television) {
+                RailButton(Icons.Filled.Fullscreen, "Clean view", onClick = enterClean)
+                RailButton(Icons.Filled.ClosedCaption, if (captions) "CC on" else "CC off", active = captions, onClick = toggleCaptions)
+            }
             val liked = rating == com.streamtube.app.data.Rating.Liked
             val disliked = rating == com.streamtube.app.data.Rating.Disliked
             RailButton(Icons.Filled.ThumbUp, (details?.likeCount?.takeIf { it >= 0 } ?: votes?.likes)?.takeIf { it >= 0 }?.let { Format.compact(LocalResources.current, it + if (liked) 1 else 0) } ?: "Like", active = liked) {
@@ -608,6 +643,7 @@ private fun ShortPage(video: VideoItem, active: Boolean, deck: ShortsDeck, onCom
         }
 
         if (active) ShortProgress(shorts.player, Modifier.align(Alignment.BottomStart))
+        }
     }
 }
 
