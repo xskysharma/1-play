@@ -141,10 +141,10 @@ fn badge(v: &VideoItem, cx: &App) -> Option<AnyElement> {
     Some(
         div()
             .absolute()
-            .bottom(px(7.))
-            .right(px(7.))
-            .px_1p5()
-            .rounded(px(6.))
+            .bottom(px(10.))
+            .right(px(10.))
+            .px_2().py_0p5()
+            .rounded_full()
             .bg(bg)
             .text_xs()
             .font_weight(FontWeight::SEMIBOLD)
@@ -1259,8 +1259,8 @@ pub fn grid(items: Vec<AnyElement>, _avail: Pixels) -> Div {
 pub fn grid_row_gap() -> Pixels {
     px(match store::settings_snapshot().density.as_str() {
         "compact" => 20.,
-        "comfortable" => 48.,
-        _ => 36.,
+        "comfortable" => 44.,
+        _ => 32.,
     })
 }
 

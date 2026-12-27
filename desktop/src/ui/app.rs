@@ -1629,7 +1629,17 @@ impl Render for Shell {
             crate::ui::slot::SlotFollower::with_slot(slot, a.mini_view.clone())
         });
         div()
-            .image_cache(a.images.clone())
+            .id("play-shell").image_cache(a.images.clone())
+            // The player is a sibling of the page. Listen above both in clean view.
+            .on_scroll(cx.listener(|this, ev: &ScrollEvent, window, cx| {
+                let ui = *cx.global::<UiState>();
+                if ui.shorts && ui.fullscreen {
+                    let page = this.app.read(cx).page.clone();
+                    if let Ok(page) = page.downcast::<shorts::ShortsPage>() {
+                        page.update(cx, |s, cx| s.scroll_shorts(ev, window, cx));
+                    }
+                }
+            }))
             .size_full()
             .relative()
             .on_drag_move(cx.listener(|this, _: &DragMoveEvent<ExternalPaths>, _, cx| {
@@ -3198,7 +3208,7 @@ impl AppView {
     }
 
     fn search_capacity(&self, window: &Window, cx: &App) -> usize {
-        let available = f32::from(window.viewport_size().height) - if self.search.read(cx).value().trim().is_empty() { 238. } else { 145. };
+        let available = f32::from(window.viewport_size().height) - if self.search.read(cx).value().trim().is_empty() { 286. } else { 154. };
         (available / (f32::from(window.rem_size()) * 2.75)).max(1.) as usize
     }
 
@@ -4504,7 +4514,7 @@ impl AppView {
                     // YouTube-width search box that gives way on narrow windows
                     .flex_shrink(1.)
                     .min_w(px(120.))
-                    .w(px(620.))
+                    .w(px(if self.show_suggestions && roomy { 700. } else { 580. }))
                     .child(
                 p.pane(div().flex().flex_1().h(rems(CAPSULE)).items_center().pl(rems(0.25)).pr(rems(0.3125)).rounded_full(), self.show_suggestions)
                     .when(self.show_suggestions, |d| d.border_color(p.link))
@@ -4526,15 +4536,15 @@ impl AppView {
                                     .id("suggestions")
                             .occlude()
                                     .absolute()
-                                    .top(rems(2.75))
+                                    .top(rems(CAPSULE + 0.5))
                                     .left_0()
                                     .right_0()
                                     .when(narrow, |d| d.left(px(-60.)).right(px(-60.)))
                             .max_h((window.viewport_size().height - px(100.)).max(px(100.)))
                             .overflow_y_scroll()
                             .py_2()
-                            .rounded(px(liquid::CARD_RADIUS))
-                            .map(|d| p.panel(d))
+                            .rounded(px(liquid::PANE_RADIUS))
+                            .map(|d| p.float(d))
                             .child(div().flex().items_center().justify_between().mx_3().px_1().py_2()
                                 .border_b_1().border_color(p.border)
                                 .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text)
@@ -4547,11 +4557,11 @@ impl AppView {
                                      ("quick-subs", "tv", "Subscriptions", Route::Subscriptions),
                                      ("quick-library", "list-video", "Playlists", Route::Library)]
                                     .into_iter().take(if roomy { 4 } else { 2 }).map(|(id, glyph, title, route)| {
-                                        div().id(id).flex().items_center().flex_1().min_w_0().gap_2().rounded(px(14.))
+                                        div().id(id).flex().flex_col().items_center().flex_1().min_w_0().gap_2().rounded(px(18.))
                                             .px_3().py_2().bg(p.wash(0.12)).cursor_pointer()
                                             .hover(move |h| h.bg(p.hover))
-                                            .child(icon(glyph).size_4().text_color(p.link))
-                                            .child(div().text_sm().truncate().text_color(p.text).child(t(title)))
+                                            .child(div().size_10().rounded_full().flex().items_center().justify_center().bg(p.well()).child(icon(glyph).size_5().text_color(p.text)))
+                                            .child(div().max_w_full().text_sm().font_weight(FontWeight::SEMIBOLD).truncate().text_color(p.text).child(t(title)))
                                             .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| {
                                                 this.show_suggestions = false;
                                                 window.focus(&this.focus, cx);
@@ -4601,7 +4611,9 @@ impl AppView {
                                             .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| {
                                                 this.submit_search(s2.clone(), window, cx);
                                             }))
-                                    })),
+                                    }))
+                        .with_animation("search-reveal", Animation::new(std::time::Duration::from_millis(165)).with_easing(ease_out_quint()),
+                            |d, t| d.opacity(0.4 + 0.6 * t).top(rems(CAPSULE + 0.12 + 0.38 * t)))
                             )
                             .with_priority(2),
                         )
@@ -4836,7 +4848,7 @@ impl AppView {
         let lens = chosen.map(|_| {
             p.lens(div().absolute().top_0().bottom_0().w(relative(1. / n as f32)).rounded_full()).with_animation(
                 SharedString::from(format!("bar-lens-{from}-{to}")),
-                Animation::new(std::time::Duration::from_millis(if from == to { 1 } else { 260 })).with_easing(ease_out_quint()),
+                Animation::new(std::time::Duration::from_millis(if from == to { 1 } else { 195 })).with_easing(ease_out_quint()),
                 move |d, k| d.left(relative((from as f32 + (to as f32 - from as f32) * k) / n as f32)),
             )
         });
@@ -4859,7 +4871,7 @@ impl AppView {
                     .cursor_pointer()
                     .when(!on, |d| d.hover(move |s| s.bg(p.hover.opacity(0.10))))
                     .child(icon(name).size(px(22.)).text_color(if on { p.tint } else { p.text }))
-                    .child(div().max_w_full().px_1().truncate().text_size(px(11.)).line_height(px(14.)).text_color(p.text).font_weight(if on { FontWeight::BOLD } else { FontWeight::SEMIBOLD }).child(t(label))),
+                    .child(div().max_w_full().px_1().truncate().text_size(px(12.)).line_height(px(15.)).text_color(p.text).font_weight(if on { FontWeight::BOLD } else { FontWeight::SEMIBOLD }).child(t(label))),
                 route,
                 None,
                 cx,
