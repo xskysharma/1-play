@@ -158,8 +158,14 @@ fun VideoThumbnail(
     Box(modifier.aspectRatio(16f / 9f).clip(shape).posterRim(shape, light).background(extra.skeleton)) {
         Poster(thumbnailOverride ?: video.thumbnail, Modifier.fillMaxSize())
         if (showBadges) {
+            val youtube = LocalContainer.current.youtube
+            val cached = remember(video.id, video.durationSec) { youtube.cachedDetails(video.id) }
+            val seconds = video.durationSec.takeIf { it > 0 } ?: cached?.durationSec ?: 0L
             if (!LocalTelevision.current && !video.isLive && !video.isUpcoming) {
-                val height = com.streamtube.app.data.innertube.QualityBadges.of(video.id)
+                val height = remember(video.id, cached) {
+                    cached?.let(com.streamtube.app.data.innertube.QualityBadges::note)
+                        ?: com.streamtube.app.data.innertube.QualityBadges.of(video.id)
+                }
                 if (height >= 1080) {
                     com.streamtube.app.data.innertube.QualityBadges.name(height)?.let { label ->
                         Text(label, color = Color.White, fontSize = 11.sp, lineHeight = 15.sp,
@@ -173,7 +179,7 @@ fun VideoThumbnail(
             val badge = when {
                 video.isLive -> stringResource(R.string.meta_live_badge)
                 video.isUpcoming -> stringResource(R.string.meta_upcoming_badge)
-                video.durationSec > 0 -> Format.duration(video.durationSec)
+                seconds > 0 -> Format.duration(seconds)
                 video.isShort -> "SHORTS"
                 else -> null
             }
