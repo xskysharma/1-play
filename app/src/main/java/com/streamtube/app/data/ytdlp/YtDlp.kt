@@ -94,6 +94,9 @@ class YtDlp(
     suspend fun info(url: String): JsonElement {
         val out = run(url) {
             addOption("--dump-single-json")
+            addOption("--socket-timeout", "8")
+            addOption("--extractor-retries", "1")
+            addOption("--retries", "1")
             addOption("--no-playlist")
             addOption("--no-warnings")
             addOption("--skip-download")

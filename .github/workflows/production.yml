@@ -2,7 +2,7 @@ name: BBM-Tube release checks
 on:
   workflow_dispatch:
   push:
-    branches: [main, oneplay-300, release-215, v2.0.11, v2.0.12, v2.0.13]
+    branches: [fix/playback-startup-303, main, oneplay-300, release-215, v2.0.11, v2.0.12, v2.0.13]
     paths: ["app/**", "gradle/**", "*.kts", ".github/workflows/production.yml"]
 permissions:
   contents: read

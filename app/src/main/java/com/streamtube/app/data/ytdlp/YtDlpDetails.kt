@@ -22,7 +22,12 @@ object YtDlpDetails {
 
     suspend fun load(engine: YtDlp, id: String): VideoDetails {
         val d = parse(id, engine.info("https://www.youtube.com/watch?v=$id"))
-        return d.copy(videoStreams = withIndexes(d.videoStreams), audioStreams = withIndexes(d.audioStreams))
+        if (d.isLive && (d.hlsUrl != null || d.dashUrl != null)) return d
+        return coroutineScope {
+            val video = async { withIndexes(d.videoStreams) }
+            val audio = withIndexes(d.audioStreams)
+            d.copy(videoStreams = video.await(), audioStreams = audio)
+        }
     }
 
     internal fun parse(id: String, r: JsonElement): VideoDetails {
@@ -114,9 +119,13 @@ object YtDlpDetails {
         list.map { s -> async { runCatching { indexed(s) }.getOrDefault(s) } }.awaitAll()
     }
 
+    private val probeClient by lazy {
+        Http.mediaClient.newBuilder().callTimeout(4, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
+
     private suspend fun indexed(s: MediaStream): MediaStream = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(s.url).header("Range", "bytes=0-8191").header("User-Agent", Http.BROWSER_UA).build()
-        val head = Http.mediaClient.newCall(req).execute().use { r -> if (r.isSuccessful) r.peekBody(8192).bytes() else return@withContext s }
+        val head = probeClient.newCall(req).execute().use { r -> if (r.isSuccessful) r.peekBody(8192).bytes() else return@withContext s }
         val i = Mp4Index.find(head) ?: Mp4Index.webm(head) ?: return@withContext s
         s.copy(initStart = 0, initEnd = i.initEnd, indexStart = i.indexStart, indexEnd = i.indexEnd)
     }
