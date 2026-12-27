@@ -75,10 +75,10 @@ import com.streamtube.app.ui.theme.StreamTubeTheme
 import dev.chrisbanes.haze.HazeState
 
 /** The bar's own height; [BarGap] is what it keeps from the screen's lower edge as glass. */
-internal val BarHeight = 62.dp
+internal val BarHeight = 56.dp
 internal val BarGap = 10.dp
 /** The round button for search and voice, and what it keeps from the bar and the screen's side. */
-internal val SeekSize = 60.dp
+internal val SeekSize = 50.dp
 internal val SeekWidth = SeekSize
 internal val SeekGap = 12.dp
 
@@ -197,23 +197,13 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
 /** Two distinct targets. Moving them together keeps voice directly above search. */
 @Composable
 internal fun SeekButtons(away: Boolean, onSearch: () -> Unit, onVoice: () -> Unit, modifier: Modifier = Modifier) {
-    val gone = animateFloatAsState(if (away) 1f else 0f, spring(dampingRatio = 0.9f, stiffness = 480f), label = "seek")
-    if (away && gone.value > 0.99f) return
     val palette = MaterialTheme.colorScheme
-    Column(
-        modifier.graphicsLayer {
-            alpha = (1f - gone.value).coerceIn(0f, 1f)
-            scaleX = 0.85f + alpha * 0.15f
-            scaleY = scaleX
-        },
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Lens("Voice", !away, onVoice) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (!away) Lens("Voice", true, onVoice) {
             Icon(androidx.compose.material.icons.Icons.Rounded.Mic, null, Modifier.size(26.dp),
                 tint = com.streamtube.app.ui.components.GlassLook.readable(palette.primary, palette.surface))
         }
-        Lens("Search", !away, onSearch) {
+        Lens("Search", true, onSearch) {
             Icon(AppIcons.SearchBold, null, Modifier.size(26.dp), tint = palette.onSurface)
         }
     }
@@ -224,7 +214,7 @@ private fun Lens(label: String, enabled: Boolean, onClick: () -> Unit, content: 
     val source = remember { MutableInteractionSource() }
     Box(
         Modifier.size(SeekSize).pressScale(source, 0.91f).shadow(5.dp, CircleShape)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
+            .background(MaterialTheme.colorScheme.surface)
             .faceted(CircleShape).focusRing()
             .combinedClickable(interactionSource = source, indication = androidx.compose.material3.ripple(), role = Role.Button, enabled = enabled, onClick = onClick)
             .semantics { contentDescription = label },

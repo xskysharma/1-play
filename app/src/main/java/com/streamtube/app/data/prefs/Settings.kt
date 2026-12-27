@@ -170,6 +170,7 @@ data class AppSettings(
     val musicNormalSpeed: Boolean = true,
     val skipSilence: Boolean = false,
     /** Extra loudness in decibels, 0 for none. */
+    val appVolume: Int = 100,
     val volumeBoost: Int = 0,
     val ambient: Boolean = true,
     val heatmap: Boolean = true,
@@ -347,6 +348,7 @@ object K {
     val zoomToFill = booleanPreferencesKey("zoom_to_fill")
     val musicNormalSpeed = booleanPreferencesKey("music_normal_speed")
     val skipSilence = booleanPreferencesKey("skip_silence")
+    val appVolume = intPreferencesKey("app_volume")
     val volumeBoost = intPreferencesKey("volume_boost")
     val ambient = booleanPreferencesKey("ambient_glow")
     val heatmap = booleanPreferencesKey("most_replayed")
@@ -511,6 +513,7 @@ fun Preferences.toSettings(): AppSettings {
         zoomToFill = this[K.zoomToFill] ?: d.zoomToFill,
         musicNormalSpeed = this[K.musicNormalSpeed] ?: d.musicNormalSpeed,
         skipSilence = this[K.skipSilence] ?: d.skipSilence,
+        appVolume = (this[K.appVolume] ?: d.appVolume).coerceIn(0, 100),
         volumeBoost = this[K.volumeBoost] ?: d.volumeBoost,
         ambient = this[K.ambient] ?: d.ambient,
         heatmap = this[K.heatmap] ?: d.heatmap,

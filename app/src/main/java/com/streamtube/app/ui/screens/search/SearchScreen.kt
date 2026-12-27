@@ -152,12 +152,22 @@ class SearchViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val progress = c.library.progress.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
-    fun submit(query: String, filter: SearchFilter = _filter.value) {
+    init {
+        viewModelScope.launch {
+            var previous = c.contentLocale.value
+            c.contentLocale.collect { locale ->
+                if (locale != null && locale != previous) _submitted.value?.let { submit(it, record = false) }
+                previous = locale
+            }
+        }
+    }
+
+    fun submit(query: String, filter: SearchFilter = _filter.value, record: Boolean = true) {
         val q = query.trim()
         if (q.isEmpty()) return
         _submitted.value = q
         _filter.value = filter
-        viewModelScope.launch { c.library.addSearch(q) }
+        if (record) viewModelScope.launch { c.library.addSearch(q) }
         val adv = _filters.value
         val p = if (adv.isDefault) {
             Pager(viewModelScope, { c.youtube.search(q, filter) }, { page -> c.youtube.searchMore(q, filter, page) }, { it.key })
@@ -208,7 +218,21 @@ fun SearchScreen(initial: String?) {
 
     LaunchedEffect(Unit) {
         if (!initial.isNullOrBlank() && submitted == null) vm.submit(initial)
-        if (editing) focus.requestFocus()
+    }
+    LaunchedEffect(editing) { if (editing) focus.requestFocus() }
+
+    fun closeEditor() {
+        val saved = submitted ?: return actions.back()
+        focusManager.clearFocus()
+        editing = false
+        field = TextFieldValue(saved, TextRange(saved.length))
+        vm.input.value = saved
+    }
+    androidx.activity.compose.BackHandler(enabled = editing && submitted != null) { closeEditor() }
+    val filter by vm.filter.collectAsState()
+    val filters by vm.filters.collectAsState()
+    val grid = androidx.compose.runtime.key(submitted, filter, filters) {
+        rememberLazyGridState()
     }
 
     fun go(q: String) {
@@ -223,15 +247,29 @@ fun SearchScreen(initial: String?) {
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        AnimatedContent(editing || submitted == null, modifier = Modifier.weight(1f).fillMaxWidth(), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "search") { showSuggestions ->
+        val entering = editing || submitted == null
+        if (!entering) {
+            Row(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { actions.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Leave search results") }
+                Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .focusClickable(CircleShape, onClick = { vm.input.value = field.text; editing = true })
+                    .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Search, "Edit search", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(submitted.orEmpty(), Modifier.padding(start = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                }
+                IconButton(onClick = { actions.listen { go(it) } }) { Icon(Icons.Outlined.Mic, "Search by voice") }
+            }
+        }
+        AnimatedContent(entering, modifier = Modifier.weight(1f).fillMaxWidth(), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "search") { showSuggestions ->
             if (showSuggestions) {
                 Suggestions(vm, field.text, onPick = { go(it) }, onFill = { field = TextFieldValue("$it ", TextRange(it.length + 1)); vm.input.value = it; focus.requestFocus() }, onDelete = { confirmDelete = it })
             } else {
-                Results(vm)
+                Results(vm, grid)
             }
         }
-        Row(Modifier.widthIn(max = 660.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).heightIn(min = 60.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)).faceted(CircleShape).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { actions.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+        if (entering) Row(Modifier.widthIn(max = 660.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).heightIn(min = 50.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).faceted(CircleShape).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { closeEditor() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close search editor") }
             Row(
                 Modifier.weight(1f).heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -381,7 +419,7 @@ private fun SuggestionRow(icon: androidx.compose.ui.graphics.vector.ImageVector,
 }
 
 @Composable
-private fun Results(vm: SearchViewModel) {
+private fun Results(vm: SearchViewModel, gridState: LazyGridState) {
     val state by vm.results.collectAsState()
     val filter by vm.filter.collectAsState()
     val filters by vm.filters.collectAsState()
@@ -390,8 +428,7 @@ private fun Results(vm: SearchViewModel) {
     val progress by vm.progress.collectAsState()
     val settings = LocalSettings.current
     val submitted by vm.submitted.collectAsState()
-    // Other results start at their top.
-    val gridState = androidx.compose.runtime.key(submitted, filter, filters) { rememberLazyGridState() }
+
     val items = remember(state.items, cf) { cf?.apply(state.items, allowShorts = true) ?: state.items }
     // A full-width phone card becomes a screen-sized thumbnail on a TV. The grid keeps cards at a
     // readable size and shows several per row on tablets and TVs (#547), like Home and Subscriptions.

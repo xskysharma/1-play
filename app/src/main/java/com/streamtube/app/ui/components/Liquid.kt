@@ -88,6 +88,10 @@ internal fun liquidBase(dark: Boolean) = if (dark) Color(0xFF15161B) else Color(
 /** One pane of clear glass over what [state] sees. Only the glass: what stands on it is drawn on top, unbent. */
 @Composable
 fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = Modifier, sees: Boolean = true, writing: Boolean = true) {
+    if (!LocalSettings.current.glassTheme) {
+        Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh))
+        return
+    }
     val look = LocalSettings.current.glassLook
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val accent = StreamTubeTheme.extra.glow.last()

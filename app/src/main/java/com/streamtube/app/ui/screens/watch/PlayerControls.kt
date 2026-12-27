@@ -491,7 +491,7 @@ fun PlayerControls(
                 }
                 // Top row: back, the title in fullscreen, and one capsule with autoplay, captions and settings.
                 Row(
-                    fsPad.fillMaxWidth().align(Alignment.TopStart).padding(horizontal = if (fullscreen) 10.dp else 4.dp, vertical = if (fullscreen) 8.dp else 0.dp)
+                    fsPad.fillMaxWidth().align(Alignment.TopStart).padding(horizontal = if (fullscreen) 10.dp else 4.dp, vertical = if (fullscreen) 2.dp else 0.dp)
                         .animateEnterExit(androidx.compose.animation.slideInVertically(glide) { -it }, androidx.compose.animation.slideOutVertically(glide) { -it }),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -509,7 +509,7 @@ fun PlayerControls(
                         else if (low && chapter != null && controlWidth >= 330.dp) ChapterChip(chapter.title) { onOpenChapters() }
                     }
                     // Keep touch targets and the chapter shortcut intact on narrow screens.
-                    if (!separateBadge && controlWidth >= (if (fullscreen) 460.dp else 330.dp) && base.fontScale <= 1.5f) {
+                    if (!separateBadge && controlWidth >= (if (fullscreen) 610.dp else 330.dp) && base.fontScale <= 1.5f) {
                         PlayingResolution(state.playingQuality, state.renderedSize, state.audioOnly || state.error != null,
                             modifier = Modifier.padding(end = 6.dp))
                     }
@@ -551,14 +551,14 @@ fun PlayerControls(
                 val large = fullscreen && controlWidth >= 480.dp && roomy
                 val showSkip = (!live || (roomy && controlWidth >= 460.dp)) && controlWidth >= 254.dp
                 val showSeek = roomy || (live && canSeek && controlWidth >= 215.dp)
-                val gap = if (large) 22.dp else if (controlWidth >= 350.dp) 12.dp else 2.dp
+                val gap = if (large) 14.dp else if (controlWidth >= 350.dp) 12.dp else 2.dp
                 Row(
                     Modifier.align(Alignment.Center).animateEnterExit(scaleIn(tween(155), initialScale = 0.94f), scaleOut(tween(120), targetScale = 0.97f)),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap),
                 ) {
                     if (showSkip) GlassButton(Icons.Rounded.SkipPrevious, "Previous", 48.dp, bead = if (large) 36.dp else 32.dp, enabled = state.hasPrevious || started) { manager.previous(); interaction++ }
-                    if (showSeek) GlassButton(seekIcon(step, forward = false), "Back $step seconds", 48.dp, bead = if (large) 40.dp else 36.dp, enabled = canSeek) { manager.seekBy(-step * 1000L); interaction++ }
-                    val main = if (large) 54.dp else 46.dp
+                    if (showSeek) GlassButton(seekIcon(step, forward = false), "Back $step seconds", 48.dp, bead = if (large) 36.dp else 32.dp, enabled = canSeek) { manager.seekBy(-step * 1000L); interaction++ }
+                    val main = if (large) 50.dp else 46.dp
                     Box(Modifier.size(if (large) 56.dp else 48.dp), contentAlignment = Alignment.Center) {
                         if (state.buffering || state.loading) {
                             CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, modifier = Modifier.size(30.dp))
@@ -582,7 +582,7 @@ fun PlayerControls(
                             }
                         }
                     }
-                    if (showSeek) GlassButton(seekIcon(step, forward = true), "Forward $step seconds", 48.dp, bead = if (large) 40.dp else 36.dp, enabled = canSeek) { manager.seekBy(step * 1000L); interaction++ }
+                    if (showSeek) GlassButton(seekIcon(step, forward = true), "Forward $step seconds", 48.dp, bead = if (large) 36.dp else 32.dp, enabled = canSeek) { manager.seekBy(step * 1000L); interaction++ }
                     if (showSkip) GlassButton(Icons.Rounded.SkipNext, "Next", 48.dp, bead = if (large) 36.dp else 32.dp, enabled = state.hasNext) { manager.next(); interaction++ }
                 }
 
@@ -618,7 +618,7 @@ fun PlayerControls(
                     if (!low && behind) CatchUpChip(state.catchingUp, { progress.catchUpMs }, Modifier.padding(bottom = 4.dp)) { interaction++; manager.catchUp(!state.catchingUp) }
                     Box(contentAlignment = Alignment.Center) {
                         // Behind the row, not around it: the most watched parts rise above the line.
-                        Box(Modifier.fillMaxWidth().height(26.dp).videoGlass(RoundedCornerShape(13.dp), writing = true))
+                        Box(Modifier.fillMaxWidth().height(22.dp).videoGlass(RoundedCornerShape(11.dp), writing = true))
                         Row(Modifier.fillMaxWidth().height(40.dp).padding(start = if (live) 5.dp else 12.dp, end = if (fullscreen) 8.dp else 1.dp), verticalAlignment = Alignment.CenterVertically) {
                             passed()
                             line(Modifier.weight(1f).padding(horizontal = 10.dp))
@@ -626,7 +626,7 @@ fun PlayerControls(
                             if (!fullscreen) GlassButton(Icons.Rounded.Fullscreen, "Fullscreen", 40.dp, glass = false, bead = 36.dp) { interaction++; onToggleFullscreen() }
                         }
                     }
-                    if (fullscreen) Row(Modifier.padding(top = 4.dp).fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (fullscreen) Row(Modifier.padding(top = 0.dp).fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f).padding(end = 10.dp)) { fullscreenActions?.invoke() }
                         GlassStrip {
                         if (roomy && !state.isPlaying && !state.buffering && !live) {
