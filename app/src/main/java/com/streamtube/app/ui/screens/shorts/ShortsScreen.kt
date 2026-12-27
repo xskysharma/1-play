@@ -259,7 +259,7 @@ fun ShortsScreen(clean: Boolean, onClean: (Boolean) -> Unit, session: ShortsSess
     val error by vm.error.collectAsState()
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("shorts_view", android.content.Context.MODE_PRIVATE) }
-    var captions by remember { mutableStateOf(prefs.getBoolean("captions", true)) }
+    var captions by remember { mutableStateOf(prefs.getBoolean("captions", settings.captionsByDefault)) }
     val toggleCaptions = {
         captions = !captions
         prefs.edit().putBoolean("captions", captions).apply()
@@ -348,8 +348,8 @@ fun ShortsScreen(clean: Boolean, onClean: (Boolean) -> Unit, session: ShortsSess
                     .background(Color.Black.copy(alpha = 0.72f), CircleShape).padding(horizontal = 18.dp, vertical = 10.dp))
         } else if (!television) Row(Modifier.steadyStatusBar().fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (session != null) IconButton(onClick = { actions.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
-            else Text("Shorts", color = Color.White, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 12.dp))
-            Spacer(Modifier.weight(1f))
+            else Text("Shorts", maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 12.dp))
+            if (session != null) Spacer(Modifier.weight(1f))
             Row(Modifier.background(Color.Black.copy(alpha = 0.54f), CircleShape)) {
                 IconButton(onClick = toggleCaptions) {
                     Icon(Icons.Filled.ClosedCaption, if (captions) "Turn captions off" else "Turn captions on",
@@ -458,6 +458,14 @@ private fun ShortPage(video: VideoItem, clean: Boolean, captions: Boolean, toggl
     // This page's own player. It lives exactly as long as the page, so no page ever shows another one's picture.
     val shorts = remember(deck, video.id) { deck.player(video.id) }
     DisposableEffect(shorts) { onDispose { deck.drop(shorts) } }
+    LaunchedEffect(shorts, captions, settings.captionLanguage) {
+        val player = shorts.player
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setPreferredTextLanguage(settings.captionLanguage.ifBlank { java.util.Locale.getDefault().language })
+            .setPreferredTextRoleFlags(C.ROLE_FLAG_SUBTITLE)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !captions)
+            .build()
+    }
     var details by remember(video.id) { mutableStateOf<VideoDetails?>(c.youtube.cachedDetails(video.id)) }
     var loadError by remember { mutableStateOf<String?>(null) }
     val playError by shorts.error.collectAsState()
