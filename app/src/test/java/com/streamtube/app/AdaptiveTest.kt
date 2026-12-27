@@ -31,6 +31,13 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class AdaptiveTest {
+    @Test fun navigationRespondsToDirectionWithoutFlickering() {
+        assertFalse(com.streamtube.app.ui.compactNavigation(false, -20f))
+        assertTrue(com.streamtube.app.ui.compactNavigation(false, -33f))
+        assertTrue(com.streamtube.app.ui.compactNavigation(true, 8f))
+        assertFalse(com.streamtube.app.ui.compactNavigation(true, 15f))
+    }
+
     @Test fun stalledLookupCanBeRetried() = runBlocking {
         val expired = runCatching { playbackLookup(100) { kotlinx.coroutines.awaitCancellation() } }.exceptionOrNull()
         assertTrue(expired is PlaybackDeadline)

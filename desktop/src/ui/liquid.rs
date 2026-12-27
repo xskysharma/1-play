@@ -161,7 +161,7 @@ impl Pal {
 
     /// The solid button of its row, such as Subscribe: the same cut in the page's strongest colour.
     pub(super) fn cut_solid<E: Styled>(&self, d: E, lit: bool) -> E {
-        if self.light == 0. { return d.bg(if lit { self.hover } else { self.surface2 }); }
+        if self.light == 0. { return d.bg(self.solid_body(lit)[0]).text_color(self.chip_active_fg); }
         let [top, low] = self.solid_body(lit);
         d.bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(low, 1.))).text_color(self.chip_active_fg).shadow(vec![
             soft(black().opacity(if self.dark { 0.38 } else { 0.24 }), 2., 6., -1.),
@@ -265,7 +265,7 @@ impl Pal {
 
     /// A bead of the accent's own light: the microphone, and nothing else but what matters most.
     pub fn bead<E: Styled>(&self, d: E) -> E {
-        if self.light == 0. { return d.bg(self.fill); }
+        if self.light == 0. { return d.bg(self.fill).text_color(self.on_accent); }
         d.bg(self.sheen()).shadow(vec![
             edge(white().opacity(0.55), 1., 1.),
             edge(white().opacity(0.18), -1., -1.),
@@ -275,12 +275,13 @@ impl Pal {
 
     /// The main button of a dialog or card.
     pub fn filled<E: Styled>(&self, d: E) -> E {
-        if self.light == 0. { return d.bg(self.fill); }
+        if self.light == 0. { return d.bg(self.fill).text_color(self.on_accent); }
         d.bg(self.sheen()).text_color(self.on_accent).shadow(vec![edge(black().opacity(0.20), 0., -1.), edge(white().opacity(0.42), 0., 1.), soft(self.accent.opacity(0.28), 3., 12., -2.)])
     }
 
     /// A field one can write in, set into the glass.
     pub fn well(&self) -> Hsla {
+        if self.light == 0. { return self.surface2; }
         if self.dark { black().opacity(0.26) } else { white().opacity(0.72) }
     }
 

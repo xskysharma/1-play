@@ -456,7 +456,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val glassGap = if (glass) BarGap else 0.dp
             val barHeight = if (showBottomBar && !television) BarHeight + glassGap + navInset else navInset
             val haze = dev.chrisbanes.haze.rememberHazeState()
-            // Reading on downwards clears the way: the round button leaves and the bar draws in a little.
+            // Scroll down to keep only the current tab and search. Reverse to reveal all tabs.
             var reading by remember { mutableStateOf(false) }
             val way = remember { floatArrayOf(0f) }
             val showButtons = remember { { reading = false; way[0] = 0f } }
@@ -464,13 +464,13 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             // Sent to the top by its own tab, a page doesn't scroll under a finger.
             LaunchedEffect(reselect) { reselect.collect { showButtons() } }
             val scrollDensity = androidx.compose.ui.platform.LocalDensity.current.density
-    val scrolls = remember(scrollDensity) {
+            val scrolls = remember(scrollDensity) {
                 object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
                     override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
                         val y = (consumed.y + available.y.coerceAtLeast(0f)) / scrollDensity
                         if (y == 0f) return androidx.compose.ui.geometry.Offset.Zero
                         way[0] = if (way[0] * y < 0f) y else (way[0] + y).coerceIn(-400f, 400f)
-                        if (way[0] < -32f) reading = true else if (way[0] > 14f) reading = false
+                        reading = compactNavigation(reading, way[0])
                         return androidx.compose.ui.geometry.Offset.Zero
                     }
                 }
@@ -515,7 +515,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val currentTab = activeTab ?: start::class.qualifiedName
 
             // Only a black strip lies behind the bar over Shorts, and no bar lies over other pages: nothing to look through there.
-            val sees = glass && !television && !inShorts
+            val sees = glass && settings.glassTheme && !television && !inShorts
 
             // On a wide window the mini player rests beside the bar, which makes way for it.
             val docked = if (!television && showPlayer && settings.miniPlayerStyle == "youtube") sheet.docked else 0
@@ -1014,3 +1014,10 @@ private fun Modifier.pageEdges() = drawBehind {
 
 private inline fun <reified T : Any> androidx.navigation.NavGraphBuilder.page(noinline content: @Composable (NavBackStackEntry) -> Unit) =
     composable<T> { entry -> Page { content(entry) } }
+
+/** Separate thresholds keep a slight change of direction from flickering the controls. */
+internal fun compactNavigation(compact: Boolean, distanceDp: Float): Boolean = when {
+    distanceDp < -32f -> true
+    distanceDp > 14f -> false
+    else -> compact
+}

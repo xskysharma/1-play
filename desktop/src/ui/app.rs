@@ -1895,6 +1895,7 @@ impl AppView {
                     return;
                 }
                 this.sel_suggestion = None;
+                if !this.show_suggestions { return; }
                 let q = state.read(cx).value().to_string();
                 // a link that arrives in one go was pasted: it opens without Enter
                 let before = std::mem::replace(&mut this.search_len, q.len());
@@ -3209,7 +3210,8 @@ impl AppView {
     }
 
     fn search_capacity(&self, window: &Window, cx: &App) -> usize {
-        let available = f32::from(window.viewport_size().height) - if self.search.read(cx).value().trim().is_empty() { 286. } else { 154. };
+        let height = f32::from(window.viewport_size().height);
+        let available = height - (height * 0.14).min(140.) - if self.search.read(cx).value().trim().is_empty() { 286. } else { 154. };
         (available / (f32::from(window.rem_size()) * 2.75)).max(1.) as usize
     }
 
@@ -3864,8 +3866,16 @@ impl AppView {
         use crate::downloads::{self, JobStatus};
         let p = pal(cx);
         let radius = rems(0.375 * thumbnail_corner_scale());
-        let jobs: Vec<_> = cx.try_global::<downloads::Downloads>()
-            .map(|d| d.jobs.lock().iter().rev().take(50).cloned().collect()).unwrap_or_default();
+        let jobs: Vec<_> = if let Some(downloads) = cx.try_global::<downloads::Downloads>() {
+            let Some(jobs) = downloads.jobs.try_lock() else {
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(std::time::Duration::from_millis(80)).await;
+                    let _ = this.update(cx, |_, cx| cx.notify());
+                }).detach();
+                return None;
+            };
+            jobs.iter().rev().take(50).cloned().collect()
+        } else { Vec::new() };
         let small_btn = |id: SharedString, ic: &'static str, tip: &'static str| {
             let _ = tip;
             div()
@@ -4488,7 +4498,7 @@ impl AppView {
                                             .mx_1p5()
                                             .rounded(px(liquid::LENS_RADIUS))
                                             .cursor_pointer()
-                                            .when(sel == Some(i), |d| d.bg(p.hover))
+                                            .when(sel == Some(i), |d| d.bg(p.wash(0.20)))
                                             .hover(move |st| st.bg(p.hover))
                                             .child(icon(if is_hist { "history" } else { "search" }).size_4().text_color(p.text2))
                                             // one line, cut with "…", so long queries stay inside the list (#574)

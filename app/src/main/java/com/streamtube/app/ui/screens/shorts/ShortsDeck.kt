@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -157,6 +159,11 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
     /** Its own report to the account's history, so the main player's goes on when it plays again. */
     private val reporter = com.streamtube.app.data.account.WatchReporter(c.account, c.settings, c.scope)
     private val position get() = player.currentPosition.coerceAtLeast(0) / 1000.0
+    private val volumeJob = c.scope.launch(Dispatchers.Main.immediate) {
+        c.settings.settings.map { it.appVolume }.distinctUntilChanged().collect {
+            if (!released) player.volume = it / 100f
+        }
+    }
     private val callMode = c.scope.launch(Dispatchers.Main.immediate) {
         var muted = false
         c.player.calls.silent.collect { next ->
@@ -269,6 +276,7 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
         if (released) return
         released = true
         leave(keepDecoder = true)
+        volumeJob.cancel()
         callMode.cancel()
         ticker.cancel()
         reporter.close()

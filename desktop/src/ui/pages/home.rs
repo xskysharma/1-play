@@ -71,7 +71,7 @@ fn feed_source() -> &'static str {
 
 /// Bumped when the cached items change shape (a new field, a different reading of a
 /// tile), so a feed cached by an older version is not shown.
-const CACHE_VERSION: i64 = 2;
+const CACHE_VERSION: i64 = 3;
 
 /// The home feed from the last session, shown at once when the app starts while
 /// the new one loads. Kept for three days.
@@ -80,7 +80,9 @@ fn cached_home() -> Option<Vec<Item>> {
         return None;
     }
     let v: serde_json::Value = serde_json::from_str(&store::kv_get("home_cache")?).ok()?;
-    if v.get("version").and_then(serde_json::Value::as_i64) != Some(CACHE_VERSION)
+    let locale = store::settings_snapshot();
+    if v.get("language")?.as_str()? != locale.language || v.get("region")?.as_str()? != locale.region
+        || v.get("version").and_then(serde_json::Value::as_i64) != Some(CACHE_VERSION)
         || v.get("source")?.as_str()? != feed_source()
         || crate::api::json::now() - v.get("at")?.as_i64()? > 3 * 24 * 3600
     {
@@ -95,17 +97,19 @@ pub fn last_home() -> Vec<VideoItem> {
     cached_home().unwrap_or_default().into_iter().filter_map(|i| if let Item::Video(v) = i { Some(v) } else { None }).collect()
 }
 
-fn save_home(items: &[Item]) {
+fn save_home(items: &[Item], locale: &(String, String)) {
     if crate::incognito::active() {
         return;
     }
     let v = serde_json::json!({
         "version": CACHE_VERSION,
+        "language": locale.0,
+        "region": locale.1,
         "source": feed_source(),
         "at": crate::api::json::now(),
         "items": items.iter().take(60).collect::<Vec<_>>(),
     });
-    store::kv_set("home_cache", &v.to_string());
+    store::kv_set_later("home_cache", v.to_string());
 }
 
 /// The "Recently uploaded" chip (after All and the Explore categories).
@@ -186,6 +190,7 @@ pub struct HomePage {
     chip_scroll: ScrollHandle,
     rows: Arc<Vec<FeedRow>>,
     row_size: (Pixels, Pixels),
+    content_locale: (String, String),
     serial: u64,
     feed_hidden: bool,
     more_failures: u8,
@@ -286,6 +291,7 @@ impl HomePage {
             chip_scroll: ScrollHandle::new(),
             rows: Arc::default(),
             row_size: (px(0.), px(0.)),
+            content_locale: Default::default(),
             serial: 0,
             feed_hidden: false,
             more_failures: 0,
@@ -300,6 +306,8 @@ impl HomePage {
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
+        let locale = store::settings_snapshot();
+        self.content_locale = (locale.language.clone(), locale.region.clone());
         self.items = Load::Loading;
         self.continuation = None;
         self.loading_more = false;
@@ -325,7 +333,7 @@ impl HomePage {
         }
         let shown_at = std::time::Instant::now();
         cx.spawn(async move |this, cx| {
-            let res = blocking(move || -> anyhow::Result<(Vec<Item>, Option<String>)> {
+            let res = feed_request(move || -> anyhow::Result<(Vec<Item>, Option<String>)> {
                 if chip == 0 && crate::api::web::connected() {
                     // the account's home feed exactly as youtube.com builds it
                     for _ in 0..2 {
@@ -448,7 +456,7 @@ impl HomePage {
                     Ok((items, cont)) => {
                         let items = unique(items, &[]);
                         if chip == 0 && !items.is_empty() {
-                            save_home(&items);
+                            save_home(&items, &this.content_locale);
                         }
                         // the cached feed stays if the user is already scrolling through it,
                         // or has been looking at it for a while: a slow fetch must not swap the
@@ -480,7 +488,7 @@ impl HomePage {
         };
         let serial = self.serial;
         cx.spawn(async move |this, cx| {
-            let res = blocking(move || {
+            let res = feed_request(move || {
                 if let Some(t) = tok.strip_prefix(WEB) {
                     return crate::api::web::browse_continue(t).map(|mut p| {
                         p.continuation = p.continuation.map(|c| format!("{WEB}{c}"));
@@ -572,6 +580,10 @@ impl HomePage {
 
 impl Render for HomePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let locale = store::settings_snapshot();
+        if self.content_locale.0 != locale.language || self.content_locale.1 != locale.region {
+            self.load(cx);
+        }
         let p = pal(cx);
         let s = store::settings_snapshot();
         if self.feed_hidden != (self.chip == 0 && s.hide_home_feed) {
@@ -579,7 +591,7 @@ impl Render for HomePage {
         }
         let rem = window.rem_size();
         let width = content_width(cx);
-        let (columns, card_width) = grid_columns(width, 352.0, rem);
+        let (columns, card_width) = grid_columns(width, 324.0, rem);
         let mut chips: Vec<AnyElement> = vec![
             pill("chip-spare", Some("timer"), "Time to spare", cx).h(rems(2.25)).bg(p.wash(0.14))
                 .on_click(|_, window, cx| crate::ui::app::open_spare(window, cx))

@@ -115,6 +115,7 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
     val at by rememberUpdatedState(chosen)
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val accent = MaterialTheme.colorScheme.primary
+    val glassEnabled = LocalSettings.current.glassTheme
     val ink = if (dark) Color.White else Color.Black
     val tint = remember(accent, dark) {
         Brush.verticalGradient(listOf(accent.copy(alpha = beadAccent(dark)), Color.Transparent))
@@ -152,8 +153,10 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
             val from = Offset(left, (size.height - lens.height) / 2)
             val r = CornerRadius(lens.height / 2)
             drawRoundRect(ink.copy(alpha = beadInk() + 0.05f * lift.value), from, lens, r)
-            drawRoundRect(tint, from, lens, r)
-            drawRoundRect(rim, from, lens, r, style = Stroke(1.dp.toPx()))
+            if (glassEnabled) {
+                drawRoundRect(tint, from, lens, r)
+                drawRoundRect(rim, from, lens, r, style = Stroke(1.dp.toPx()))
+            }
         },
     ) {
         places.forEachIndexed { i, p -> Place(p, i == chosen, names, each, Modifier.weight(1f)) }
