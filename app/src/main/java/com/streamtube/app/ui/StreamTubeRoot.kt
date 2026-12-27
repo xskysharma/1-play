@@ -847,7 +847,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     )
                 }
                 if (!television && !welcome && !overHalf && !sheet.fullscreen && !inShorts &&
-                    dest != null && !dest.hasRoute<WebSignInRoute>() && settings.noticeUpdates) {
+                    dest != null && !dest.hasRoute<WebSignInRoute>() && settings.checkUpdates) {
                     com.streamtube.app.ui.components.UpdateBanner(container.updater, settings.updateLater, Modifier.align(Alignment.TopCenter))
                 }
                 SnackbarHost(

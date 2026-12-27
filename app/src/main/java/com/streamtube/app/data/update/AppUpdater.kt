@@ -177,8 +177,15 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         check(manual = false)
     }
 
+    private var lastManual = 0L
+
     suspend fun check(manual: Boolean) {
         if (busy) return
+        if (manual) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (_state.value is UpdateState.UpToDate && lastManual != 0L && now - lastManual < 4000L) return
+            lastManual = now
+        }
         if (repo.isEmpty()) { _state.value = UpdateState.Error("Set the update source first"); return }
         val before = _state.value.takeIf { it.about != null } ?: UpdateState.Idle
         _state.value = UpdateState.Checking

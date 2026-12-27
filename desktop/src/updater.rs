@@ -54,6 +54,8 @@ pub enum Status {
 #[derive(Default)]
 pub struct Updates {
     pub status: Status,
+    last_lookup: Option<Instant>,
+    retry_after: Option<Instant>,
     /// stops the download that is running
     cancel: Arc<AtomicBool>,
 }
@@ -242,7 +244,26 @@ pub fn check_quietly(cx: &mut App) {
     look(false, false, cx);
 }
 
-fn look(manual: bool, dialog: bool, cx: &mut App) {
+pub fn foreground(cx: &mut App) {
+    if store::settings_snapshot().check_updates && cx.try_global::<Updates>()
+        .and_then(|u| u.last_lookup).is_some_and(|last| last.elapsed() >= Duration::from_secs(60)) {
+        check_quietly(cx);
+    }
+}
+
+// Ask the OS which local address a default route would use. UDP connect sends no packet.
+fn route() -> Option<std::net::IpAddr> {
+    [("0.0.0.0:0", "192.0.2.1:443"), ("[::]:0", "[2001:db8::1]:443")].into_iter()
+        .find_map(|(local, remote)| {
+            let sock = std::net::UdpSocket::bind(local).ok()?;
+            sock.connect(remote).ok()?;
+            Some(sock.local_addr().ok()?.ip())
+        })
+}
+
+fn look(manual: bool, _dialog: bool, cx: &mut App) {
+    if manual && matches!(status(cx), Status::UpToDate) && cx.try_global::<Updates>()
+        .and_then(|u| u.last_lookup).is_some_and(|last| last.elapsed() < Duration::from_secs(4)) { return; }
     // one that waits for its restart gives way to a newer one only
     let waiting = match status(cx) {
         Status::Downloading(..) | Status::Installing(_) => return,
@@ -252,6 +273,7 @@ fn look(manual: bool, dialog: bool, cx: &mut App) {
     if BUSY.swap(true, Ordering::SeqCst) {
         return;
     }
+    cx.default_global::<Updates>().last_lookup = Some(Instant::now());
     if manual && waiting.is_none() {
         set_status(Status::Checking, cx);
     }
@@ -264,7 +286,12 @@ fn look(manual: bool, dialog: bool, cx: &mut App) {
         })
         .await;
         BUSY.store(false, Ordering::SeqCst);
-        cx.update(|cx| match res {
+        cx.update(|cx| {
+            cx.default_global::<Updates>().retry_after = res.as_ref().err().map(|e| {
+                let busy = e.to_string().contains("403") || e.to_string().contains("429");
+                Instant::now() + Duration::from_secs(if busy { 3600 } else { 60 })
+            });
+            match res {
             // a download, or its restart, began while GitHub was asked
             Ok(_) if matches!(status(cx), Status::Downloading(..) | Status::Installing(_)) => {}
             Ok((found, _)) if waiting.as_ref().is_some_and(|w| found.as_ref().is_none_or(|r| !is_newer(&r.tag, &w.tag))) => {
@@ -275,6 +302,10 @@ fn look(manual: bool, dialog: bool, cx: &mut App) {
             Ok((Some(rel), have)) => {
                 let is = |key: &str| store::kv_get(key).as_deref() == Some(rel.tag.as_str());
                 let (skipped, stopped) = (is("update_skip"), is("update_stopped"));
+                if skipped && !manual {
+                    set_status(Status::Idle, cx);
+                    return;
+                }
                 if !skipped {
                     crate::notify::update(&rel.tag, have == Have::All, cx);
                 }
@@ -284,24 +315,21 @@ fn look(manual: bool, dialog: bool, cx: &mut App) {
                     fetch_quietly(cx);
                 }
                 // what comes by itself says so in the top bar, and interrupts nothing
-                if manual || (dialog && !skipped && !by_itself) {
+                if manual {
                     show_dialog(cx);
                 }
             }
             Ok((None, _)) => {
                 set_status(Status::UpToDate, cx);
-                if manual {
-                    toast(cx, tf!("1-play {0} is the latest version", current_version()));
-                }
+                // Settings already reports the result. Never stack identical success toasts.
             }
             Err(e) => {
                 if manual && waiting.is_some() {
                     show_dialog(cx);
-                } else if manual {
-                    let why = check_failed(&format!("{e:#}"));
-                    set_status(Status::Error(why.clone()), cx);
-                    toast(cx, tf!("Could not check for updates: {0}", why));
+                } else if manual || matches!(status(cx), Status::Idle | Status::UpToDate | Status::Error(_)) {
+                    set_status(Status::Error(check_failed(&format!("{e:#}"))), cx);
                 }
+            }
             }
         });
     })
@@ -323,6 +351,24 @@ fn check_failed(e: &str) -> String {
 /// GitHub first. Then the startup check, as soon as the first page is up. Also cleans up the
 /// installer of the version that runs now, if `delete_installer_after_update` is on.
 pub fn check_on_startup(cx: &mut App) {
+    cx.spawn(async move |cx| {
+        let mut previous = blocking(route).await;
+        loop {
+            cx.background_executor().timer(Duration::from_secs(12)).await;
+            let current = blocking(route).await;
+            let reconnect = current.is_some() && current != previous;
+            previous = current;
+            cx.update(|cx| {
+                if !store::settings_snapshot().check_updates || cx.active_window().is_none() { return; }
+                let Some(u) = cx.try_global::<Updates>() else { return };
+                let retry = u.retry_after.is_some_and(|when| Instant::now() >= when);
+                let elapsed = u.last_lookup.map(|t| t.elapsed().as_secs()).unwrap_or_default();
+                if retry || (reconnect && elapsed >= 10) || elapsed >= 1800 {
+                    check_quietly(cx);
+                }
+            });
+        }
+    }).detach();
     // the app may go away at any moment from here on: what is under way then goes on without it
     cx.on_app_quit(|cx| {
         finish_without_window(cx);
@@ -357,7 +403,6 @@ pub fn check_on_startup(cx: &mut App) {
                 Some((r, Have::All)) if !skipped(&r) => {
                     crate::notify::update(&r.tag, true, cx);
                     set_status(Status::Ready(r), cx);
-                    show_dialog(cx);
                 }
                 Some((r, _)) if !skipped(&r) => {
                     set_status(Status::Available(r), cx);
@@ -1243,6 +1288,19 @@ mod tests {
         assert!(pick_asset(&[asset(deb, "someone/else")], Install::Deb).is_none());
         assert!(pick_asset(&[asset(deb, &format!("{}-fork", super::REPO))], Install::Deb).is_none());
         assert!(pick_asset(&[asset(&format!("bbm-tube/../{deb}"), super::REPO)], Install::Deb).is_none());
+    }
+
+    #[test]
+    fn stable_one_play_303_is_visible_to_300() {
+        let names = ["1-play-Setup-3.0.3.exe", "1-play_3.0.3_amd64.deb", "1-play-3.0.3-x86_64.AppImage"];
+        let mut release = serde_json::json!({"tag_name":"v3.0.3","assets":names.map(|n| asset(n, super::REPO))});
+        for (kind, name) in [Install::Windows, Install::Deb, Install::AppImage].into_iter().zip(names) {
+            let list = std::slice::from_ref(&release);
+            assert_eq!(newest_release(list, "3.0.0", kind).unwrap().asset.unwrap().name, name);
+            assert!(newest_release(list, "3.0.3", kind).is_none());
+        }
+        release["draft"] = serde_json::json!(true);
+        assert!(newest_release(&[release], "3.0.0", Install::Windows).is_none());
     }
 
     #[test]
