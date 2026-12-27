@@ -1,0 +1,138 @@
+name: Publish verified 1-play 3.0.3 packages
+on:
+  push:
+    branches: [publish/oneplay-303-stable]
+    paths: [.github/workflows/publish-303.yml]
+permissions:
+  actions: read
+  contents: write
+concurrency: publish-oneplay-303
+jobs:
+  publish:
+    if: github.repository == 'xskysharma/1-play' && github.actor == 'xskysharma'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: xskysharma/1-play
+      R: repos/xskysharma/1-play
+      SOURCE: 12962ef4748891dadfaa490a8d6470f84845f6ed
+      DRAFT: 499676742
+    steps:
+      - name: Confirm tested sources and draft identity
+        run: |
+          set -euo pipefail
+          gh api "$R/releases/$DRAFT" > release.json
+          jq -e '.draft and .tag_name == "v3.0.3" and .target_commitish == "release-3.0.3"' release.json
+          gh api "$R/pulls/11" | jq -e --arg sha "$SOURCE" '.merged and .head.sha == $sha'
+          for id in 52137960982 52137960983 52137960974 52137935365; do
+            gh api "$R/actions/runs/$id" | jq -e --arg sha "$SOURCE" '.head_sha == $sha and .conclusion == "success"'
+          done
+          test "$(gh api "$R/releases/latest" --jq .tag_name)" = v3.0.0
+          test "$(gh api "$R/commits/$SOURCE" --jq .commit.tree.sha)" = "$(gh api "$R/commits/release-3.0.3" --jq .commit.tree.sha)"
+      - name: Assemble seven packages and verify phone and TV signing
+        run: |
+          set -euo pipefail
+          mkdir dist
+          gh run download 52137960982 -n BBM-Tube-linux -D linux
+          gh run download 52137960983 -n BBM-Tube-windows -D windows
+          for name in Windows-x64-portable.zip Windows-ARM64-portable.zip; do
+            cp "windows/BBM-Tube-3.0.3-$name" "dist/1-play-3.0.3-$name"
+          done
+          cp windows/BBM-Tube-Setup-3.0.3.exe dist/1-play-Setup-3.0.3.exe
+          cp linux/BBM-Tube-3.0.3-x86_64.AppImage dist/1-play-3.0.3-x86_64.AppImage
+          cp linux/bbm-tube_3.0.3_amd64.deb dist/1-play_3.0.3_amd64.deb
+          sdk=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for name in 1-play-3.0.3.apk 1-play-Android-TV-3.0.3.apk; do
+            id=$(jq -r --arg name "signed-$name" '.assets[]|select(.name==$name)|.id' release.json)
+            test -n "$id"
+            gh api "$R/releases/assets/$id" -H 'Accept: application/octet-stream' > "dist/$name"
+            package=app.bbmtube.player
+            if [[ "$name" == *Android-TV* ]]; then package=app.bbmtube.tv; fi
+            "$sdk/zipalign" -c -P 16 4 "dist/$name"
+            "$sdk/aapt2" dump badging "dist/$name" > badging.txt
+            grep -F "package: name='$package' versionCode='303' versionName='3.0.3'" badging.txt
+            "$sdk/apksigner" verify --print-certs "dist/$name" | grep -F 'certificate SHA-256 digest: ffa386eedfb46e2431ec1b3be727c57a66ee3ecbf636c5b4039051adb5edb5ba'
+          done
+          cd dist
+          sha256sum -c - <<'HASH'
+          48dc1d220646890238429c8a06cfc34588d46add8823a7189dd9ab655cb2865c  1-play-3.0.3.apk
+          1e2e36879e42bcf4c3a572eb9aa229e7912114a2d359c44ce13f32cf99f68cd3  1-play-Android-TV-3.0.3.apk
+          HASH
+          sha256sum 1-play* > SHA256SUMS.txt
+          test "$(wc -l < SHA256SUMS.txt)" = 7
+          sha256sum -c SHA256SUMS.txt
+      - name: Stage replacements and verify every remote digest before publishing
+        run: |
+          set -euo pipefail
+          cd dist
+          python3 - <<'PY'
+          import subprocess as sp, os, hashlib, pathlib, json
+          def api(p,*args):
+              out=sp.check_output(['gh','api',os.environ['R']+'/'+p,*args])
+              return json.loads(out) if out else None
+          def rename(i,name):
+              api(f'releases/assets/{i}','-X','PATCH','-f','name='+name)
+          rid='releases/499676742'
+          def entries():
+              release=api(rid)
+              assert release['draft'] and release['tag_name']=='v3.0.3'
+              return {a['name']:a for a in release['assets']}
+          assets=entries()
+          old={"1-play-3.0.3-Windows-ARM64-portable.zip":952864372,"1-play-3.0.3-Windows-x64-portable.zip":952863905,"1-play-3.0.3-x86_64.AppImage":952860028,"1-play-3.0.3.apk":952856194,"1-play-Android-TV-3.0.3.apk":952858689,"1-play-Setup-3.0.3.exe":952863182,"1-play_3.0.3_amd64.deb":952859685}
+          files={p.name:'sha256:'+hashlib.file_digest(p.open('rb'),'sha256').hexdigest() for p in pathlib.Path('.').iterdir()}
+          assert set(files)==set(old)|{'SHA256SUMS.txt'}
+          for name,digest in files.items():
+              if assets.get(name,{}).get('digest')==digest: continue
+              tmp=('signed-' if name.endswith('.apk') else 'staged-')+name
+              if tmp not in assets:
+                  assert not name.endswith('.apk')
+                  cmd=['curl','-fsS','-X','POST','-H','Authorization: Bearer '+os.environ['GH_TOKEN'],'-H','Content-Type: application/octet-stream','--data-binary','@'+name,'https://uploads.github.com/repos/xskysharma/1-play/'+rid+'/assets?name='+tmp]
+                  assets[tmp]=json.loads(sp.check_output(cmd))
+              assert assets[tmp]['digest']==digest
+          assets=entries()
+          for name,digest in files.items():
+              if assets.get(name,{}).get('digest')==digest: continue
+              tmp=('signed-' if name.endswith('.apk') else 'staged-')+name
+              if name in assets:
+                  assert assets[name]['id']==old[name]
+                  rename(old[name],'previous-'+name)
+              rename(assets[tmp]['id'],name)
+          assets=entries()
+          assert all(assets[n]['digest']==v and assets[n]['state']=='uploaded' for n,v in files.items())
+          for name,i in old.items():
+              if assets.get('previous-'+name,{}).get('id')==i:
+                  api('releases/assets/'+str(i),'-X','DELETE')
+          assert set(entries())==set(files)
+          PY
+          cat > ../notes.md <<'NOTES'
+          ## Updates and playback
+          
+          - Check for updates when you open the app or reconnect. A banner shows when a new version is available. Choose when to install it.
+          - Playback can start without waiting for recommendations and channel pictures. A stalled stream lookup now has a time limit. Press Play to retry.
+          - Repeated checks no longer stack “latest version” messages on Windows and Linux.
+          
+          ## Watch Shorts with fewer distractions
+          
+          Choose **Clean view** to hide the title and buttons. Swipe, scroll or use the TV remote to move between videos. Press Back on Android or Esc on desktop to bring the controls back. Use **CC** to toggle subtitle tracks separately. Text embedded in the video stays visible.
+          
+          ## Browsing and search
+          
+          - Phone and tablet navigation has larger labels and responds more consistently to scrolling across screen densities.
+          - Thumbnails can recover missing timestamps from additional video details. Quality labels show 1080p or 4K when the app can confirm the resolution.
+          - Android TV cards use lighter focus effects and larger titles.
+          - Windows and Linux have a wider search panel with shortcuts. Press **Ctrl+K** to open search.
+          
+          ## Choose your download
+          
+          - **Phone or tablet** · 1-play-3.0.3.apk
+          - **Android TV or Google TV** · 1-play-Android-TV-3.0.3.apk
+          - **Windows** · 1-play-Setup-3.0.3.exe, or choose the portable x64 or ARM64 ZIP for your PC.
+          - **Linux** · choose the AMD64 DEB or x86_64 AppImage.
+          
+          Both APKs use the same signing certificate as 3.0.0. Install the matching package over your current version to keep your library.
+          
+          If you installed an earlier private 3.0.3 build, download the matching file here and install it manually. The version number has not changed. The Windows installer has no publisher certificate.
+          NOTES
+          gh api "$R/releases/$DRAFT" -X PATCH -F body=@../notes.md -f target_commitish="$SOURCE" -F draft=false -F prerelease=false -f make_latest=true --jq .html_url
+          gh api "$R/releases/latest" | jq -e '.id == 499676742 and (.assets|length)==8 and .tag_name == "v3.0.3"'
