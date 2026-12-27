@@ -11,6 +11,8 @@ import com.streamtube.app.ui.screens.downloads.DownloadSort
 import com.streamtube.app.ui.screens.downloads.groupDownloads
 import com.streamtube.app.ui.screens.downloads.timeLeft
 import kotlinx.coroutines.runBlocking
+import com.streamtube.app.player.playbackLookup
+import com.streamtube.app.player.PlaybackDeadline
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -29,6 +31,17 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class AdaptiveTest {
+    @Test fun stalledLookupCanBeRetried() = runBlocking {
+        val expired = runCatching { playbackLookup(100) { kotlinx.coroutines.awaitCancellation() } }.exceptionOrNull()
+        assertTrue(expired is PlaybackDeadline)
+        assertEquals("ready", playbackLookup(5000) { "ready" })
+    }
+
+    @Test fun engineCancellationDoesNotLeaveLoadingActive() = runBlocking {
+        val error = runCatching { playbackLookup<String>(5000) { throw kotlinx.coroutines.CancellationException() } }.exceptionOrNull()
+        assertTrue(error is IOException)
+    }
+
     @Test fun theWatchPageSplitsOnlyWhenWide() {
         assertFalse("phone", Adaptive.watchBeside(411.dp, 891.dp))
         assertFalse("flip cover", Adaptive.watchBeside(360.dp, 380.dp))

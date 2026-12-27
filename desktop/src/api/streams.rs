@@ -197,9 +197,15 @@ fn resolve_anonymous(video_id: &str) -> Result<StreamInfo> {
                 }
             };
             let id = video_id.to_string();
-            let vr = std::thread::spawn(move || av1_probe.unwrap_or_else(|| android_vr(&id)));
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(av1_probe.unwrap_or_else(|| android_vr(&id)));
+            });
             let yd = ytdlp_streams(video_id);
-            let vr = vr.join().unwrap_or_else(|_| Err(anyhow!("innertube thread panicked")));
+            // Optional captions and storyboards must not hold up a working source.
+            let wait = if yd.is_ok() { 250 } else { 8_000 };
+            let vr = rx.recv_timeout(std::time::Duration::from_millis(wait))
+                .unwrap_or_else(|_| Err(anyhow!("Video details did not arrive in time")));
             match (yd, vr) {
                 (Ok(mut y), Ok(v)) => {
                     if y.storyboard.is_none() {
@@ -1399,6 +1405,73 @@ fn with_sign_in_fallback(video_id: &str, res: Result<StreamInfo>) -> Result<Stre
     }
 }
 
+/// Drain both pipes while the child runs. A quiet process or an inherited
+/// pipe held open by a helper must not leave the player loading indefinitely.
+fn playback_output(cmd: &mut Command, deadline: std::time::Instant) -> std::io::Result<std::process::Output> {
+    use std::io::{Error, ErrorKind, Read};
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+    let timeout = || Error::new(ErrorKind::TimedOut, "Video lookup timed out. Please retry.");
+    if Instant::now() >= deadline { return Err(timeout()); }
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let pipes: [Box<dyn Read + Send>; 2] = [
+        Box::new(child.stdout.take().unwrap()), Box::new(child.stderr.take().unwrap())
+    ];
+    for (index, mut pipe) in pipes.into_iter().enumerate() {
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let result = pipe.read_to_end(&mut buf).map(|_| buf);
+            let _ = tx.send((index, result));
+        });
+    }
+    drop(tx);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(30)),
+            other => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(other.err().unwrap_or_else(timeout));
+            }
+        }
+    };
+    let mut output = std::process::Output { status, stdout: Vec::new(), stderr: Vec::new() };
+    for _ in 0..2 {
+        let (index, bytes) = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())).map_err(|_| timeout())?;
+        if index == 0 { output.stdout = bytes?; } else { output.stderr = bytes?; }
+    }
+    Ok(output)
+}
+
+#[cfg(test)]
+mod playback_deadline_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+    #[test]
+    fn collects_output_and_rejects_expired_lookups() {
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.arg("--help");
+        assert_eq!(playback_output(&mut cmd, Instant::now()).unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+        let result = playback_output(&mut cmd, Instant::now() + Duration::from_secs(10)).unwrap();
+        assert!(result.status.success() && !result.stdout.is_empty());
+    }
+    #[test]
+    fn stops_a_stalled_lookup() {
+        if std::env::var_os("ONEPLAY_TEST_STALLED").is_some() {
+            std::thread::sleep(Duration::from_secs(20));
+            return;
+        }
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.arg("playback_deadline_tests::stops_a_stalled_lookup").env("ONEPLAY_TEST_STALLED", "1");
+        let start = Instant::now();
+        assert_eq!(playback_output(&mut cmd, start + Duration::from_millis(500)).unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+        assert!(start.elapsed() < Duration::from_secs(10));
+    }
+}
+
 fn ytdlp_streams_with(video_id: &str, cookies: Option<&std::path::Path>) -> Result<StreamInfo> {
     let bin = crate::downloads::ensure_ytdlp()?;
     let mut cmd = Command::new(bin);
@@ -1418,14 +1491,15 @@ fn ytdlp_streams_with(video_id: &str, cookies: Option<&std::path::Path>) -> Resu
     cmd.env("PYTHONIOENCODING", "utf-8");
     cmd.arg(format!("https://www.youtube.com/watch?v={video_id}"));
     hide_window(&mut cmd);
-    let out = cmd.output()?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(25);
+    let out = playback_output(&mut cmd, deadline)?;
     let result = ytdlp_inventory(video_id, &out);
     if result.is_err() && crate::downloads::retry_with_ios(&String::from_utf8_lossy(&out.stderr)) {
         let mut retry = Command::new(cmd.get_program());
         retry.args(cmd.get_args()).arg("--extractor-args").arg(crate::downloads::YTDLP_IOS);
         retry.env("PYTHONIOENCODING", "utf-8");
         hide_window(&mut retry);
-        if let Ok(o) = retry.output() {
+        if let Ok(o) = playback_output(&mut retry, deadline) {
             if let Ok(info) = ytdlp_inventory(video_id, &o) {
                 return Ok(info);
             }

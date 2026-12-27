@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlin.math.min
@@ -546,7 +547,7 @@ class PlayerManager(
         }
     }
 
-    private fun load(video: VideoItem, startMs: Long?) {
+    private fun load(video: VideoItem, startMs: Long?, refresh: Boolean = false) {
         cancelAutoplay()
         heldByShorts = false
         stopCatchingUp()
@@ -592,7 +593,7 @@ class PlayerManager(
                 // Where it was left is looked up meanwhile.
                 val saved = saving
                 val left = async { saved?.join(); if (s.resumePlayback && startMs == null) runCatching { library.resumePosition(video.id) }.getOrDefault(0L) else 0L }
-                val details = fetch(video.id)
+                val details = fetch(video.id, refresh)
                 if (s.heatmap && !details.isLive) scope.launch {
                     val curve = runCatching { com.streamtube.app.data.innertube.Heatmap.fetch(details.id) }.getOrDefault(emptyList())
                     if (_state.value.details?.id == details.id) _state.update { it.copy(heatmap = curve) }
@@ -604,6 +605,7 @@ class PlayerManager(
                         it > 5_000 && (details.durationSec == 0L || it < details.durationSec * 1000 - 15_000)
                     } ?: 0L else 0L
                 prepare(details, start, ready = sourceOf(details))
+                if (engineTried) enrich(details)
                 applySpeed(details)
                 sbJob?.join()
             } catch (e: Exception) {
@@ -616,7 +618,7 @@ class PlayerManager(
     /** The video's details from the built-in extractor or, when that has nothing playable, from yt-dlp. */
     private suspend fun fetch(id: String, forceRefresh: Boolean = false): VideoDetails {
         val failure = try {
-            val d = yt.video(id, forceRefresh)
+            val d = scope.playbackLookup(14_000) { yt.video(id, forceRefresh) }
             if (MediaSources.playable(d)) return d
             IllegalStateException("No playable streams were found for this video")
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -629,7 +631,7 @@ class PlayerManager(
             net.detour(true)
             _state.update { if (it.current?.id == id) it.copy(note = "Blocked in your country: trying your proxy…") else it }
             try {
-                val d = yt.video(id, true)
+                val d = scope.playbackLookup(12_000) { yt.video(id, true) }
                 if (MediaSources.playable(d)) return d
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -652,22 +654,39 @@ class PlayerManager(
     private suspend fun fromEngine(id: String): VideoDetails? {
         val e = engine ?: return null
         engineTried = true
-        _state.update { if (it.current?.id == id) it.copy(note = "Trying yt-dlp…") else it }
+        val generation = loadId
+        _state.update { if (it.current?.id == id) it.copy(note = "Finding another stream…") else it }
         return try {
-            val d = YtDlpDetails.load(e, id)
-            if (!MediaSources.playable(d)) return null
-            // yt-dlp only describes the video itself: Up next and the avatar come from YouTube's pages.
-            d.copy(
-                related = runCatching { com.streamtube.app.data.innertube.YouTubeWeb.related(id) }.getOrDefault(emptyList()),
-                channelAvatar = runCatching { yt.channelAvatar(d.channelUrl) }.getOrNull(),
-            )
+            scope.playbackLookup(25_000) { YtDlpDetails.load(e, id) }.takeIf { MediaSources.playable(it) }
         } catch (x: kotlinx.coroutines.CancellationException) {
             throw x
+        } catch (x: PlaybackDeadline) {
+            throw x
         } catch (x: Exception) {
-            android.util.Log.w("PlayerManager", "yt-dlp fallback failed", x)
+            android.util.Log.w("PlayerManager", "Stream lookup failed: ${x.javaClass.simpleName}")
             null
         } finally {
-            _state.update { if (it.current?.id == id) it.copy(note = null) else it }
+            if (generation == loadId) _state.update { if (it.current?.id == id) it.copy(note = null) else it }
+        }
+    }
+
+    // Start the media source first. Metadata must never delay playback or replace a newer selection.
+    private fun enrich(d: VideoDetails) {
+        val generation = loadId
+        scope.launch {
+            val related = runCatching { com.streamtube.app.data.innertube.YouTubeWeb.related(d.id) }.getOrNull()
+            if (isActive && generation == loadId && !related.isNullOrEmpty()) _state.update { state ->
+                val current = state.details
+                if (current?.id == d.id && current.related.isEmpty()) state.copy(details = current.copy(related = related)) else state
+            }
+        }
+        if (d.channelUrl.isNotBlank()) scope.launch {
+            val avatar = runCatching { yt.channelAvatar(d.channelUrl) }.getOrNull() ?: return@launch
+            if (isActive && generation == loadId) _state.update { state ->
+                val current = state.details
+                if (current?.id == d.id) state.copy(details = current.copy(channelAvatar = avatar),
+                    current = state.current?.copy(channelAvatar = avatar)) else state
+            }
         }
     }
 
@@ -715,12 +734,7 @@ class PlayerManager(
     fun retry() {
         val cur = _state.value.current ?: return
         val pos = player.currentPosition.takeIf { it > 0 }
-        val id = loadId
-        _state.update { it.copy(loading = true, error = null) }
-        scope.launch {
-            runCatching { yt.video(cur.id, forceRefresh = true) }
-            if (loadId == id) load(cur, pos)
-        }
+        load(cur, pos, refresh = true)
     }
 
     /**
@@ -876,6 +890,7 @@ class PlayerManager(
         val name = e::class.java.simpleName
         val msg = e.message.orEmpty()
         return when {
+            e is PlaybackDeadline -> "The video took too long to load. Press Play to retry."
             name.contains("AgeRestricted") -> NO_PUBLIC_STREAM
             name.contains("Private") -> "This video is private."
             blockedHere(e) -> "This video is blocked $BLOCKED_HERE. " +
@@ -1363,4 +1378,21 @@ class PlayerManager(
         saving = scope.launch { library.savePosition(d.id, pos) }
     }
     private var saving: Job? = null
+}
+
+internal class PlaybackDeadline : java.io.IOException("Stream lookup timed out")
+
+// Some native calls ignore interruption. Stop awaiting them at the deadline, even if
+// they need longer to release resources. Workers cannot write to player state.
+internal suspend fun <T : Any> CoroutineScope.playbackLookup(ms: Long, read: suspend () -> T): T {
+    val task = async(kotlinx.coroutines.Dispatchers.IO) { runCatching { read() } }
+    try {
+        val result = kotlinx.coroutines.withTimeoutOrNull(ms) { task.await() } ?: throw PlaybackDeadline()
+        return result.getOrThrow()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        throw java.io.IOException("The stream lookup stopped", e)
+    } finally {
+        task.cancel()
+    }
 }
