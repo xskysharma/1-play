@@ -128,15 +128,22 @@ fn members_only_label(v: &VideoItem, p: Pal) -> Option<Div> {
 }
 
 fn badge(v: &VideoItem, cx: &App) -> Option<AnyElement> {
-    let _ = cx;
+    let duration = v.duration_text.as_ref().filter(|s| !s.trim().is_empty()).cloned().or_else(|| {
+        let seconds = v.duration_secs.filter(|s| *s > 0).or_else(|| {
+            if crate::incognito::active() { return None; }
+            let (_, length) = *cx.try_global::<Watched>()?.0.get(&v.id)?;
+            (length.is_finite() && length >= 1.).then_some(length as u64)
+        })?;
+        Some(crate::api::json::format_duration(seconds))
+    });
     let (text, bg): (String, Hsla) = if v.is_live {
         (t("LIVE").into(), rgb(0xcc0000).into())
     } else if v.is_upcoming {
         (t("UPCOMING").into(), hsla(0., 0., 0., 0.8))
-    } else if v.is_short && v.duration_text.is_none() {
+    } else if v.is_short && duration.is_none() {
         ("SHORTS".into(), hsla(0., 0., 0., 0.8))
     } else {
-        (v.duration_text.clone()?, hsla(0., 0., 0., 0.8))
+        (duration?, hsla(0., 0., 0., 0.8))
     };
     Some(
         div()

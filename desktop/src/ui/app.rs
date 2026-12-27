@@ -1629,7 +1629,7 @@ impl Render for Shell {
             crate::ui::slot::SlotFollower::with_slot(slot, a.mini_view.clone())
         });
         div()
-            .id("play-shell").image_cache(a.images.clone())
+            .image_cache(a.images.clone())
             // The player is a sibling of the page. Listen above both in clean view.
             .on_scroll(cx.listener(|this, ev: &ScrollEvent, window, cx| {
                 let ui = *cx.global::<UiState>();
@@ -4612,7 +4612,7 @@ impl AppView {
                                                 this.submit_search(s2.clone(), window, cx);
                                             }))
                                     }))
-                        .with_animation("search-reveal", Animation::new(std::time::Duration::from_millis(165)).with_easing(ease_out_quint()),
+                        .with_animation("search-reveal", Animation::new(std::time::Duration::from_millis(if cx.reduce_motion() { 1 } else { 165 })).with_easing(ease_out_quint()),
                             |d, t| d.opacity(0.4 + 0.6 * t).top(rems(CAPSULE + 0.12 + 0.38 * t)))
                             )
                             .with_priority(2),
