@@ -115,12 +115,14 @@ impl Pal {
     /// A button cut from thick glass: light from above on its body, a bright upper edge, a dark
     /// lower one, a fine groove inside the rim, and a small shadow on the page.
     pub fn cut<E: Styled>(&self, d: E) -> E {
+        if self.light == 0. { return d.bg(self.surface2); }
         let [top, low] = self.cut_body();
         d.bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(low, 1.))).shadow(self.cut_edges(false))
     }
 
     /// The same under the pointer: more light on it.
     pub(super) fn cut_lit<E: Styled>(&self, d: E) -> E {
+        if self.light == 0. { return d.bg(self.hover); }
         let [top, _] = self.cut_body();
         let glow = if self.light > 0. { self.hover } else { over(self.accent.opacity(0.06), self.hover) };
         d.bg(linear_gradient(180., linear_color_stop(if self.dark { glow } else { top }, 0.), linear_color_stop(glow, 1.))).shadow(self.cut_edges(true))
@@ -128,6 +130,7 @@ impl Pal {
 
     /// The same while it is held down: pressed into the page, dark where the light no longer reaches.
     pub(super) fn cut_in<E: Styled>(&self, d: E) -> E {
+        if self.light == 0. { return d.bg(self.pressed()); }
         let (deep, shallow) = if self.dark { (0.42, 0.12) } else { (0.13, 0.05) };
         d.bg(linear_gradient(180., linear_color_stop(black().opacity(deep), 0.), linear_color_stop(black().opacity(shallow), 1.))).shadow(self.engraved())
     }
@@ -158,6 +161,7 @@ impl Pal {
 
     /// The solid button of its row, such as Subscribe: the same cut in the page's strongest colour.
     pub(super) fn cut_solid<E: Styled>(&self, d: E, lit: bool) -> E {
+        if self.light == 0. { return d.bg(if lit { self.hover } else { self.surface2 }); }
         let [top, low] = self.solid_body(lit);
         d.bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(low, 1.))).text_color(self.chip_active_fg).shadow(vec![
             soft(black().opacity(if self.dark { 0.38 } else { 0.24 }), 2., 6., -1.),
@@ -203,22 +207,26 @@ impl Pal {
 
     /// A pane that floats on the window's backdrop: the sidebar, the capsules of the top bar.
     pub fn pane<E: Styled>(&self, d: E, deep: bool) -> E {
+        if self.light == 0. { return d.bg(self.surface).border_1().border_color(self.border); }
         let tint = if self.light == 0. { 1. } else { 0.60 };
         d.bg(self.glass_body(tint)).border_1().border_color(self.rim().opacity(0.7)).shadow(self.depth(deep))
     }
 
     /// A pane that floats over a page, whose pictures must not disturb what stands on it.
     pub fn float<E: Styled>(&self, d: E) -> E {
+        if self.light == 0. { return d.bg(self.surface).border_1().border_color(self.border); }
         d.bg(self.glass_body(if self.light == 0. { 1. } else { 0.93 })).border_1().border_color(self.rim()).shadow(self.depth(true))
     }
 
     /// The glass's own colour over the picture behind it.
     pub(super) fn veil<E: Styled>(&self, d: E) -> E {
+        if self.light == 0. { return d.bg(self.surface); }
         d.bg(self.glass_body(1.))
     }
 
     /// The light on that glass, which does not fade with its colour.
     pub(super) fn veil_rim<E: Styled>(&self, d: E) -> E {
+        if self.light == 0. { return d; }
         let mut rim = self.depth(false);
         rim.truncate(2);
         d.shadow(rim)
@@ -226,6 +234,7 @@ impl Pal {
 
     /// The solid mark of the chosen place in the sidebar, with dark writing in both themes.
     pub(super) fn pill<E: Styled>(&self, d: E) -> E {
+        if self.light == 0. { return d.bg(white()); }
         d.bg(linear_gradient(180., linear_color_stop(white(), 0.), linear_color_stop(PILL_LOW, 1.)))
             .shadow(vec![soft(black().opacity(if self.dark { 0.35 } else { 0.16 }), 3., 10., -2.), edge(white(), 0., 1.)])
     }
@@ -237,11 +246,13 @@ impl Pal {
 
     /// For a pane over a page that holds small text of its own.
     pub(super) fn denser<E: Styled>(&self, d: E) -> E {
+        if self.light == 0. { return d.bg(self.surface); }
         d.bg(self.glass_body(if self.light == 0. { 1. } else { 0.975 }))
     }
 
     /// The mark of the chosen place: a neutral lens with a breath of the accent.
     pub fn lens<E: Styled>(&self, d: E) -> E {
+        if self.light == 0. { return d.bg(self.surface2); }
         let [top, low] = self.lens_colors();
         d.bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(low, 1.)))
             .shadow(vec![edge(white().opacity(if self.dark { 0.22 } else { 0.8 }), 1., 1.), edge(self.ink().opacity(0.07), -1., -1.)])
@@ -254,6 +265,7 @@ impl Pal {
 
     /// A bead of the accent's own light: the microphone, and nothing else but what matters most.
     pub fn bead<E: Styled>(&self, d: E) -> E {
+        if self.light == 0. { return d.bg(self.fill); }
         d.bg(self.sheen()).shadow(vec![
             edge(white().opacity(0.55), 1., 1.),
             edge(white().opacity(0.18), -1., -1.),
@@ -263,6 +275,7 @@ impl Pal {
 
     /// The main button of a dialog or card.
     pub fn filled<E: Styled>(&self, d: E) -> E {
+        if self.light == 0. { return d.bg(self.fill); }
         d.bg(self.sheen()).text_color(self.on_accent).shadow(vec![edge(black().opacity(0.20), 0., -1.), edge(white().opacity(0.42), 0., 1.), soft(self.accent.opacity(0.28), 3., 12., -2.)])
     }
 

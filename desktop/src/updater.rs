@@ -841,7 +841,7 @@ fn portable_dir(executable: &std::path::Path) -> Option<&std::path::Path> {
     let dir = executable.parent()?;
     let name = executable.file_name()?.to_str()?;
     let portable = dir.join("bbm-tube.portable").is_file() || dir.join("README.md").is_file();
-    (name.eq_ignore_ascii_case("bbm-tube.exe") && portable && dir.join("libmpv-2.dll").is_file()).then_some(dir)
+    ((name.eq_ignore_ascii_case("bbm-tube.exe") || name.eq_ignore_ascii_case("1-play.exe")) && portable && dir.join("libmpv-2.dll").is_file()).then_some(dir)
 }
 
 fn run_installer(path: &std::path::Path, rel: Release, cx: &mut App) {

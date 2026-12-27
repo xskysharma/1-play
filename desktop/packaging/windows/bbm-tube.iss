@@ -7,8 +7,8 @@ AppName=1-play
 AppVersion={#Version}
 AppVerName=1-play {#Version}
 AppPublisher=xskysharma
-AppPublisherURL=https://github.com/xskysharma/bbm-tube
-AppSupportURL=https://github.com/xskysharma/bbm-tube/issues
+AppPublisherURL=https://github.com/xskysharma/1-play
+AppSupportURL=https://github.com/xskysharma/1-play/issues
 VersionInfoVersion={#Version}
 DefaultDirName={autopf}\BBM-Tube
 DefaultGroupName=1-play
@@ -22,7 +22,7 @@ ArchitecturesAllowed=x64compatible or arm64
 ArchitecturesInstallIn64BitMode=x64compatible or arm64
 Uninstallable=not IsPortableUpdate
 CreateUninstallRegKey=not IsPortableUpdate
-UninstallDisplayIcon={app}\bbm-tube.exe
+UninstallDisplayIcon={app}\1-play.exe
 UninstallDisplayName=1-play
 SetupIconFile=..\..\assets\bbm-tube.ico
 WizardStyle=modern
@@ -43,25 +43,26 @@ Source: "{#Arm64}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; Che
 Source: "{#X64}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs solidbreak; Check: not IsArm64
 
 [InstallDelete]
+Type: files; Name: "{app}\bbm-tube.exe"
 ; an installed copy is not a portable one
 Type: files; Name: "{app}\bbm-tube.portable"; Check: not IsPortableUpdate
 
 [Icons]
-Name: "{autoprograms}\1-play"; Filename: "{app}\bbm-tube.exe"; Check: not IsPortableUpdate
-Name: "{autodesktop}\1-play"; Filename: "{app}\bbm-tube.exe"; Tasks: desktopicon
+Name: "{autoprograms}\1-play"; Filename: "{app}\1-play.exe"; Check: not IsPortableUpdate
+Name: "{autodesktop}\1-play"; Filename: "{app}\1-play.exe"; Tasks: desktopicon
 
 [Registry]
 Root: HKA; Subkey: "Software\Classes\bbm-tube"; ValueType: string; ValueData: "URL:BBM-Tube"; Flags: uninsdeletekey; Check: not IsPortableUpdate
 Root: HKA; Subkey: "Software\Classes\bbm-tube"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Check: not IsPortableUpdate
-Root: HKA; Subkey: "Software\Classes\bbm-tube\DefaultIcon"; ValueType: string; ValueData: "{app}\bbm-tube.exe,0"; Check: not IsPortableUpdate
-Root: HKA; Subkey: "Software\Classes\bbm-tube\shell\open\command"; ValueType: string; ValueData: """{app}\bbm-tube.exe"" ""%1"""; Check: not IsPortableUpdate
+Root: HKA; Subkey: "Software\Classes\bbm-tube\DefaultIcon"; ValueType: string; ValueData: "{app}\1-play.exe,0"; Check: not IsPortableUpdate
+Root: HKA; Subkey: "Software\Classes\bbm-tube\shell\open\command"; ValueType: string; ValueData: """{app}\1-play.exe"" ""%1"""; Check: not IsPortableUpdate
 ; the app writes this one itself, for its notifications
 Root: HKA; Subkey: "Software\Classes\AppUserModelId\BBMTube.Desktop"; ValueType: none; Flags: dontcreatekey uninsdeletekey; Check: not IsPortableUpdate
 
 [Run]
-Filename: "{app}\bbm-tube.exe"; Description: "Open 1-play"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\1-play.exe"; Description: "Open 1-play"; Flags: nowait postinstall skipifsilent
 ; an update from inside the app opens it again
-Filename: "{app}\bbm-tube.exe"; Flags: nowait; Check: ReopenAfterUpdate
+Filename: "{app}\1-play.exe"; Flags: nowait; Check: ReopenAfterUpdate
 
 [Code]
 function IsPortableUpdate: Boolean;

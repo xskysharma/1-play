@@ -582,7 +582,7 @@ pub fn video_card(v: &VideoItem, width: Pixels, show_channel: bool, cx: &mut App
         .flex()
         .flex_col()
         .w(width)
-        .gap_3()
+        .gap_2()
         .cursor_pointer()
         .group("card")
         .on_aux_click(middle_click_tab(route.clone()))
@@ -595,7 +595,7 @@ pub fn video_card(v: &VideoItem, width: Pixels, show_channel: bool, cx: &mut App
         })
         .active(move |s| s.bg(p.pressed()).rounded_xl())
         .child(hover_backdrop(cx))
-        .child(thumbnail(v, thumb, width, h, px(16.), cx))
+        .child(thumbnail(v, thumb, width, h, px(14.), cx))
         .when(s.hide_button_on_cards, |d| d.child(hide_button(SharedString::from(format!("vh-{}", v.id)), v, cx)))
         .child(
             div()

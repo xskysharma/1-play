@@ -4231,8 +4231,7 @@ impl AppView {
             return;
         }
         if m.control && (k == "l" || k == "k") || k == "/" {
-            let fh = self.search.read(cx).focus_handle(cx);
-            window.focus(&fh, cx);
+            self.focus_search(window, cx);
             return;
         }
         // outside a text field, which keeps its own paste
@@ -4429,16 +4428,115 @@ impl AppView {
 
     // ───── chrome ─────
 
-    fn render_topbar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        localize_placeholder(&self.search, "Find a video or channel, or paste a link", window, cx);
+    fn spotlight(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let p = pal(cx);
-        let can_back = !self.history.is_empty();
-        let can_forward = !self.forward.is_empty();
+        let vp = window.viewport_size();
+        let narrow = vp.width < px(530.);
+        let roomy = !narrow;
+        let top = (vp.height * 0.14).min(px(140.));
         let mut suggestions = if self.show_suggestions { self.all_suggestions() } else { Vec::new() };
         suggestions.truncate(self.search_capacity(window, cx));
         let empty_query = self.search.read(cx).value().trim().is_empty();
         let hist = &self.history_suggestions;
         let sel = self.sel_suggestion;
+        let close = cx.listener(|this, _: &MouseDownEvent, window, cx| {
+            this.show_suggestions = false;
+            window.focus(&this.focus, cx);
+            cx.stop_propagation();
+            cx.notify();
+        });
+        let list = div().id("suggestions").min_h_0().overflow_y_scroll().pb_2()
+                            .child(div().flex().items_center().justify_between().mx_3().px_1().py_2()
+                                .border_b_1().border_color(p.border)
+                                .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text)
+                                    .child(if empty_query { t("Go to") } else { t("Suggestions") }))
+                                .when(!narrow, |d| d.child(div().text_xs().text_color(p.text2).child("↑  ↓    Enter    Esc"))))
+                            .when(empty_query, |d| d.child(
+                                div().flex().gap_2().px_3().py_2().children(
+                                    [("quick-history", "history", "History", Route::History),
+                                     ("quick-downloads", "download", "Downloads", Route::Downloads),
+                                     ("quick-subs", "tv", "Subscriptions", Route::Subscriptions),
+                                     ("quick-library", "list-video", "Playlists", Route::Library)]
+                                    .into_iter().take(if roomy { 4 } else { 2 }).map(|(id, glyph, title, route)| {
+                                        div().id(id).flex().flex_col().items_center().flex_1().min_w_0().gap_2().rounded(px(18.))
+                                            .px_3().py_2().bg(p.wash(0.12)).cursor_pointer()
+                                            .hover(move |h| h.bg(p.hover))
+                                            .child(div().size_10().rounded_full().flex().items_center().justify_center().bg(p.well()).child(icon(glyph).size_5().text_color(p.text)))
+                                            .child(div().max_w_full().text_sm().font_weight(FontWeight::SEMIBOLD).truncate().text_color(p.text).child(t(title)))
+                                            .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| {
+                                                this.show_suggestions = false;
+                                                window.focus(&this.focus, cx);
+                                                this.go(route.clone(), window, cx);
+                                            }))
+                                    })
+                                )
+                            ))
+                            .when(empty_query && !hist.is_empty(), |d| d.child(
+                                div().px_4().py_1().text_xs().font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(p.text2).child(t("Recent searches"))))
+                                    .children(suggestions.into_iter().enumerate().map(|(i, s)| {
+                                        let is_hist = hist.contains(&s);
+                                        let s2 = s.clone();
+                                        let s3 = s.clone();
+                                        div()
+                                            .id(SharedString::from(format!("sug-{i}")))
+                                            .flex()
+                                            .items_center()
+                                            .gap_3()
+                                            .px_4()
+                                            .py_2()
+                                            .mx_1p5()
+                                            .rounded(px(liquid::LENS_RADIUS))
+                                            .cursor_pointer()
+                                            .when(sel == Some(i), |d| d.bg(p.hover))
+                                            .hover(move |st| st.bg(p.hover))
+                                            .child(icon(if is_hist { "history" } else { "search" }).size_4().text_color(p.text2))
+                                            // one line, cut with "…", so long queries stay inside the list (#574)
+                                            .child(div().flex_1().min_w_0().truncate().text_color(p.text).font_weight(FontWeight::MEDIUM).child(s))
+                                            .when(is_hist, |d| {
+                                                d.child(
+                                                    div()
+                                                        .id(SharedString::from(format!("sugx-{i}")))
+                                                        .flex_none()
+                                                        .text_xs()
+                                                        .text_color(p.link)
+                                                        .child(t("Remove"))
+                                                        .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, _, cx| {
+                                                            cx.stop_propagation();
+                                                            store::search_history_remove(&s3);
+                                                            let q = this.search.read(cx).value().to_string();
+                                                            this.update_suggestions(q, cx);
+                                                        })),
+                                                )
+                                            })
+                                            .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| {
+                                                this.submit_search(s2.clone(), window, cx);
+                                            }))
+                                    }));
+        div().absolute().inset_0().occlude().flex().flex_col().items_center().pt(top)
+            .child(div().absolute().inset_0().bg(black().opacity(0.38)).on_mouse_down(MouseButton::Left, close))
+            .child(p.float(div().relative().occlude().flex().flex_col().overflow_hidden()
+                .w((vp.width - px(24.)).max(px(1.)).min(px(720.)))
+                .max_h((vp.height - top - px(16.)).max(px(64.))).rounded(px(22.)))
+                .child(div().flex().flex_none().items_center().px_4().gap_3().h(px(62.))
+                    .border_b_1().border_color(p.border)
+                    .child(icon("search").size_5().text_color(p.link))
+                    .child(div().flex_1().min_w_0().overflow_hidden().child(Input::new(&self.search).appearance(false).cleanable(true)))
+                    .child(div().id("close-search").cursor_pointer().rounded(px(8.)).bg(p.well()).px_2().py_1().text_sm().text_color(p.text).child("Esc")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.show_suggestions = false;
+                            window.focus(&this.focus, cx);
+                            cx.notify();
+                        }))))
+                .child(list))
+            .into_any_element()
+    }
+
+    fn render_topbar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        localize_placeholder(&self.search, "Find a video or channel, or paste a link", window, cx);
+        let p = pal(cx);
+        let can_back = !self.history.is_empty();
+        let can_forward = !self.forward.is_empty();
         let maximized = window.is_maximized();
         // a narrow window drops the extras first, so the search box and the window's own
         // buttons always fit (they used to be pushed off the right edge)
@@ -4512,113 +4610,17 @@ impl AppView {
                     .relative()
                     .flex()
                     .items_center()
-                    // YouTube-width search box that gives way on narrow windows
-                    .flex_shrink(1.)
-                    .min_w(px(120.))
-                    .w(px(if self.show_suggestions && roomy { 700. } else { 580. }))
-                    .child(
-                p.pane(div().flex().flex_1().h(rems(CAPSULE)).items_center().pl(rems(0.25)).pr(rems(0.3125)).rounded_full(), self.show_suggestions)
-                    .when(self.show_suggestions, |d| d.border_color(p.link))
-                            // a long query scrolls inside the box instead of widening it (#574)
-                            .min_w_0()
-                            .overflow_hidden()
-                            .child(tool("search-btn", "search", "Search", cx).on_click(cx.listener(|this, _, window, cx| {
-                                let q = this.search.read(cx).value().to_string();
-                                if q.trim().is_empty() { this.focus_search(window, cx) } else { this.submit_search(q, window, cx) }
-                            })))
-                            .child(div().flex_1().min_w_0().overflow_hidden().child(Input::new(&self.search).appearance(false).cleanable(true)))
-                            // the foot of a narrow window has it already
-                            .when(!narrow, |d| d.child(liquid::voice_bead("voice-btn", 2., cx).on_click(|_, window, cx| window.defer(cx, open_voice)))),
-                    )
-                .when(self.show_suggestions && (empty_query || !suggestions.is_empty()), |d| {
-                        d.child(
-                            deferred(
-                                div()
-                                    .id("suggestions")
-                            .occlude()
-                                    .absolute()
-                                    .top(rems(CAPSULE + 0.5))
-                                    .left_0()
-                                    .right_0()
-                                    .when(narrow, |d| d.left(px(-60.)).right(px(-60.)))
-                            .max_h((window.viewport_size().height - px(100.)).max(px(100.)))
-                            .overflow_y_scroll()
-                            .py_2()
-                            .rounded(px(liquid::PANE_RADIUS))
-                            .map(|d| p.float(d))
-                            .child(div().flex().items_center().justify_between().mx_3().px_1().py_2()
-                                .border_b_1().border_color(p.border)
-                                .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text)
-                                    .child(if empty_query { t("Go to") } else { t("Suggestions") }))
-                                .when(!narrow, |d| d.child(div().text_xs().text_color(p.text2).child("↑  ↓    Enter    Esc"))))
-                            .when(empty_query, |d| d.child(
-                                div().flex().gap_2().px_3().py_2().children(
-                                    [("quick-history", "history", "History", Route::History),
-                                     ("quick-downloads", "download", "Downloads", Route::Downloads),
-                                     ("quick-subs", "tv", "Subscriptions", Route::Subscriptions),
-                                     ("quick-library", "list-video", "Playlists", Route::Library)]
-                                    .into_iter().take(if roomy { 4 } else { 2 }).map(|(id, glyph, title, route)| {
-                                        div().id(id).flex().flex_col().items_center().flex_1().min_w_0().gap_2().rounded(px(18.))
-                                            .px_3().py_2().bg(p.wash(0.12)).cursor_pointer()
-                                            .hover(move |h| h.bg(p.hover))
-                                            .child(div().size_10().rounded_full().flex().items_center().justify_center().bg(p.well()).child(icon(glyph).size_5().text_color(p.text)))
-                                            .child(div().max_w_full().text_sm().font_weight(FontWeight::SEMIBOLD).truncate().text_color(p.text).child(t(title)))
-                                            .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| {
-                                                this.show_suggestions = false;
-                                                window.focus(&this.focus, cx);
-                                                this.go(route.clone(), window, cx);
-                                            }))
-                                    })
-                                )
-                            ))
-                            .when(empty_query && !hist.is_empty(), |d| d.child(
-                                div().px_4().py_1().text_xs().font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(p.text2).child(t("Recent searches"))))
-                                    .children(suggestions.into_iter().enumerate().map(|(i, s)| {
-                                        let is_hist = hist.contains(&s);
-                                        let s2 = s.clone();
-                                        let s3 = s.clone();
-                                        div()
-                                            .id(SharedString::from(format!("sug-{i}")))
-                                            .flex()
-                                            .items_center()
-                                            .gap_3()
-                                            .px_4()
-                                            .py_2()
-                                            .mx_1p5()
-                                            .rounded(px(liquid::LENS_RADIUS))
-                                            .cursor_pointer()
-                                            .when(sel == Some(i), |d| d.bg(p.hover))
-                                            .hover(move |st| st.bg(p.hover))
-                                            .child(icon(if is_hist { "history" } else { "search" }).size_4().text_color(p.text2))
-                                            // one line, cut with "…", so long queries stay inside the list (#574)
-                                            .child(div().flex_1().min_w_0().truncate().text_color(p.text).font_weight(FontWeight::MEDIUM).child(s))
-                                            .when(is_hist, |d| {
-                                                d.child(
-                                                    div()
-                                                        .id(SharedString::from(format!("sugx-{i}")))
-                                                        .flex_none()
-                                                        .text_xs()
-                                                        .text_color(p.link)
-                                                        .child(t("Remove"))
-                                                        .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, _, cx| {
-                                                            cx.stop_propagation();
-                                                            store::search_history_remove(&s3);
-                                                            let q = this.search.read(cx).value().to_string();
-                                                            this.update_suggestions(q, cx);
-                                                        })),
-                                                )
-                                            })
-                                            .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| {
-                                                this.submit_search(s2.clone(), window, cx);
-                                            }))
-                                    }))
-                        .with_animation("search-reveal", Animation::new(std::time::Duration::from_millis(if cx.reduce_motion() { 1 } else { 165 })).with_easing(ease_out_quint()),
-                            |d, t| d.opacity(0.4 + 0.6 * t).top(rems(CAPSULE + 0.12 + 0.38 * t)))
-                            )
-                            .with_priority(2),
-                        )
-                    }),
+                    .flex_shrink(1.).min_w(px(120.)).w(px(460.))
+                    .child(p.pane(div().id("search-btn").flex().flex_1().min_w_0().h(rems(CAPSULE))
+                        .rounded_full().items_center().px_3().gap_2().cursor_pointer(), false)
+                        .on_click(cx.listener(|this, _, window, cx| this.focus_search(window, cx)))
+                        .child(icon("search").size_4().text_color(p.text2))
+                        .child(div().flex_1().min_w_0().truncate().text_sm().text_color(p.text2)
+                            .child(if self.search.read(cx).value().trim().is_empty() {
+                                t("Find a video or channel, or paste a link").to_string()
+                            } else { self.search.read(cx).value().to_string() }))
+                        .when(roomy, |d| d.child(div().text_xs().text_color(p.text2).child("Ctrl K"))))
+                    .when(!narrow, |d| d.child(liquid::voice_bead("voice-btn", 2., cx).on_click(|_, window, cx| window.defer(cx, open_voice)))),
             )
             .child(drag_gap("drag-r").flex_1().min_w(px(8.)))
             .child(
@@ -4821,6 +4823,7 @@ impl AppView {
     }
 
     pub(super) fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_suggestions = true;
         let fh = self.search.read(cx).focus_handle(cx);
         window.focus(&fh, cx);
         cx.notify();
@@ -4975,7 +4978,7 @@ impl AppView {
             return div().flex_none().h_full().pl(px(liquid::GAP)).pb(px(liquid::GAP)).child(rail).into_any_element();
         }
         // one row: icon (or avatar) + label, YouTube-like density
-        const ROW: f32 = 2.625;
+        const ROW: f32 = 2.5;
         at.set(rem * 0.625);
         let row = |id: SharedString, lead: AnyElement, label: String, active: bool, fly: Option<FlyKind>, cx: &mut Context<Self>| {
             let y = at.get();
@@ -4998,7 +5001,7 @@ impl AppView {
                 .text_size(rems(0.9375))
                 .font_weight(if active { FontWeight::BOLD } else { FontWeight::MEDIUM })
                 .on_hover(cx.listener(move |this, over: &bool, window, cx| this.hover_row(y, *over, fly, window, cx)))
-                .child(div().flex().flex_none().items_center().justify_center().size(rems(1.875)).child(lead))
+                .child(div().flex().flex_none().items_center().justify_center().size(rems(1.875)).rounded(px(10.)).when(active, |d| d.bg(p.wash(0.16))).child(lead))
                 .child(side_text(div().flex_1().min_w_0().truncate().child(label), active, &p))
         };
         let ic = |name: &str, active: bool| side_icon(liquid::line_icon(name), rems(1.25), active, &p);
@@ -5034,6 +5037,7 @@ impl AppView {
             .px_2p5()
             .pt_2p5()
             .pb_4()
+            .child(heading("Browse"))
             .child(entry("s-home", "home", "Home", Route::Home, route == Route::Home, cx))
             .when(!s.hide_shorts, |d| d.child(entry("s-shorts", "shorts", "Shorts", Route::Shorts(None), matches!(route, Route::Shorts(_)), cx)));
         let active = route == Route::Subscriptions;
@@ -6334,6 +6338,9 @@ impl Render for AppView {
         }
         root = root.children(self.render_dl_panel(cx)).children(self.render_notices(window, cx));
         root = root.children(self.render_menu(window, cx)).children(self.render_dialog(cx)).child(deferred(self.render_toasts(window, cx)).with_priority(5));
+        if self.show_suggestions {
+            root = root.child(deferred(self.spotlight(window, cx)).with_priority(3));
+        }
         root
     }
 }
