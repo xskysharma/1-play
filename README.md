@@ -1,34 +1,35 @@
 <p align="center">
-  <img src="desktop/assets/logo.png" width="108" alt="BBM-Tube red stitched play logo">
+  <img src="desktop/assets/logo.png" width="108" alt="1-play Premium logo">
 </p>
-<h1 align="center">BBM-Tube</h1>
-<p align="center"><strong>Version 2.0.15</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
+<h1 align="center">1-play Premium</h1>
+<p align="center"><strong>Version 3.0.0</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
+A new home for YouTube. BBM-Tube is now 1-play; subscriptions, playlists and history stay when you install over your existing app.<br>
 Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</strong></a></p>
 
-<p align="center"><a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/BBM-Tube-2.0.15.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/BBM-Tube-Android-TV-2.0.15.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/BBM-Tube-Setup-2.0.15.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/tag/v2.0.15"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
+<p align="center"><a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Android-TV-3.0.0.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Setup-3.0.0.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/tag/v2.0.15"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
 
-## About BBM-Tube
+## About 1-play
 
-**BBM-Tube is an independent YouTube player for Android, Android TV, Windows and Linux.** Follow channels without a Google account, rewind live streams when DVR is available, listen in the background and keep a video above other windows while you work. Your subscriptions can move between devices by QR code over your own Wi-Fi, without a cloud account.
+**1-play is an independent YouTube player for Android, Android TV, Windows and Linux.** Follow channels without a Google account, rewind live streams when DVR is available, listen in the background and keep a video above other windows while you work. Your subscriptions can move between devices by QR code over your own Wi-Fi, without a cloud account.
 
 ### The new desktop interface
 
 The Windows and Linux app now has a calmer glass interface, a clear sidebar for Home, Shorts, Subscriptions, History, Playlists, Watch later, Favourites and Downloads, and category rows for Music, Gaming, News, Sports, Live, Fashion & Beauty and Learning. Clear glass and Focus mode can be switched from the sidebar, and voice search is always within reach.
 
 <p align="center">
-  <img src="docs/images/desktop-home-2.0.7.png" width="100%" alt="BBM-Tube 2.0.7 desktop Home screen with glass sidebar, category rows and video cards">
+  <img src="docs/images/desktop-home-2.0.7.png" width="100%" alt="1-play 2.0.7 desktop Home screen with glass sidebar, category rows and video cards">
 </p>
 
 <p align="center"><strong>Voice search on desktop.</strong> Press the microphone and say what you would like to watch, or use commands such as “Play lo-fi music”, “Pause” and “Open downloads”.</p>
 
 <p align="center">
-  <img src="docs/images/desktop-voice-search-2.0.7.png" width="100%" alt="BBM-Tube 2.0.7 desktop voice search listening panel">
+  <img src="docs/images/desktop-voice-search-2.0.7.png" width="100%" alt="1-play 2.0.7 desktop voice search listening panel">
 </p>
 
 <p align="center"><strong>Your channels, organised.</strong> See every followed channel, search the list, sort it from A to Z and jump by letter.</p>
 
 <p align="center">
-  <img src="docs/images/desktop-channels-2.0.7.png" width="100%" alt="BBM-Tube 2.0.7 Your channels page on desktop">
+  <img src="docs/images/desktop-channels-2.0.7.png" width="100%" alt="1-play 2.0.7 Your channels page on desktop">
 </p>
 
 ### The new phone interface
@@ -37,42 +38,57 @@ On Android, one glass bottom bar holds Home, Shorts, Subs, You, Search and voice
 
 <table>
 <tr>
-<td width="50%" valign="top" align="center"><strong>Home on Android</strong><br><br><img src="docs/images/phone-home-2.0.10.png" width="100%" alt="BBM-Tube 2.0.10 Android Home screen with Premium badge, Continue watching and glass bottom bar"></td>
-<td width="50%" valign="top" align="center"><strong>Download choices</strong><br><br><img src="docs/images/phone-download-2.0.7.jpg" width="100%" alt="BBM-Tube 2.0.7 Android download sheet with quality, MP4 or MKV and subtitles choices"></td>
+<td width="50%" valign="top" align="center"><strong>Home on Android</strong><br><br><img src="docs/images/phone-home-2.0.10.png" width="100%" alt="1-play 2.0.10 Android Home screen with Premium badge, Continue watching and glass bottom bar"></td>
+<td width="50%" valign="top" align="center"><strong>Download choices</strong><br><br><img src="docs/images/phone-download-2.0.7.jpg" width="100%" alt="1-play 2.0.7 Android download sheet with quality, MP4 or MKV and subtitles choices"></td>
 </tr>
 </table>
 
 <table>
-<tr><td width="50%" valign="top" align="center"><strong>About on Android</strong><br><br><img src="docs/images/phone-about-2.0.7.jpg" width="100%" alt="BBM-Tube 2.0.7 About page on Android, showing version, developer and update choices"></td>
-<td width="50%" valign="top" align="center"><strong>Move your channels</strong><br><br><img src="docs/images/phone-move-channels-2.0.7.jpg" width="100%" alt="BBM-Tube Move your channels QR scanner on Android"></td></tr>
+<tr><td width="50%" valign="top" align="center"><strong>About on Android</strong><br><br><img src="docs/images/phone-about-2.0.7.jpg" width="100%" alt="1-play 2.0.7 About page on Android, showing version, developer and update choices"></td>
+<td width="50%" valign="top" align="center"><strong>Move your channels</strong><br><br><img src="docs/images/phone-move-channels-2.0.7.jpg" width="100%" alt="1-play Move your channels QR scanner on Android"></td></tr>
 <tr><td colspan="2" align="center"><strong>Android TV</strong><br><br><img src="docs/images/tv-settings.webp" width="100%" alt="Settings of the Android TV app, with the side menu and the choices for fitting the TV"></td></tr>
-<tr><td colspan="2" align="center"><strong>Backup and import</strong><br><br><img src="docs/images/phone-backup-2.0.10.png" width="60%" alt="BBM-Tube 2.0.10 Move your channels backup and import page on Android"></td></tr>
+<tr><td colspan="2" align="center"><strong>Backup and import</strong><br><br><img src="docs/images/phone-backup-2.0.10.png" width="60%" alt="1-play 2.0.10 Move your channels backup and import page on Android"></td></tr>
 </table>
 
-## What's new in 2.0.15
+### On Windows and Linux
 
-One update for all devices. You can update directly from 2.0.12.
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><strong>Welcome</strong><br><br><img src="docs/images/desktop-welcome.png" width="100%" alt="1-play Premium welcome, BBM-Tube is now 1-play"></td>
+<td width="50%" valign="top" align="center"><strong>Player</strong><br><br><img src="docs/images/desktop-player.png" width="100%" alt="1-play desktop player with download and save controls"></td>
+</tr>
+<tr>
+<td width="50%" valign="top" align="center"><strong>Player</strong><br><br><img src="docs/images/desktop-player-2.png" width="100%" alt="1-play desktop player with Up next"></td>
+<td width="50%" valign="top" align="center"><strong>Settings</strong><br><br><img src="docs/images/desktop-settings.png" width="100%" alt="1-play desktop General settings with glass theme and accent colour"></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><strong>About</strong><br><br><img src="docs/images/desktop-about.png" width="100%" alt="1-play Premium About page version 3.0.0, designed and developed by Aakash Sharma"></td>
+</tr>
+</table>
 
-- **Windows and Linux.** Search opens as a floating panel with keyboard navigation and shortcuts to History and Downloads. Home has simpler filters and more space between sections.
-- **Smoother playback.** Search history loads off the UI thread, playback events are processed in smaller batches and animated thumbnails use less peak memory.
-- **Matching progress meters.** The download manager and sidebar show speed and time remaining when available.
-- **Android and Android TV.** Slim progress indicators show active transfers while you browse, with distinct states for downloads and app updates.
-- **Android TV.** Light and dark glass themes, improved remote navigation, a floating update panel, quality indicators and playback recovery.
+## What's new in 3.0.0
+
+BBM-Tube is now **1-play**. Back up your library in Settings first, then install the matching file over your existing app without uninstalling it.
+
+- A new welcome screen explains the change of name. Open Settings, About to read it again.
+- Android has a new launcher icon, grouped settings and a floating search field with scrollable recent searches.
+- Windows and Linux have a revised About page and links to the developer's profiles.
+- Future update checks use the new 1-play repository.
 
 ## Move your subscriptions
 
 Connect both devices to the same trusted Wi-Fi. Open the QR button, show the code on one device and scan it with the other. Choose which way to copy channels, or merge both lists. Existing subscriptions stay in place. Keep the pairing code private.
 
-## Get BBM-Tube 2.0.15
+## Get 1-play 2.0.15
 
 | Download | Best for |
 | --- | --- |
-| [Android APK](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/BBM-Tube-2.0.15.apk) | Phones, foldables and tablets with Android 8 or later |
-| [Android TV APK](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/BBM-Tube-Android-TV-2.0.15.apk) | Android TV and Google TV with Android 8 or later |
-| [Windows installer](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/BBM-Tube-Setup-2.0.15.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
-| [Windows portable, x64](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/BBM-Tube-2.0.15-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/BBM-Tube-2.0.15-Windows-ARM64-portable.zip) | Running without installing |
-| [Linux DEB](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/bbm-tube_2.0.15_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
-| [Linux AppImage](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/BBM-Tube-2.0.15-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
+| [Android APK](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0.apk) | Phones, foldables and tablets with Android 8 or later |
+| [Android TV APK](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Android-TV-3.0.0.apk) | Android TV and Google TV with Android 8 or later |
+| [Windows installer](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Setup-3.0.0.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
+| [Windows portable, x64](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/1-play-2.0.15-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/1-play-2.0.15-Windows-ARM64-portable.zip) | Running without installing |
+| [Linux DEB](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play_3.0.0_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
+| [Linux AppImage](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
 
 Install the matching package over your current version to keep your library.
 
@@ -97,8 +113,8 @@ Compare your file's SHA-256 hash with [the published checksums](https://github.c
 
 ## Credits
 
-BBM-Tube builds on [Stream Tube](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop) and uses NewPipe Extractor, Media3, yt-dlp, FFmpeg, sherpa-onnx, Whisper and other open-source projects. See **Settings → About**, the [licence](LICENSE) and the [original MIT notice](LICENSE-StreamTube-MIT.txt).
+1-play builds on [Stream Tube](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop) and uses NewPipe Extractor, Media3, yt-dlp, FFmpeg, sherpa-onnx, Whisper and other open-source projects. See **Settings → About**, the [licence](LICENSE) and the [original MIT notice](LICENSE-StreamTube-MIT.txt).
 
-BBM-Tube is an independent project and is not made, endorsed or supported by YouTube or Google.
+1-play is an independent project and is not made, endorsed or supported by YouTube or Google.
 
 [Report an issue](https://github.com/xskysharma/bbm-tube/issues) · [Build instructions](BUILD.md)
