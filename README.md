@@ -50,6 +50,19 @@ On Android, one glass bottom bar holds Home, Shorts, Subs, You, Search and voice
 <tr><td colspan="2" align="center"><strong>Backup and import</strong><br><br><img src="docs/images/phone-backup-2.0.10.png" width="60%" alt="1-play 2.0.10 Move your channels backup and import page on Android"></td></tr>
 </table>
 
+### On Android
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><strong>Home</strong><br><br><img src="docs/images/android-home.png" width="100%" alt="1-play Android Home with Continue watching"></td>
+<td width="50%" valign="top" align="center"><strong>Floating search</strong><br><br><img src="docs/images/android-search.png" width="100%" alt="1-play Android floating search suggestions"></td>
+</tr>
+<tr>
+<td width="50%" valign="top" align="center"><strong>Settings</strong><br><br><img src="docs/images/android-settings.png" width="100%" alt="1-play Android grouped settings"></td>
+<td width="50%" valign="top" align="center"><strong>About</strong><br><br><img src="docs/images/android-about.png" width="100%" alt="1-play Premium Android About page version 3.0.0, designed and developed by Aakash Sharma"></td>
+</tr>
+</table>
+
 ### On Windows and Linux
 
 <table>
