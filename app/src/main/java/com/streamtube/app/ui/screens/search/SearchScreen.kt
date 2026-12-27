@@ -2,6 +2,7 @@ package com.streamtube.app.ui.screens.search
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -229,7 +230,7 @@ fun SearchScreen(initial: String?) {
                 Results(vm)
             }
         }
-        Row(Modifier.widthIn(max = 660.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).heightIn(min = 64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).faceted(CircleShape).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.widthIn(max = 660.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).heightIn(min = 60.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)).faceted(CircleShape).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { actions.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Row(
                 Modifier.weight(1f).heightIn(min = 48.dp),
@@ -283,9 +284,9 @@ private fun Suggestions(vm: SearchViewModel, text: String, onPick: (String) -> U
     val rest = suggestions.filter { s -> matchingHistory.none { it.equals(s, true) } }
     val shape = RoundedCornerShape(32.dp)
     Box(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 10.dp), contentAlignment = Alignment.BottomCenter) {
-      LazyColumn(Modifier.widthIn(max = 636.dp).fillMaxWidth().clip(shape)
+      LazyColumn(Modifier.widthIn(max = 636.dp).fillMaxWidth().shadow(8.dp, shape).clip(shape)
           .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.91f)).faceted(shape),
-          contentPadding = PaddingValues(vertical = 10.dp)) {
+          contentPadding = PaddingValues(vertical = 14.dp)) {
         if (text.isBlank()) {
             item("shortcuts") { SearchStart(vm) }
             if (matchingHistory.isNotEmpty()) item("recent") { SearchHeading("Recent searches") }
@@ -345,13 +346,13 @@ private fun SearchStart(vm: SearchViewModel) {
         Triple(Icons.Outlined.Subscriptions, "Channels", { actions.openSubscriptionsManager() }),
         Triple(Icons.Outlined.Settings, "Settings", { actions.openSettings() }),
     )
-    LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(shortcuts) { (icon, label, open) ->
-            Column(Modifier.pressable(onClick = open, corner = 18.dp).padding(horizontal = 7.dp, vertical = 4.dp),
+            Column(Modifier.widthIn(min = 78.dp).pressable(onClick = open, corner = 18.dp).padding(horizontal = 7.dp, vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Box(Modifier.size(48.dp).clip(CircleShape).background(colours.onSurface.copy(alpha = 0.065f)),
+                Box(Modifier.size(52.dp).clip(CircleShape).background(colours.onSurface.copy(alpha = 0.065f)),
                     contentAlignment = Alignment.Center) { Icon(icon, null, tint = colours.onSurface) }
-                Text(label, style = MaterialTheme.typography.labelMedium, color = colours.onSurface)
+                Text(label, style = MaterialTheme.typography.labelLarge, color = colours.onSurface)
             }
         }
     }
