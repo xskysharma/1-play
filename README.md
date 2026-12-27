@@ -6,7 +6,7 @@
 A new home for YouTube. BBM-Tube is now 1-play; subscriptions, playlists and history stay when you install over your existing app.<br>
 Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</strong></a></p>
 
-<p align="center"><a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Android-TV-3.0.0.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Setup-3.0.0.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/tag/v2.0.15"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
+<p align="center"><a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Android-TV-3.0.0.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Setup-3.0.0.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play_3.0.0_amd64.deb"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
 
 ## About 1-play
 
@@ -92,14 +92,14 @@ BBM-Tube is now **1-play**. Back up your library in Settings first, then install
 
 Connect both devices to the same trusted Wi-Fi. Open the QR button, show the code on one device and scan it with the other. Choose which way to copy channels, or merge both lists. Existing subscriptions stay in place. Keep the pairing code private.
 
-## Get 1-play 2.0.15
+## Get 1-play 3.0.0
 
 | Download | Best for |
 | --- | --- |
 | [Android APK](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0.apk) | Phones, foldables and tablets with Android 8 or later |
 | [Android TV APK](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Android-TV-3.0.0.apk) | Android TV and Google TV with Android 8 or later |
 | [Windows installer](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-Setup-3.0.0.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
-| [Windows portable, x64](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/1-play-2.0.15-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/1-play-2.0.15-Windows-ARM64-portable.zip) | Running without installing |
+| [Windows portable, x64](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0-Windows-ARM64-portable.zip) | Running without installing |
 | [Linux DEB](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play_3.0.0_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
 | [Linux AppImage](https://github.com/xskysharma/1-play/releases/download/v3.0.0/1-play-3.0.0-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
 
@@ -122,7 +122,7 @@ Install the matching package over your current version to keep your library.
 
 ## Trust and compatibility
 
-Compare your file's SHA-256 hash with [the published checksums](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.15/SHA256SUMS.txt). [SECURITY.md](SECURITY.md) shows how. The Windows installer has no paid publisher certificate, so SmartScreen may warn about an unknown publisher. Only save media you have permission to download. Which streams and qualities are available depends on YouTube, your connection and your device.
+Compare your file's SHA-256 hash with [the published checksums](https://github.com/xskysharma/1-play/releases/download/v3.0.0/SHA256SUMS.txt). [SECURITY.md](SECURITY.md) shows how. The Windows installer has no paid publisher certificate, so SmartScreen may warn about an unknown publisher. Only save media you have permission to download. Which streams and qualities are available depends on YouTube, your connection and your device.
 
 ## Credits
 
@@ -130,4 +130,4 @@ Compare your file's SHA-256 hash with [the published checksums](https://github.c
 
 1-play is an independent project and is not made, endorsed or supported by YouTube or Google.
 
-[Report an issue](https://github.com/xskysharma/bbm-tube/issues) · [Build instructions](BUILD.md)
+[Report an issue](https://github.com/xskysharma/1-play/issues) · [Build instructions](BUILD.md)
