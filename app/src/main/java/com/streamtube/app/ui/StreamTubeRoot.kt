@@ -443,7 +443,10 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             pages.SaveableStateProvider("pages") {
             val backStack by nav.currentBackStackEntryAsState()
             val dest = backStack?.destination
-            val showBottomBar = dest != null && !(dest.hasRoute<SearchRoute>() || dest.hasRoute<SettingsRoute>() || dest.hasRoute<ShortsViewerRoute>() || (settings.shortsFullscreen && dest.hasRoute<ShortsRoute>()) || dest.hasRoute<WebSignInRoute>() || dest.hasRoute<AccountRoute>())
+            var cleanShorts by rememberSaveable { mutableStateOf(false) }
+    val cleanView = cleanShorts && dest != null && (dest.hasRoute<ShortsRoute>() || dest.hasRoute<ShortsViewerRoute>())
+    LaunchedEffect(dest?.id) { if (!cleanView) cleanShorts = false }
+    val showBottomBar = !cleanView && dest != null && !(dest.hasRoute<SearchRoute>() || dest.hasRoute<SettingsRoute>() || dest.hasRoute<ShortsViewerRoute>() || (settings.shortsFullscreen && dest.hasRoute<ShortsRoute>()) || dest.hasRoute<WebSignInRoute>() || dest.hasRoute<AccountRoute>())
             // The room the system bars need, whether they show at this moment or not: a sheet or Android's own
             // share window brings them back or hides them, and the page must not move with that.
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -460,18 +463,19 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             LaunchedEffect(dest?.id) { showButtons() }
             // Sent to the top by its own tab, a page doesn't scroll under a finger.
             LaunchedEffect(reselect) { reselect.collect { showButtons() } }
-            val scrolls = remember {
+            val scrollDensity = androidx.compose.ui.platform.LocalDensity.current.density
+    val scrolls = remember(scrollDensity) {
                 object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
                     override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-                        val y = consumed.y
-                        if (y == 0f) { if (available.y > 0f) reading = false else if (available.y < 0f) reading = true; return androidx.compose.ui.geometry.Offset.Zero }
+                        val y = consumed.y / scrollDensity
+                        if (y == 0f) return androidx.compose.ui.geometry.Offset.Zero
                         way[0] = if (way[0] * y < 0f) y else (way[0] + y).coerceIn(-400f, 400f)
-                        if (way[0] < -90f) reading = true else if (way[0] > 40f) reading = false
+                        if (way[0] < -32f) reading = true else if (way[0] > 14f) reading = false
                         return androidx.compose.ui.geometry.Offset.Zero
                     }
                 }
             }
-            val drawn = androidx.compose.animation.core.animateFloatAsState(if (reading) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 380f), label = "drawnIn")
+            val drawn = androidx.compose.animation.core.animateFloatAsState(if (reading) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 480f), label = "drawnIn")
             // Read where things are placed, not here: this whole screen would be built anew on each frame of the player's movement.
             val open = { if (hasPlayer) sheet.progress.value else 0f }
             val overHalf by remember(hasPlayer) { androidx.compose.runtime.derivedStateOf { hasPlayer && sheet.progress.value >= 0.5f } }
@@ -638,7 +642,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         if (k.keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_CENTER) browsed = true
                         pace.tooSoon(k)
                     }.focusRequester(pageFocus).focusGroup() else Modifier).then(if (sees) Modifier.hazeSource(haze) else Modifier).then(if (television) Modifier else Modifier.background(MaterialTheme.colorScheme.background))
-                        .then(if (television) Modifier.padding(start = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else rail + 8.dp, end = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else 30.dp, top = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else if (barOnTop && !inShorts) com.streamtube.app.ui.screens.tv.TvBarHeight else 12.dp) else Modifier)
+                        .then(if (television && !cleanView) Modifier.padding(start = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else rail + 8.dp, end = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else 30.dp, top = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else if (barOnTop && !inShorts) com.streamtube.app.ui.screens.tv.TvBarHeight else 12.dp) else Modifier)
                         .padding(bottom = (if (settings.glassBar) 0.dp else barHeight) + miniSpace),
                     enterTransition = { enter(television) },
                     exitTransition = { exit(television) },
@@ -648,7 +652,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     predictivePopExitTransition = { edge -> if (television) popExit(true) else swipeExit(edge) },
                 ) {
                     page<HomeRoute> { if (television) com.streamtube.app.ui.screens.tv.TvHomeScreen(active = !hasPlayer, barOnTop = barOnTop, spare = spare, onSpared = { spare = 0 }, walking = { walking && inMenu }, inPage = inPage && !inMenu && !covered, toDock = ::toDock, toMenu = { runCatching { menuFocus.requestFocus() }; Unit }) else HomeScreen() }
-                    page<ShortsRoute> { Above(if (settings.shortsFullscreen || television) 0.dp else BarHeight + BarGap + navInset, Color.Black) { ShortsScreen(session = null, toMenu = { runCatching { menuFocus.requestFocus() } }) } }
+                    page<ShortsRoute> { Above(if (cleanView || settings.shortsFullscreen || television) 0.dp else BarHeight + BarGap + navInset, Color.Black) { ShortsScreen(clean = cleanView, onClean = { cleanShorts = it }, session = null, toMenu = { runCatching { menuFocus.requestFocus() } }) } }
                     page<SubscriptionsRoute> { SubscriptionsScreen() }
                     page<LibraryRoute> { LibraryScreen() }
                     page<SearchRoute> { Above(navInset) { SearchScreen(it.toRoute<SearchRoute>().query) } }
@@ -660,7 +664,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     page<NoticesRoute> { com.streamtube.app.ui.screens.notices.NoticesScreen() }
                     page<ChannelsRoute> { ChannelsScreen() }
                     page<SettingsRoute> { Above(navInset) { SettingsScreen(it.toRoute<SettingsRoute>().category) } }
-                    page<ShortsViewerRoute> { Above(if (settings.shortsFullscreen) 0.dp else navInset, Color.Black) { ShortsScreen(session = shortsSession, toMenu = { runCatching { menuFocus.requestFocus() } }) } }
+                    page<ShortsViewerRoute> { Above(if (cleanView || settings.shortsFullscreen) 0.dp else navInset, Color.Black) { ShortsScreen(clean = cleanView, onClean = { cleanShorts = it }, session = shortsSession, toMenu = { runCatching { menuFocus.requestFocus() } }) } }
                     page<AccountRoute> { Above(navInset) { com.streamtube.app.ui.screens.account.AccountScreen(onWebSignIn = { nav.navigate(WebSignInRoute) { launchSingleTop = true } }) } }
                     page<WebSignInRoute> {
                         Above(navInset) {
@@ -684,7 +688,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 )
 
                 // Bottom navigation slides away as the player opens.
-                if (television && !sheet.fullscreen && !overHalf && dest?.hasRoute<WebSignInRoute>() != true) {
+                if (television && !cleanView && !sheet.fullscreen && !overHalf && dest?.hasRoute<WebSignInRoute>() != true) {
                     val news by container.notices.unread.collectAsState(0)
                     // Each entry opens the page it names. Restoring what was last open above it would bring Downloads back for Home.
                     fun go(route: Any) { if (dest?.hasRoute(route::class) == true) enter++ else nav.navigate(route) { popUpTo(nav.graph.findStartDestination().id); launchSingleTop = true } }
