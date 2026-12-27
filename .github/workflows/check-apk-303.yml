@@ -1,0 +1,25 @@
+name: Verify current 1-play Android signing certificates
+on:
+  push:
+    branches: [checks/1-play-303-signatures]
+permissions:
+  contents: read
+jobs:
+  fingerprints:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: xskysharma/1-play
+        run: |
+          set -euo pipefail
+          gh release download v3.0.0 -p '*.apk'
+          sha256sum -c - <<'HASH'
+          eab7b296be4e950b688202233aabce306ad953aa7055698a3ce109d67ccaa794  1-play-3.0.0.apk
+          dbc0711231ae021a258c8769d0b84d0462b3f257764a38c349477ac24a68a1e7  1-play-Android-TV-3.0.0.apk
+          HASH
+          sdk=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for file in *.apk; do
+            "$sdk/apksigner" verify --print-certs "$file" | grep 'certificate SHA-256 digest'
+            "$sdk/aapt2" dump badging "$file" | grep '^package:'
+          done
