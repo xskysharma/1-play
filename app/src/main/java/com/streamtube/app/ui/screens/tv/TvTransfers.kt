@@ -348,15 +348,14 @@ internal fun TvUpdateCard(focus: androidx.compose.ui.focus.FocusRequester, inMen
     val release = state.about
     // What it was about when it was put away.
     var hidden by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    // Only a download that was begun is offered here again; the first question has a card of its own.
+    // An available version is actionable before the first download as well.
     var begun by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var reached by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0f) }
     (state as? UpdateState.Downloading)?.let { d -> androidx.compose.runtime.SideEffect { begun = d.release.version; if (d.progress > 0f || !d.waiting) reached = d.progress } }
     val stage = "${release?.version} ${state::class.simpleName}"
     var here by remember { mutableStateOf(false) }
     val shown = release != null && hidden != stage && when (state) {
-        is UpdateState.Available -> begun == release.version
-        is UpdateState.Ready -> !later.startsWith("${release.version} ")
+        is UpdateState.Available, is UpdateState.Ready -> !com.streamtube.app.data.update.AppUpdater.reminderActive(later, release.version, System.currentTimeMillis())
         else -> true
     }
     LaunchedEffect(shown) { if (!shown && here) { here = false; onHere(false); leave() } }
@@ -373,7 +372,7 @@ internal fun TvUpdateCard(focus: androidx.compose.ui.focus.FocusRequester, inMen
                 }
                 .panel(RoundedCornerShape(28.dp)).focusGroup().padding(8.dp),
         ) {
-            UpdateRow(c, state, onDismiss = {}, main = Modifier.focusRequester(focus), line = 8.dp, stopped = reached.takeIf { state is UpdateState.Available }, floating = true) {
+            UpdateRow(c, state, onDismiss = {}, main = Modifier.focusRequester(focus), line = 8.dp, stopped = reached.takeIf { state is UpdateState.Available && begun == release.version }, floating = true) {
                 if (here) {
                     SecondAct(Icons.Rounded.Info, "What's new", false) { c.updater.showDialog(true) }
                     SecondAct(Icons.Rounded.Close, "Hide", false) { leave(); hidden = stage }

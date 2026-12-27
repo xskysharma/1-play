@@ -131,10 +131,23 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     private var asked = false
     private fun backToReady() { asked = false; (_state.value as? UpdateState.Installing)?.let { _state.value = UpdateState.Ready(it.release) } }
 
-    /**
-     * The quiet check each time the app is opened, so a new version is offered straight away. Coming
-     * back within a quarter of an hour doesn't ask GitHub again, which answers 60 questions an hour.
-     */
+    private var retry: kotlinx.coroutines.Job? = null
+    private var missed = false
+
+    suspend fun reconnected() {
+        // A validated network can arrive while the offline request is still running.
+        state.first { it !is UpdateState.Checking }
+        automatic(reconnected = true)
+    }
+
+    private suspend fun automatic(reconnected: Boolean) {
+        if (!settings.current.checkUpdates || repo.isEmpty() || BuildConfig.DEBUG || busy) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!due(now, lookedAt, reconnected, missed)) return
+        lookedAt = now
+        check(manual = false)
+    }
+
     suspend fun opened() {
         question?.let { q ->
             question = null
@@ -147,13 +160,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
             waiting = null
             if (context.packageManager.canRequestPackageInstalls()) { install(r); return }
         }
-        if (!settings.current.checkUpdates || repo.isEmpty() || BuildConfig.DEBUG) return
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (lookedAt != 0L && now - lookedAt < 15 * 60_000L) return
-        lookedAt = now
-        check(manual = false)
-        // Without a connection, the next time the app is opened counts again.
-        if (_state.value is UpdateState.Idle) lookedAt = 0L
+        automatic(reconnected = false)
     }
 
     /** Back from Android's page about installing apps, which on some TVs only lies over this one. */
@@ -177,6 +184,9 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         _state.value = UpdateState.Checking
         try {
             val found = withContext(Dispatchers.IO) { latest(repo) }
+            missed = false
+            retry?.cancel()
+            retry = null
             settings.set(K.updateCheckedAt, System.currentTimeMillis())
             if (found == null) {
                 withContext(Dispatchers.IO) { dir.deleteRecursively() }
@@ -195,20 +205,26 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
                 else -> { _state.compareAndSet(UpdateState.Checking, UpdateState.Available(found)); notices.update(found.version, ready = false) }
             }
             if (manual) showDialog(true)
-            else if (!putOff(found.version) && settings.current.noticeUpdates &&
-                (before.about?.version != found.version || settings.current.updateLater.startsWith("${found.version} "))) {
-                // Consume an expired reminder once even when this process stayed alive overnight.
-                if (settings.current.updateLater.startsWith("${found.version} ")) settings.set(K.updateLater, "")
-                _explicit.value = false
-                _dialog.value = true
+            else if (!putOff(found.version) && s.updateLater.startsWith("${found.version} ")) {
+                settings.set(K.updateLater, "")
             }
         } catch (e: CancellationException) {
             if (_state.value is UpdateState.Checking) _state.value = before
             throw e
         } catch (e: Exception) {
+            missed = true
+            if (retry?.isActive != true && settings.current.checkUpdates && !BuildConfig.DEBUG) {
+                retry = scope.launch {
+                    for (wait in listOf(15_000L, 60_000L, 300_000L)) {
+                        delay(wait)
+                        if (!missed || !settings.current.checkUpdates || !androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) break
+                        if (!busy) scope.launch { check(manual = false) }.join()
+                    }
+                }
+            }
             // Without a connection, a file that is here and checked can still be installed.
             val kept = if (before is UpdateState.Idle) withContext(Dispatchers.IO) { kept() } else null
-            _state.compareAndSet(UpdateState.Checking, if (kept != null) UpdateState.Ready(kept) else if (manual) UpdateState.Error(e.message ?: "Couldn't check for updates") else before)
+            _state.compareAndSet(UpdateState.Checking, if (kept != null) UpdateState.Ready(kept) else if (manual) UpdateState.Error(e.message ?: "Couldn't check for updates") else if (before == UpdateState.Idle) UpdateState.Error("Couldn’t check for updates. Reconnect to try again.") else before)
         }
     }
 
@@ -295,8 +311,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         withContext(Dispatchers.IO) { runCatching { File(dir, KEPT).writeText(listOf(release.version, release.apkName, release.apkUrl, release.apkSize, release.sha256).joinToString("\n")) } }
         _state.value = UpdateState.Ready(release)
         notices.update(release.version, ready = true)
-        // Shown now, or when the app is opened next; never over a video.
-        if (settings.current.noticeUpdates && !putOff(release.version)) { _explicit.value = false; _dialog.value = true }
+        // The banner observes Ready directly, even after a background download.
     }
 
     private fun metered() = context.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered != false
@@ -380,7 +395,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
 
     private fun latest(repo: String): AppRelease? {
         val req = Request.Builder().url("https://api.github.com/repos/$repo/releases?per_page=15")
-            .header("Accept", "application/vnd.github+json").header("User-Agent", "BBM-Tube").build()
+            .header("Accept", "application/vnd.github+json").header("Cache-Control", "no-cache").header("User-Agent", "1-play").build()
         val body = Http.client.newCall(req).execute().use { r ->
             if (r.code == 404) error("There is no public repository called $repo")
             if (!r.isSuccessful) error("GitHub answered with HTTP ${r.code}")
@@ -446,6 +461,12 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         private const val MAX_SIZE = 512L * 1024 * 1024
 
         /** Whether a new version is fetched without asking: [choice] is Settings' "ask", "wifi" or "any". */
+        internal fun due(now: Long, last: Long, reconnected: Boolean, missed: Boolean): Boolean =
+            last == 0L || missed || now - last >= (if (reconnected) 10_000L else 60_000L)
+
+        internal fun reminderActive(value: String, version: String, now: Long): Boolean =
+            value.substringBefore(' ') == version && (value.substringAfter(' ', "").toLongOrNull() ?: 0L) > now
+
         internal fun bySelf(choice: String, metered: Boolean) = choice == "any" || choice == "wifi" && !metered
 
         private fun hex(d: MessageDigest) = d.digest().joinToString("") { "%02x".format(it) }
@@ -463,7 +484,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
             var have = part.length()
             var digest = MessageDigest.getInstance("SHA-256").apply { if (have > 0) eat(part) }
             if (have < size) {
-                val ask = Request.Builder().url(url).header("User-Agent", "BBM-Tube").apply { if (have > 0) header("Range", "bytes=$have-") }.build()
+                val ask = Request.Builder().url(url).header("Cache-Control", "no-cache").header("User-Agent", "1-play").apply { if (have > 0) header("Range", "bytes=$have-") }.build()
                 client.newCall(ask).execute().use { r ->
                     if (!r.request.url.isHttps) error("Insecure update redirect")
                     when {

@@ -846,6 +846,10 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 90.dp, bottom = barHeight + miniSpace + 14.dp)
                     )
                 }
+                if (!television && !welcome && !overHalf && !sheet.fullscreen && !inShorts &&
+                    dest != null && !dest.hasRoute<WebSignInRoute>() && settings.noticeUpdates) {
+                    com.streamtube.app.ui.components.UpdateBanner(container.updater, settings.updateLater, Modifier.align(Alignment.TopCenter))
+                }
                 SnackbarHost(
                     snackbar,
                     Modifier.align(Alignment.BottomCenter).padding(bottom = if (overHalf) navInset + 8.dp else barHeight + miniSpace +
