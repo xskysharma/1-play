@@ -643,7 +643,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         pace.tooSoon(k)
                     }.focusRequester(pageFocus).focusGroup() else Modifier).then(if (sees) Modifier.hazeSource(haze) else Modifier).then(if (television) Modifier else Modifier.background(MaterialTheme.colorScheme.background))
                         .then(if (television && !cleanView) Modifier.padding(start = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else rail + 8.dp, end = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else 30.dp, top = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else if (barOnTop && !inShorts) com.streamtube.app.ui.screens.tv.TvBarHeight else 12.dp) else Modifier)
-                        .padding(bottom = (if (settings.glassBar) 0.dp else barHeight) + miniSpace),
+                        .padding(bottom = if (cleanView) 0.dp else (if (settings.glassBar) 0.dp else barHeight) + miniSpace),
                     enterTransition = { enter(television) },
                     exitTransition = { exit(television) },
                     popEnterTransition = { popEnter(television) },
@@ -652,7 +652,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     predictivePopExitTransition = { edge -> if (television) popExit(true) else swipeExit(edge) },
                 ) {
                     page<HomeRoute> { if (television) com.streamtube.app.ui.screens.tv.TvHomeScreen(active = !hasPlayer, barOnTop = barOnTop, spare = spare, onSpared = { spare = 0 }, walking = { walking && inMenu }, inPage = inPage && !inMenu && !covered, toDock = ::toDock, toMenu = { runCatching { menuFocus.requestFocus() }; Unit }) else HomeScreen() }
-                    page<ShortsRoute> { Above(if (cleanView || settings.shortsFullscreen || television) 0.dp else BarHeight + BarGap + navInset, Color.Black) { ShortsScreen(clean = cleanView, onClean = { cleanShorts = it }, session = null, toMenu = { runCatching { menuFocus.requestFocus() } }) } }
+                    page<ShortsRoute> { Above(if (cleanShorts || settings.shortsFullscreen || television) 0.dp else BarHeight + BarGap + navInset, Color.Black) { ShortsScreen(clean = cleanShorts, onClean = { cleanShorts = it }, session = null, toMenu = { runCatching { menuFocus.requestFocus() } }) } }
                     page<SubscriptionsRoute> { SubscriptionsScreen() }
                     page<LibraryRoute> { LibraryScreen() }
                     page<SearchRoute> { Above(navInset) { SearchScreen(it.toRoute<SearchRoute>().query) } }
@@ -664,7 +664,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     page<NoticesRoute> { com.streamtube.app.ui.screens.notices.NoticesScreen() }
                     page<ChannelsRoute> { ChannelsScreen() }
                     page<SettingsRoute> { Above(navInset) { SettingsScreen(it.toRoute<SettingsRoute>().category) } }
-                    page<ShortsViewerRoute> { Above(if (cleanView || settings.shortsFullscreen) 0.dp else navInset, Color.Black) { ShortsScreen(clean = cleanView, onClean = { cleanShorts = it }, session = shortsSession, toMenu = { runCatching { menuFocus.requestFocus() } }) } }
+                    page<ShortsViewerRoute> { Above(if (cleanShorts || settings.shortsFullscreen) 0.dp else navInset, Color.Black) { ShortsScreen(clean = cleanShorts, onClean = { cleanShorts = it }, session = shortsSession, toMenu = { runCatching { menuFocus.requestFocus() } }) } }
                     page<AccountRoute> { Above(navInset) { com.streamtube.app.ui.screens.account.AccountScreen(onWebSignIn = { nav.navigate(WebSignInRoute) { launchSingleTop = true } }) } }
                     page<WebSignInRoute> {
                         Above(navInset) {
