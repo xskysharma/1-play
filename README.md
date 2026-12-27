@@ -12,45 +12,7 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 
 **1-play is an independent YouTube player for Android, Android TV, Windows and Linux.** Follow channels without a Google account, rewind live streams when DVR is available, listen in the background and keep a video above other windows while you work. Your subscriptions can move between devices by QR code over your own Wi-Fi, without a cloud account.
 
-### The new desktop interface
-
-The Windows and Linux app now has a calmer glass interface, a clear sidebar for Home, Shorts, Subscriptions, History, Playlists, Watch later, Favourites and Downloads, and category rows for Music, Gaming, News, Sports, Live, Fashion & Beauty and Learning. Clear glass and Focus mode can be switched from the sidebar, and voice search is always within reach.
-
-<p align="center">
-  <img src="docs/images/desktop-home-2.0.7.png" width="100%" alt="1-play 2.0.7 desktop Home screen with glass sidebar, category rows and video cards">
-</p>
-
-<p align="center"><strong>Voice search on desktop.</strong> Press the microphone and say what you would like to watch, or use commands such as “Play lo-fi music”, “Pause” and “Open downloads”.</p>
-
-<p align="center">
-  <img src="docs/images/desktop-voice-search-2.0.7.png" width="100%" alt="1-play 2.0.7 desktop voice search listening panel">
-</p>
-
-<p align="center"><strong>Your channels, organised.</strong> See every followed channel, search the list, sort it from A to Z and jump by letter.</p>
-
-<p align="center">
-  <img src="docs/images/desktop-channels-2.0.7.png" width="100%" alt="1-play 2.0.7 Your channels page on desktop">
-</p>
-
-### The new phone interface
-
-On Android, one glass bottom bar holds Home, Shorts, Subs, You, Search and voice. Continue watching sits at the top of Home, and downloading is clear and simple: choose Video or Sound only, pick a quality from 144p to 8K where available, choose MP4 or MKV, and add subtitles to the file if you wish.
-
-<table>
-<tr>
-<td width="50%" valign="top" align="center"><strong>Home on Android</strong><br><br><img src="docs/images/phone-home-2.0.10.png" width="100%" alt="1-play 2.0.10 Android Home screen with Premium badge, Continue watching and glass bottom bar"></td>
-<td width="50%" valign="top" align="center"><strong>Download choices</strong><br><br><img src="docs/images/phone-download-2.0.7.jpg" width="100%" alt="1-play 2.0.7 Android download sheet with quality, MP4 or MKV and subtitles choices"></td>
-</tr>
-</table>
-
-<table>
-<tr><td width="50%" valign="top" align="center"><strong>About on Android</strong><br><br><img src="docs/images/phone-about-2.0.7.jpg" width="100%" alt="1-play 2.0.7 About page on Android, showing version, developer and update choices"></td>
-<td width="50%" valign="top" align="center"><strong>Move your channels</strong><br><br><img src="docs/images/phone-move-channels-2.0.7.jpg" width="100%" alt="1-play Move your channels QR scanner on Android"></td></tr>
-<tr><td colspan="2" align="center"><strong>Android TV</strong><br><br><img src="docs/images/tv-settings.webp" width="100%" alt="Settings of the Android TV app, with the side menu and the choices for fitting the TV"></td></tr>
-<tr><td colspan="2" align="center"><strong>Backup and import</strong><br><br><img src="docs/images/phone-backup-2.0.10.png" width="60%" alt="1-play 2.0.10 Move your channels backup and import page on Android"></td></tr>
-</table>
-
-### On Android
+### 1-play 3.0.0 on Android
 
 <table>
 <tr>
@@ -63,7 +25,7 @@ On Android, one glass bottom bar holds Home, Shorts, Subs, You, Search and voice
 </tr>
 </table>
 
-### On Windows and Linux
+### 1-play 3.0.0 on Windows and Linux
 
 <table>
 <tr>
