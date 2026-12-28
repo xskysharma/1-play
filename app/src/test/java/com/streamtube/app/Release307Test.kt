@@ -16,6 +16,14 @@ class Release307Test {
         assertEquals(0L, parse(""""durationSeconds":96,"thumbnailOverlays":[{"thumbnailOverlayTimeStatusRenderer":{"style":"LIVE"}}]"""))
     }
 
+    @Test fun onlyUseLengthsForTheRequestedRecording() {
+        fun length(fields: String) = com.streamtube.app.data.innertube.VideoLengths.seconds(
+            "abcdefghijk", Json.parseToJsonElement("""{"videoDetails":{"lengthSeconds":"73",$fields}}"""))
+        assertEquals(73L, length(""""videoId":"abcdefghijk""""))
+        assertEquals(0L, length(""""videoId":"abcdefghijk","isLive":true"""))
+        assertEquals(0L, length(""""videoId":"anotherfilm""""))
+    }
+
     @Test fun shortsUseStructuredLength() {
         val item = Json.parseToJsonElement("""{"videoId":"abcdefghijk","lengthText":{"content":"0:37"}}""")
         assertEquals(37L, Items.shortsLockup(item)!!.durationSec)

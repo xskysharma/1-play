@@ -525,8 +525,12 @@ private fun ShortPage(video: VideoItem, clean: Boolean, captions: Boolean, toggl
         loadError = null
         try {
             details = if (active) {
-                kotlinx.coroutines.withTimeoutOrNull(25_000L) { deck.play(shorts, video, fresh = attempt > 0) }
-                    ?: throw java.io.IOException("Short took too long to load")
+                val started = kotlinx.coroutines.withTimeoutOrNull(20_000L) { deck.play(shorts, video, fresh = attempt > 0) }
+                if (started == null && attempt == 0) {
+                    attempt++
+                    return@LaunchedEffect
+                }
+                started ?: throw java.io.IOException("Short took too long to load")
             } else deck.prepare(shorts, video) ?: details
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e // The page was scrolled away or recomposed; not a failure.
@@ -538,10 +542,20 @@ private fun ShortPage(video: VideoItem, clean: Boolean, captions: Boolean, toggl
         }
     }
     LaunchedEffect(active, shorts, attempt, ready, failed) {
-        if (active && !ready && failed == null) {
-            delay(30_000)
-            if (shorts.player.playWhenReady && !shorts.ready.value) {
+        if (!active || failed != null) return@LaunchedEffect
+        var stalled = 0
+        var last = shorts.player.currentPosition
+        while (true) {
+            delay(2_000)
+            val player = shorts.player
+            val pos = player.currentPosition
+            val buffering = player.playbackState == Player.STATE_BUFFERING && pos == last
+            val noFrame = !shorts.ready.value && player.playbackState == Player.STATE_READY
+            stalled = if (player.playWhenReady && (buffering || noFrame)) stalled + 2 else 0
+            last = pos
+            if (stalled >= 16) {
                 if (attempt == 0) attempt++ else loadError = "Playback timed out"
+                break
             }
         }
     }

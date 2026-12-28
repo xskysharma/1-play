@@ -279,6 +279,7 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
         _error.value = null
         retried = false
         player.setPlaybackSpeed(1f)
+        val resumeAt = if (fresh && loaded && player.playWhenReady) player.currentPosition.coerceAtLeast(0L) else 0L
         if (fresh) {
             player.pause()
             player.stop()
@@ -287,7 +288,7 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
         wasOpen = true
         val d = details?.takeIf { loaded } ?: lookup(fresh).also {
             if (session != sessionId || released || !open) return it
-            load(it, 0, alternate = fresh)
+            load(it, resumeAt, alternate = fresh)
         }
         if (session != sessionId || released || !open) return d
         withContext(Dispatchers.Main.immediate) {

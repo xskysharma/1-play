@@ -74,7 +74,7 @@ impl Global for UiState {}
 
 const COLLAPSED_SIDEBAR_WIDTH: f32 = 88.0;
 /// The full menu's, in rem
-const SIDEBAR_REMS: f32 = 14.5;
+const SIDEBAR_REMS: f32 = 13.75;
 /// youtube.com's menu breakpoints: narrower than the first, the menu shrinks to the rail;
 /// narrower than the second it is hidden. Either way the menu button then slides the
 /// full menu over the page, as it does on watch pages.
@@ -5015,7 +5015,7 @@ impl AppView {
             return div().flex_none().h_full().pl(px(liquid::GAP)).pb(px(liquid::GAP)).child(rail).into_any_element();
         }
         // one row: icon (or avatar) + label, YouTube-like density
-        const ROW: f32 = 2.5;
+        const ROW: f32 = 2.375;
         at.set(rem * 0.625);
         let row = |id: SharedString, lead: AnyElement, label: String, active: bool, fly: Option<FlyKind>, cx: &mut Context<Self>| {
             let y = at.get();
@@ -5038,7 +5038,7 @@ impl AppView {
                 .text_size(rems(0.9375))
                 .font_weight(if active { FontWeight::BOLD } else { FontWeight::MEDIUM })
                 .on_hover(cx.listener(move |this, over: &bool, window, cx| this.hover_row(y, *over, fly, window, cx)))
-                .child(div().flex().flex_none().items_center().justify_center().size(rems(1.875)).rounded(px(10.)).when(active, |d| d.bg(p.wash(0.16))).child(lead))
+                .child(div().flex().flex_none().items_center().justify_center().size(rems(1.625)).rounded(px(8.)).child(lead))
                 .child(side_text(div().flex_1().min_w_0().truncate().child(label), active, &p))
         };
         let ic = |name: &str, active: bool| side_icon(liquid::line_icon(name), rems(1.25), active, &p);
@@ -5074,7 +5074,8 @@ impl AppView {
             .px_2p5()
             .pt_2p5()
             .pb_4()
-            .child(heading("Browse").id("sidebar-search").pr_2().justify_between().rounded(px(12.))
+            .child(heading("Search").id("sidebar-search").pr_2().justify_between().rounded(px(10.))
+                .bg(p.well()).border_1().border_color(p.rim())
                 .cursor_pointer().hover(move |s| s.bg(p.hover).text_color(p.text))
                 .child(div().flex().items_center().gap_1().child(icon("search").size_4().text_color(p.text2))
                     .child(div().text_xs().text_color(p.text2).child("Ctrl K")))
@@ -6514,16 +6515,16 @@ fn window_controls(maximized: bool, narrow: bool, cx: &App) -> impl IntoElement 
             .flex_none()
             .items_center()
             .justify_center()
-            .w(rems(if narrow { 2.375 } else { 2.875 }))
-            .h(rems(3.5))
+            .w(rems(if narrow { 2.25 } else { 2.625 }))
+            .h(rems(2.625)).rounded_full().cursor_pointer()
             .relative()
             .text_color(p.text)
             .window_control_area(area)
             .child(control_rect(area))
-            .rounded_full()
             .hover(move |s| s.bg(p.hover))
-            .child(div().size_5().rounded_full().border_1().border_color(black().opacity(0.14))
-                .flex().items_center().justify_center()
+            .active(move |s| s.bg(p.pressed()))
+            .child(div().size(px(22.)).rounded_full().flex().items_center().justify_center()
+                .border_1().border_color(black().opacity(0.14))
                 .bg(if close { rgb(0xff7069) } else if area == WindowControlArea::Min { rgb(0xffca58) } else { rgb(0x54d88a) })
                 .child(icon(icon_name).size_3().text_color(rgb(0x201c25))))
             // Handle the click ourselves too: Windows only routes it to the caption button
@@ -6550,9 +6551,8 @@ fn window_controls(maximized: bool, narrow: bool, cx: &App) -> impl IntoElement 
     };
     div()
         .flex()
-        .h_full()
-        .items_center()
-        .self_start()
+        .items_center().flex_none().mr_1().rounded_full()
+        .bg(p.well()).border_1().border_color(p.rim())
         .child(btn("win-min", "minus", WindowControlArea::Min, false))
         .child(btn("win-max", if maximized { "copy" } else { "square" }, WindowControlArea::Max, false))
         .child(btn("win-close", "x", WindowControlArea::Close, true))

@@ -160,7 +160,7 @@ fun VideoThumbnail(
         if (showBadges) {
             val youtube = LocalContainer.current.youtube
             val cached = remember(video.id, video.durationSec) { youtube.cachedDetails(video.id) }
-            val seconds = video.durationSec.takeIf { it > 0 } ?: cached?.durationSec ?: 0L
+            val seconds = cardSeconds(video, cached?.durationSec)
             if (!LocalTelevision.current && !video.isLive && !video.isUpcoming) {
                 val height = remember(video.id, cached) {
                     cached?.let(com.streamtube.app.data.innertube.QualityBadges::note)
@@ -385,7 +385,7 @@ fun ShortCard(video: VideoItem, list: List<VideoItem>, modifier: Modifier = Modi
         )
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
         val repo = com.streamtube.app.ui.LocalContainer.current.youtube
-        val seconds = video.durationSec.takeIf { it > 0 } ?: repo.cachedDetails(video.id)?.durationSec ?: 0L
+        val seconds = cardSeconds(video, repo.cachedDetails(video.id)?.durationSec)
         if (seconds > 0 && !video.isLive && !video.isUpcoming) {
             Text(Format.duration(seconds), Modifier.align(Alignment.TopEnd).padding(10.dp)
                 .background(Color.Black.copy(alpha = 0.82f), RoundedCornerShape(8.dp))
@@ -577,4 +577,18 @@ fun Hairline(modifier: Modifier = Modifier) {
 @Composable
 fun OutlinedPill(text: String, onClick: () -> Unit) {
     OutlinedButton(onClick = onClick, shape = RoundedCornerShape(18.dp)) { Text(text) }
+}
+
+@Composable
+private fun cardSeconds(video: VideoItem, cached: Long?): Long {
+    if (video.isLive || video.isUpcoming) return 0L
+    if (video.durationSec > 0) return video.durationSec
+    if (cached != null && cached > 0) return cached
+    if (LocalSettings.current.incognito || androidx.compose.ui.platform.LocalInspectionMode.current) return 0L
+    return androidx.compose.runtime.key(video.id) {
+        androidx.compose.runtime.produceState(0L, video.id) {
+            kotlinx.coroutines.delay(850)
+            value = com.streamtube.app.data.innertube.VideoLengths.lookup(video.id)
+        }.value
+    }
 }

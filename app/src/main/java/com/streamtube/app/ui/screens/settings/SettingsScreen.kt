@@ -741,11 +741,23 @@ private fun ConnectionRow(s: AppSettings) {
 
 private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
     PrefItem.Custom("1-play", "version") { AboutHeader() },
+    PrefItem.Custom("What’s new", "changelog release notes updates") {
+        var expanded by rememberSaveable(BuildConfig.VERSION_NAME) { mutableStateOf(false) }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "Hide release notes" else "Changelog for " + BuildConfig.VERSION_NAME)
+            }
+            if (expanded) {
+                Text("• Refreshed navigation, video cards and download controls.\n• Grouped settings with colour-coded icons.\n• Playback recovery for buffering videos, live streams and Shorts.",
+                    style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { e.actions.openUrl("https://github.com/xskysharma/1-play/releases") }) {
+                    Text("All releases")
+                }
+            }
+        }
+    },
     PrefItem.Custom("Follow on X", "github twitter xskysharma contact developer Aakash Sharma") { FollowRow(e) },
     PrefItem.Custom("App updates", "version new check") { UpdateRow(e) },
-    PrefItem.Action("Changelog", "What’s new in " + BuildConfig.VERSION_NAME.removeSuffix("-debug"), Icons.Outlined.Info) {
-        e.actions.openUrl("https://github.com/${e.c.updater.repo}/releases/tag/v${BuildConfig.VERSION_NAME.removeSuffix("-debug")}")
-    },
     PrefItem.Toggle("Check for app updates", "Looks when you open the app and twice a day, and asks before installing", "Only when you check by hand", s.checkUpdates) { e.set(K.checkUpdates, it) },
     PrefItem.Choice(
         "Download new versions", listOf("Ask me first", "By themselves on Wi-Fi", "By themselves on any network"), listOf("ask", "wifi", "any").indexOf(s.updateFetch).coerceAtLeast(0),
@@ -1265,23 +1277,31 @@ private fun CategoryPage(cat: SettingsCategory, s: AppSettings, env: SettingsEnv
 
 /** Which categories share a card in the list. */
 private val CATEGORY_CARDS = listOf(
-    listOf("general", "content", "player", "gestures", "captions", "shorts"),
+    listOf("general", "content"),
+    listOf("player", "gestures", "captions", "shorts"),
     listOf("downloads", "engine", "bells"),
     listOf("sponsorblock", "ryd", "dearrow"),
     listOf("privacy", "backup", "network"),
 )
 
-/** A category's icon, stitched like the app's badge. */
+private fun sectionTitle(key: String) = when (key) {
+    "general" -> "Appearance and content"
+    "player" -> "Watching"
+    "downloads" -> "Downloads and alerts"
+    "sponsorblock" -> "Video tools"
+    else -> "Privacy and data"
+}
 @Composable
 private fun IconTile(cat: SettingsCategory) {
-    val tone = when (cat.key) {
-        "player", "shorts", "bells" -> Color(0xFFC23358)
-        "downloads", "backup" -> Color(0xFF087D68)
-        "gestures", "engine", "sponsorblock" -> Color(0xFF7050C6)
-        else -> Color(0xFF266BCD)
+    val tint = when (cat.key) {
+        "downloads", "backup" -> Color(0xFF06785C)
+        "player", "shorts", "bells" -> Color(0xFFBE3154)
+        "privacy", "network", "engine" -> Color(0xFF515E76)
+        "gestures", "captions", "content" -> Color(0xFF7046C4)
+        else -> Color(0xFF1464C8)
     }
-    Box(Modifier.size(38.dp).background(tone, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
-        Icon(cat.icon, null, Modifier.size(22.dp), tint = Color.White)
+    Box(Modifier.size(36.dp).background(tint, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+        Icon(cat.icon, null, Modifier.size(21.dp), tint = Color.White)
     }
 }
 
@@ -1322,11 +1342,10 @@ private fun RootSettings(s: AppSettings, env: SettingsEnv, categories: List<Sett
         if (browsing) LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "about") { Spacer(Modifier.height(8.dp)); AboutCard(env, picked = open == "about") { onOpen("about") } }
             item(key = "account") { Spacer(Modifier.height(16.dp)); CardRow(first = true, last = true) { AccountEntry(env) } }
-            CATEGORY_CARDS.forEachIndexed { index, keys ->
+            CATEGORY_CARDS.forEach { keys ->
                 val cards = keys.mapNotNull { k -> categories.firstOrNull { it.key == k } }
                 if (cards.isNotEmpty()) item(key = "gap:${keys.first()}") {
-                    Text(listOf("Viewing & playback", "Downloads & alerts", "Video extras", "Privacy & data")[index],
-                        Modifier.padding(start = 28.dp, top = 22.dp, bottom = 7.dp),
+                    Text(sectionTitle(keys.first()), Modifier.padding(start = 20.dp, top = 18.dp, bottom = 6.dp),
                         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 items(cards, key = { it.key }) { cat ->

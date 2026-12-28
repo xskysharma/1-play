@@ -103,7 +103,7 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
     val inset = 4.dp
     val each = (maxWidth - inset * 2) / places.size
     // The lens glides to the chosen place, stretched a little by its own speed. Both are read while drawing only.
-    val spot = remember { Animatable(chosen.toFloat()) }
+    val spot = remember(places.size) { Animatable(chosen.toFloat()) }
     val scope = rememberCoroutineScope()
     var sliding by remember { mutableStateOf(false) }
     LaunchedEffect(chosen, sliding) { if (!sliding) spot.animateTo(chosen.toFloat(), spring(dampingRatio = 0.9f, stiffness = 510f)) }
@@ -125,7 +125,7 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
         ))
     }
     val rim = remember(ink) {
-        Brush.linearGradient(listOf(ink.copy(alpha = 0.34f), ink.copy(alpha = 0.05f), ink.copy(alpha = 0.20f)))
+        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.56f), ink.copy(alpha = 0.10f), ink.copy(alpha = 0.24f)))
     }
     Row(
         Modifier.fillMaxSize().padding(horizontal = inset).pointerInput(places.size, rtl) {

@@ -750,15 +750,25 @@ class PlayerManager(
         waiting = scope.launch {
             var had = player.bufferedPosition
             var still = 0
-            while (still < 10) {
+            val started = android.os.SystemClock.elapsedRealtime()
+            val id = loadId
+            while (still < 10 && android.os.SystemClock.elapsedRealtime() - started < 30_000L) {
                 kotlinx.coroutines.delay(2_000)
+                if (loadId != id || player.playbackState != Player.STATE_BUFFERING ||
+                    !player.playWhenReady || _state.value.offline) return@launch
                 val has = player.bufferedPosition
-                still = if (has == had) still + 2 else 0
-                had = has
+                // A moving live window and tiny timestamp changes are not useful progress.
+                if (has - had >= 250L) { still = 0; had = has } else still += 2
             }
             waiting = null
             // Each way out passes through another state, which starts this watch anew.
-            if (!reconnected) { reconnected = true; player.stop(); player.prepare() }
+            if (!reconnected) {
+                reconnected = true
+                val edge = _state.value.details?.isLive == true && _progress.value.atLiveEdge
+                player.stop()
+                if (edge) player.seekToDefaultPosition()
+                player.prepare()
+            }
             else recover(java.io.IOException("Nothing arrives"))
         }
     }

@@ -176,7 +176,7 @@ pub fn thumbnail(v: &VideoItem, url: String, w: Pixels, h: Pixels, radius: Pixel
     let progress = watched_progress(&v.id, cx);
     let radius = radius * thumbnail_corner_scale();
     // small ones in side lists are sharp enough as they are
-    let url = if w >= px(240.) && url == v.thumbnail { original(&url).unwrap_or(url) } else { url };
+    let url = if w >= px(if crate::ui::image_cache::compact() { 480. } else { 240. }) && url == v.thumbnail { original(&url).unwrap_or(url) } else { url };
     let art = div()
         .id("art")
         .relative()
@@ -582,7 +582,7 @@ pub fn video_card(v: &VideoItem, width: Pixels, show_channel: bool, cx: &mut App
         .flex()
         .flex_col()
         .w(width)
-        .gap(px(10.)).pb_2().border_b_1().border_color(p.border)
+        .gap(px(8.)).pb_2().rounded(px(18.)).bg(p.surface).border_b_1().border_color(p.border)
         .cursor_pointer()
         .group("card")
         .on_aux_click(middle_click_tab(route.clone()))
@@ -602,7 +602,7 @@ pub fn video_card(v: &VideoItem, width: Pixels, show_channel: bool, cx: &mut App
                 .flex()
                 .gap_3()
                 .w_full()
-                .when(show_avatar, |d| {
+                .px_2().when(show_avatar, |d| {
                     let cr = channel_route.clone();
                     d.child(
                         div()
@@ -688,6 +688,7 @@ fn shorts_card_inner(v: &VideoItem, width: Pixels, extra: MenuExtra, before_open
         .flex()
         .flex_col()
         .w(width)
+        .rounded(px(16.)).bg(p.surface).pb_2().border_b_1().border_color(p.border)
         .gap_2()
         .cursor_pointer()
         .group("card")
