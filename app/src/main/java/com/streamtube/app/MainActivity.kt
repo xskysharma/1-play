@@ -80,6 +80,14 @@ class MainActivity : ComponentActivity(), ActivityHooks {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // Register before Compose so dialogs, player and navigation handle Back first.
+        // Android 12+ otherwise sends the root task to the background on Back.
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                container.closePlayback()
+                finish()
+            }
+        })
         if (savedInstanceState == null) handleIntent(intent)
         val sizes = container.settings.settings.map { it.uiScale }.distinctUntilChanged()
         setContent {

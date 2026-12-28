@@ -2018,9 +2018,7 @@ impl AppView {
         }));
         window.on_window_should_close(cx, |window, cx| {
             crate::save_window_bounds(window, cx);
-            if hide_to_tray(window) {
-                return false;
-            }
+            // Close (including Alt+F4) always exits. Only Minimise goes to the tray.
             true
         });
         let mini_view = cx.new(|cx| PlayerView::new(p.clone(), true, cx));
@@ -6559,9 +6557,7 @@ fn window_controls(maximized: bool, narrow: bool, cx: &App) -> impl IntoElement 
                     WindowControlArea::Max => toggle_maximize(window),
                     WindowControlArea::Close => {
                         crate::save_window_bounds(window, cx);
-                        if !hide_to_tray(window) {
-                            window.remove_window();
-                        }
+                        window.remove_window();
                     }
                     WindowControlArea::Drag => {}
                 }

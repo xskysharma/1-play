@@ -609,6 +609,21 @@ class TvScreensTest {
         }
     }
 
+    @Test fun explicitExitClearsBackgroundPlayback() {
+        playing()
+        c.player.keepInBackground = true
+        c.player.inPictureInPicture = true
+        compose.runOnUiThread {
+            c.player.player.setMediaItem(androidx.media3.common.MediaItem.fromUri("file:///test.mp4"))
+            c.closePlayback()
+            c.closePlayback()
+        }
+        assertEquals(null, c.player.state.value.current)
+        assertFalse(c.player.keepInBackground)
+        assertFalse(c.player.inPictureInPicture)
+        compose.runOnUiThread { assertEquals(0, c.player.player.mediaItemCount) }
+    }
+
     @Test fun backLeavesTheVideoInTheDock() {
         playing()
         show()

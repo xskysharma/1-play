@@ -930,7 +930,7 @@ impl SettingsPage {
             ))
             .when(cfg!(windows), |card| card.child(row(
                 "Minimise to tray",
-                "Keep 1-play open in the Windows notification area when you minimise or close it",
+                "Keep 1-play open in the Windows notification area when you minimise it. Closing the window stops playback.",
                 switch("minimize-to-tray", s.minimize_to_tray, |s, v| s.minimize_to_tray = v, cx),
                 cx,
             )))

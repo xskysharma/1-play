@@ -59,8 +59,9 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        val p = session?.player
-        if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
+        // Swiping the task away is an explicit close, even during buffering or autoplay.
+        (application as StreamTubeApp).container.closePlayback()
+        stopSelf()
     }
 
     override fun onDestroy() {
