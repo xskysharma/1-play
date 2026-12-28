@@ -164,7 +164,7 @@ class ShortsViewModel(private val c: AppContainer, session: ShortsSession?) : Vi
     private var page = startIndex
 
     init {
-        if (session == null) loadInitial()
+        if (_items.value.isEmpty()) loadInitial()
     }
 
     fun loadInitial() {
@@ -172,15 +172,12 @@ class ShortsViewModel(private val c: AppContainer, session: ShortsSession?) : Vi
         _error.value = null
         viewModelScope.launch {
             try {
-                val list = fetch()
-                if (list.isEmpty()) {
-                    // The sequence is empty only when YouTube is having trouble; fall back to a search.
-                    val searched = c.youtube.search("#shorts", SearchFilter.Videos).items.filterIsInstance<VideoItem>().filter { it.isShort }
-                    _items.value = searched
-                    if (searched.isEmpty()) _error.value = "Couldn't load Shorts right now."
-                } else {
-                    _items.value = list
-                }
+                token = null
+                val list = fetch().ifEmpty { searchFallback() }
+                _items.value = list.distinctBy { it.id }
+                if (list.isEmpty()) _error.value = "Couldn’t load Shorts. Check your connection and try again."
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _error.value = com.streamtube.app.ui.describe(e)
             } finally {
@@ -194,11 +191,26 @@ class ShortsViewModel(private val c: AppContainer, session: ShortsSession?) : Vi
         val web = com.streamtube.app.data.innertube.YouTubeWeb
         val seedNow = if (token == null) seed else null
         // Signed in with the Google session, the feed is the account's own; if that's refused, the public one.
-        val (list, next) = c.account.webAuth()?.let { auth -> runCatching { web.shortsFeed(token, seedNow, auth) }.getOrNull() }
-            ?: web.shortsFeed(token, seedNow, null)
-        token = next
+        val auth = c.account.webAuth()
+        val result = (if (auth == null) null else bounded { web.shortsFeed(token, seedNow, auth) })
+            ?.takeIf { it.first.isNotEmpty() }
+            ?: bounded { web.shortsFeed(token, seedNow, null) }
+            ?: return emptyList()
+        token = result.second
         val filter = filter()
-        return list.filter { filter.allowsVideo(it, allowShorts = true) }
+        return result.first.filter { filter.allowsVideo(it, allowShorts = true) }
+    }
+
+    private suspend fun <T> bounded(block: suspend () -> T): T? = try {
+        kotlinx.coroutines.withTimeoutOrNull(10_000L) { block() }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) { null }
+
+    private suspend fun searchFallback(): List<VideoItem> {
+        val filter = filter()
+        return bounded { c.youtube.search("#shorts", SearchFilter.All) }?.items.orEmpty()
+            .filterIsInstance<VideoItem>().filter { it.isShort && filter.allowsVideo(it, allowShorts = true) }
     }
 
     /** Blocked channels and keywords, and Not interested. */
@@ -219,19 +231,32 @@ class ShortsViewModel(private val c: AppContainer, session: ShortsSession?) : Vi
 
     /** Keeps the feed going from YouTube's Shorts sequence (related Shorts as a fallback). */
     fun extendFrom(index: Int) {
+        if (forTests != null) return
         val list = _items.value
         page = index
         if (extending || index < list.size - 4) return
         extending = true
         viewModelScope.launch {
             try {
-                var more = runCatching { fetch() }.getOrDefault(emptyList())
-                if (more.isEmpty()) {
-                    val anchor = list.getOrNull(index)
-                    if (anchor != null) more = c.youtube.video(anchor.id).related.filterIsInstance<VideoItem>().filter { it.isShort }
+                val seen = list.mapTo(hashSetOf()) { it.id }
+                var more = fetch().filterNot { it.id in seen }
+                val anchor = list.getOrNull(index)
+                if (more.isEmpty() && anchor != null) {
+                    token = null
+                    seed = anchor.id
+                    more = fetch().filterNot { it.id in seen }
+                    if (more.isEmpty()) {
+                        val allowed = filter()
+                        more = bounded { c.youtube.video(anchor.id) }?.related.orEmpty()
+                            .filterIsInstance<VideoItem>().filter { it.isShort && it.id !in seen && allowed.allowsVideo(it, true) }
+                    }
                 }
+                if (more.isEmpty()) more = searchFallback()
                 _items.update { cur -> (cur + more).distinctBy { it.id } }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (_: Exception) {
+                if (_items.value.isEmpty()) _error.value = "Couldn’t load Shorts."
             } finally { extending = false }
         }
     }
@@ -499,11 +524,22 @@ private fun ShortPage(video: VideoItem, clean: Boolean, captions: Boolean, toggl
     LaunchedEffect(shorts, active, attempt) {
         loadError = null
         try {
-            details = if (active) deck.play(shorts, video, fresh = attempt > 0) else deck.prepare(shorts, video) ?: details
+            details = if (active) {
+                kotlinx.coroutines.withTimeoutOrNull(25_000L) { deck.play(shorts, video, fresh = attempt > 0) }
+                    ?: throw java.io.IOException("Short took too long to load")
+            } else deck.prepare(shorts, video) ?: details
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e // The page was scrolled away or recomposed; not a failure.
         } catch (e: Exception) {
             loadError = com.streamtube.app.ui.describe(e)
+        }
+    }
+    LaunchedEffect(active, shorts, attempt, ready, failed) {
+        if (active && !ready && failed == null) {
+            delay(30_000)
+            if (shorts.player.playWhenReady && !shorts.ready.value) {
+                if (attempt == 0) attempt++ else loadError = "Playback timed out"
+            }
         }
     }
     fun tap(play: Boolean? = null) {

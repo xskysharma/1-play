@@ -336,15 +336,40 @@ private fun AppColors(settings: AppSettings, dark: Boolean, content: @Composable
         onSubscribe = if (dark) Color(0xFF0A0E19) else Color.White,
         glow = scheme.primary.let { listOf(it, companion(it)) },
     )
+    val type = androidx.compose.runtime.remember(settings.interfaceFont) {
+        val family = when (settings.interfaceFont) {
+            "system" -> androidx.compose.ui.text.font.FontFamily.Default
+            "serif" -> androidx.compose.ui.text.font.FontFamily.Serif
+            "mono" -> androidx.compose.ui.text.font.FontFamily.Monospace
+            else -> null
+        }
+        if (family == null) AppTypography else AppTypography.copy(
+            displayLarge = AppTypography.displayLarge.copy(fontFamily = family),
+            displayMedium = AppTypography.displayMedium.copy(fontFamily = family),
+            displaySmall = AppTypography.displaySmall.copy(fontFamily = family),
+            headlineLarge = AppTypography.headlineLarge.copy(fontFamily = family),
+            headlineMedium = AppTypography.headlineMedium.copy(fontFamily = family),
+            headlineSmall = AppTypography.headlineSmall.copy(fontFamily = family),
+            titleLarge = AppTypography.titleLarge.copy(fontFamily = family),
+            titleMedium = AppTypography.titleMedium.copy(fontFamily = family),
+            titleSmall = AppTypography.titleSmall.copy(fontFamily = family),
+            bodyLarge = AppTypography.bodyLarge.copy(fontFamily = family),
+            bodyMedium = AppTypography.bodyMedium.copy(fontFamily = family),
+            bodySmall = AppTypography.bodySmall.copy(fontFamily = family),
+            labelLarge = AppTypography.labelLarge.copy(fontFamily = family),
+            labelMedium = AppTypography.labelMedium.copy(fontFamily = family),
+            labelSmall = AppTypography.labelSmall.copy(fontFamily = family),
+        )
+    }
     CompositionLocalProvider(LocalExtraColors provides extra) {
-        MaterialTheme(colorScheme = scheme, typography = AppTypography, shapes = AppShapes, motionScheme = androidx.compose.material3.MotionScheme.expressive()) {
+        MaterialTheme(colorScheme = scheme, typography = type, shapes = AppShapes, motionScheme = androidx.compose.material3.MotionScheme.expressive()) {
             // Screens draw straight onto the window background, so plain text also needs the
             // theme's on-surface colour instead of Compose's black default.
             CompositionLocalProvider(
                 LocalIndication provides rememberFocusRingIndication(),
                 LocalRippleConfiguration provides TvRippleConfiguration,
                 androidx.compose.material3.LocalContentColor provides scheme.onSurface,
-                androidx.compose.material3.LocalTextStyle provides AppTypography.bodyLarge.copy(lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified, letterSpacing = (-0.1).sp),
+                androidx.compose.material3.LocalTextStyle provides type.bodyLarge.copy(lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified, letterSpacing = (-0.1).sp),
                 content = content,
             )
         }

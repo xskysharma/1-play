@@ -4657,7 +4657,7 @@ impl AppView {
                                 t("Find a video or channel, or paste a link").to_string()
                             } else { self.search.read(cx).value().to_string() }))
                         .when(roomy, |d| d.child(div().text_xs().text_color(p.text2).child("Ctrl K"))))
-                    .when(!narrow, |d| d.child(liquid::voice_bead("voice-btn", 2.5, cx).ml_2().on_click(|_, window, cx| window.defer(cx, open_voice)))),
+                    .when(!narrow, |d| d.child(p.pane(icon_button("voice-btn", "mic-wave", cx).size(rems(2.625)).ml_2().rounded_full(), false).on_click(|_, window, cx| window.defer(cx, open_voice)))),
             )
             .child(drag_gap("drag-r").flex_1().min_w(px(8.)))
             .child(
@@ -4887,7 +4887,7 @@ impl AppView {
         let (from, to) = self.bar_lens;
         // the lens glides to the chosen place once, then nothing moves
         let lens = chosen.map(|_| {
-            p.lens(div().absolute().top_0().bottom_0().w(relative(1. / n as f32)).rounded_full()).with_animation(
+            p.lens(div().absolute().top_0().bottom_0().w(relative(1. / n as f32)).rounded_full().border_1().border_color(p.rim())).with_animation(
                 SharedString::from(format!("bar-lens-{from}-{to}")),
                 Animation::new(std::time::Duration::from_millis(if from == to { 1 } else { 195 })).with_easing(ease_out_quint()),
                 move |d, k| d.left(relative((from as f32 + (to as f32 - from as f32) * k) / n as f32)),
@@ -4936,7 +4936,7 @@ impl AppView {
                                     .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(t("Search")).build(window, cx))
                                     .on_click(cx.listener(|this, _, window, cx| this.focus_search(window, cx))),
                             )
-                            .child(liquid::voice_bead("b-voice", 3., cx).size(px(48.)).on_click(|_, window, cx| window.defer(cx, open_voice))),
+                            .child(icon_button("b-voice", "mic-wave", cx).size(px(48.)).rounded_full().on_click(|_, window, cx| window.defer(cx, open_voice))),
                     ),
             ),
         )
@@ -6230,7 +6230,12 @@ impl Render for AppView {
             .map(|d| if p.light == 0. { d.bg(p.backdrop()) } else { d.bg(p.bg) })
             .children(p.lights())
             .text_color(p.text)
-            .font_family(".SystemUIFont")
+            .font_family(match store::settings_snapshot().interface_font.as_str() {
+                "sans" => if cfg!(windows) { "Arial" } else { "DejaVu Sans" },
+                "serif" => if cfg!(windows) { "Georgia" } else { "DejaVu Serif" },
+                "mono" => if cfg!(windows) { "Consolas" } else { "DejaVu Sans Mono" },
+                _ => ".SystemUIFont",
+            })
             .capture_key_down(cx.listener(Self::capture_fullscreen_escape))
             .on_key_down(cx.listener(Self::on_key))
             .on_key_up(cx.listener(Self::on_key_up))

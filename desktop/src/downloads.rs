@@ -499,6 +499,25 @@ fn mp4_format(height: u16) -> String {
     format!("bv*[height<={height}][vcodec^=avc1][ext=mp4]+ba[acodec^=mp4a][ext=m4a]/b[height<={height}][ext=mp4]")
 }
 
+pub(crate) fn public_video_link(input: &str) -> Option<String> {
+    let url = url::Url::parse(input.trim()).ok()?;
+    let host = url.domain()?.trim_end_matches('.');
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some()
+        || url.port().is_some() || !host.contains('.') || host.ends_with(".local") || host.ends_with(".localhost") {
+        return None;
+    }
+    Some(url.to_string())
+}
+
+#[cfg(test)]
+#[test]
+fn links_require_https_without_credentials() {
+    assert!(public_video_link("https://example.com/video").is_some());
+    for invalid in ["file:///tmp/a", "https://127.0.0.1/a", "https://localhost", "https://name@example.com", "http://example.com"] {
+        assert!(public_video_link(invalid).is_none());
+    }
+}
+
 fn run_job(job: &Job, track: Option<&CaptionTrack>, cancel: &AtomicBool, progress: &dyn Fn(f32, &str)) -> anyhow::Result<String> {
     let s = store::settings_snapshot();
     // yt-dlp reads % in the output name as a template
@@ -506,6 +525,13 @@ fn run_job(job: &Job, track: Option<&CaptionTrack>, cancel: &AtomicBool, progres
     let ytdlp_name = custom.as_ref().map(|n| n.replace('%', "%%"));
     let dir = std::path::PathBuf::from(if s.download_dir.is_empty() { ".".into() } else { s.download_dir.clone() });
     std::fs::create_dir_all(&dir)?;
+    if job.video.id.contains("://") {
+        let url = public_video_link(&job.video.id).ok_or_else(|| anyhow::anyhow!("Invalid video link"))?;
+        let bin = streams::ytdlp_path().ok_or_else(|| anyhow::anyhow!("Install yt-dlp in Settings to download from this site"))?;
+        // Never send a third-party URL through the YouTube account or native fallback.
+        let fmt = ytdlp_format(&job.format);
+        return ytdlp_run(&bin, &dir, &url, &fmt, &s, &["--ignore-config"], job.format.starts_with("mp4"), None, None, cancel, progress);
+    }
     if TRANSCRIPTS.iter().any(|(format, _)| *format == job.format) {
         return transcript::export(job, &dir, track, cancel);
     }

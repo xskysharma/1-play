@@ -151,6 +151,7 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
         private set
     var wasOpen = false
         private set
+    private var sessionId = 0L
     private var open = false
     private var loaded = false
     private var retried = false
@@ -206,11 +207,12 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
                 if (!open) return
                 if (retried) { _error.value = "This Short couldn't be played."; return }
                 retried = true
+                val retrySession = sessionId
                 val at = player.currentPosition
                 c.scope.launch(Dispatchers.Main) {
                     runCatching { c.youtube.video(id, forceRefresh = true) }
-                        .mapCatching { if (!released) { val go = player.playWhenReady; load(it, at); if (go) player.play() } }
-                        .onFailure { _error.value = com.streamtube.app.ui.describe(it) }
+                        .mapCatching { if (!released && open && sessionId == retrySession) { load(it, at) } }
+                        .onFailure { if (!released && open && sessionId == retrySession) _error.value = com.streamtube.app.ui.describe(it) }
                 }
             }
         })
@@ -221,8 +223,9 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
     // ExoPlayer may only be touched on the main thread, whatever thread a fetch resumed on.
     private suspend fun load(d: VideoDetails, atMs: Long) {
         // Writing and reading the list of streams takes a few frames' time.
+        val expected = sessionId
         val source = withContext(Dispatchers.Default) { MediaSources.build(d, audioOnly = false) }
-        place(d, source, atMs)
+        if (expected == sessionId) place(d, source, atMs)
     }
 
     private suspend fun place(d: VideoDetails, source: androidx.media3.exoplayer.source.MediaSource, atMs: Long) = withContext(Dispatchers.Main.immediate) {
@@ -248,7 +251,9 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
     }
 
     suspend fun enter(v: VideoItem, fresh: Boolean, mayPlay: () -> Boolean): VideoDetails {
+        sessionId++
         open = true
+        if (fresh || !loaded) _ready.value = false
         _error.value = null
         retried = false
         player.setPlaybackSpeed(1f)
@@ -267,6 +272,7 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
     fun leave(keepDecoder: Boolean) {
         if (!open) return
         reporter.finish(position)
+        sessionId++
         open = false
         player.pause()
         if (!keepDecoder) { player.stop(); loaded = false }

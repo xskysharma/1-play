@@ -139,11 +139,17 @@ object YouTubeWeb {
                 put("inputType", "REEL_WATCH_INPUT_TYPE_SEEDLESS")
             }
             if (!J.isAd(r["replacementEndpoint"])) J.s(r, "/replacementEndpoint/reelWatchEndpoint/videoId")?.takeIf { it.isNotEmpty() }?.let { first += short(it) }
-            J.str(r["sequenceContinuation"]) ?: throw java.io.IOException("YouTube sent no Shorts")
+            val continuation = J.str(r["sequenceContinuation"])?.takeIf { it.isNotBlank() }
+            // Do not hold the first playable Short behind a second network call.
+            if (first.isNotEmpty()) return first to continuation
+            continuation ?: throw java.io.IOException("YouTube sent no Shorts")
         }
         val s = InnerTube.call("reel/reel_watch_sequence", auth = auth) { put("sequenceParams", seq) }
         // Sponsored Shorts come in the same sequence, marked as ads: leave them out.
-        val ids = J.arr(s["entries"]).filterNot { J.isAd(it) }.mapNotNull { J.s(it, "/command/reelWatchEndpoint/videoId") }
+        val ids = J.arr(s["entries"]).filterNot { J.isAd(it) }.mapNotNull {
+            (J.s(it, "/command/reelWatchEndpoint/videoId") ?: J.s(it, "/reelWatchEndpoint/videoId")
+                ?: J.s(it, "/command/watchEndpoint/videoId"))?.takeIf { id -> id.isNotBlank() }
+        }
         val items = (first + ids.map(::short)).distinctBy { it.id }
         return items to J.s(s, "/continuationEndpoint/continuationCommand/token")
     }

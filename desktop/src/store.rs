@@ -276,6 +276,7 @@ pub struct Settings {
     pub download_name: String,
     pub external_player: String,
     // appearance / player customization
+    pub interface_font: String,
     pub ui_scale: f32,
     pub density: String,
     pub thumb_radius: f32,
@@ -545,6 +546,7 @@ impl Default for Settings {
             download_format: "1080".into(),
             download_name: String::new(),
             external_player: String::new(),
+            interface_font: "system".into(),
             ui_scale: UI_SCALE_DEFAULT,
             density: "default".into(),
             thumb_radius: 12.0,

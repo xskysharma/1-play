@@ -75,7 +75,7 @@ import com.streamtube.app.ui.theme.StreamTubeTheme
 import dev.chrisbanes.haze.HazeState
 
 /** The bar's own height; [BarGap] is what it keeps from the screen's lower edge as glass. */
-internal val BarHeight = 56.dp
+internal val BarHeight = 60.dp
 internal val BarGap = 8.dp
 /** The round button for search and voice, and what it keeps from the bar and the screen's side. */
 internal val SeekSize = 50.dp
@@ -152,7 +152,7 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
             val left = (w * (place + 0.5f) - lens.width / 2).coerceIn(0f, size.width - lens.width)
             val from = Offset(left, (size.height - lens.height) / 2)
             val r = CornerRadius(lens.height / 2)
-            drawRoundRect(ink.copy(alpha = beadInk() + 0.05f * lift.value), from, lens, r)
+            drawRoundRect(ink.copy(alpha = (beadInk() + 0.06f + 0.05f * lift.value).coerceIn(0f, 1f)), from, lens, r)
             if (glassEnabled) {
                 drawRoundRect(tint, from, lens, r)
                 drawRoundRect(rim, from, lens, r, style = Stroke(1.dp.toPx()))
@@ -203,9 +203,7 @@ internal fun SeekButtons(away: Boolean, onSearch: () -> Unit, onVoice: () -> Uni
     val palette = MaterialTheme.colorScheme
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (!away) Lens("Search by voice", true, onVoice) {
-            Icon(androidx.compose.material.icons.Icons.Rounded.Mic, null, Modifier.size(36.dp)
-                .then(Modifier.background(palette.primaryContainer, CircleShape)).padding(6.dp),
-                tint = palette.onPrimaryContainer)
+            Icon(androidx.compose.material.icons.Icons.Rounded.Mic, null, Modifier.size(27.dp), tint = palette.onSurface)
         }
         Lens("Search", true, onSearch) {
             Icon(AppIcons.SearchBold, null, Modifier.size(26.dp), tint = palette.onSurface)
@@ -217,9 +215,10 @@ internal fun SeekButtons(away: Boolean, onSearch: () -> Unit, onVoice: () -> Uni
 private fun Lens(label: String, enabled: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Box(
-        Modifier.size(SeekSize).pressScale(source, 0.91f).shadow(5.dp, CircleShape)
-            .background(MaterialTheme.colorScheme.surface)
-            .faceted(CircleShape).focusRing()
+        Modifier.size(SeekSize).pressScale(source, 0.93f).shadow(5.dp, CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (LocalSettings.current.glassTheme) 0.94f else 1f), CircleShape)
+            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f), CircleShape)
+            .then(if (LocalSettings.current.glassTheme) Modifier.faceted(CircleShape) else Modifier).focusRing()
             .combinedClickable(interactionSource = source, indication = androidx.compose.material3.ripple(), role = Role.Button, enabled = enabled, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,

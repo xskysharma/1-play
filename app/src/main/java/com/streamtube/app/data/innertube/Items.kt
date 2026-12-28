@@ -115,7 +115,7 @@ internal object Items {
     private fun reelItem(r: JsonElement): VideoItem? {
         val id = J.str(r["videoId"]) ?: return null
         return VideoItem(
-            id = id, title = J.text(r["headline"]), thumbnail = "https://i.ytimg.com/vi/$id/oar2.jpg",
+            id = id, durationSec = J.long(r["lengthSeconds"])?.takeIf { it > 0 } ?: thumbnailSeconds(r) ?: 0L, title = J.text(r["headline"]), thumbnail = "https://i.ytimg.com/vi/$id/oar2.jpg",
             viewCount = J.parseCount(J.optText(r["viewCountText"])), isShort = true,
         )
     }
@@ -124,7 +124,7 @@ internal object Items {
         val id = J.s(r, "/onTap/innertubeCommand/reelWatchEndpoint/videoId")
             ?: J.str(r["entityId"])?.removePrefix("shorts-shelf-item-") ?: return null
         return VideoItem(
-            id = id, title = J.s(r, "/overlayMetadata/primaryText/content").orEmpty(),
+            id = id, durationSec = J.long(r["lengthSeconds"])?.takeIf { it > 0 } ?: thumbnailSeconds(r) ?: 0L, title = J.s(r, "/overlayMetadata/primaryText/content").orEmpty(),
             thumbnail = J.bestThumb(r["thumbnail"]) ?: "https://i.ytimg.com/vi/$id/oar2.jpg",
             viewCount = J.parseCount(J.s(r, "/overlayMetadata/secondaryText/content")), isShort = true,
         )

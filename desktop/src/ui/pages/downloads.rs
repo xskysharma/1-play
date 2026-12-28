@@ -467,7 +467,21 @@ impl Render for DownloadsPage {
                     .flex()
                     .flex_col()
                     .gap_4()
-                    .child(section_title(t("Downloads"), cx).text_3xl())
+                    .child(div().flex().flex_wrap().gap_2().items_center().justify_between()
+                        .child(section_title(t("Downloads"), cx).text_3xl())
+                        .child(pill("download-link", Some("link"), "Download from link", cx)
+                            .on_click(|_, window, cx| crate::ui::app::prompt_text("Download from link", "Public HTTPS video link", window, cx, |input, window, cx| {
+                                let Some(link) = crate::downloads::public_video_link(&input) else {
+                                    toast(cx, "Enter a public HTTPS video link without credentials.");
+                                    return;
+                                };
+                                let video = match crate::ui::app::route_from_link(&link) {
+                                    Some(Route::Watch { id, .. }) | Some(Route::Shorts(Some(id))) =>
+                                        crate::api::types::VideoItem { thumbnail: crate::api::innertube::default_thumb(&id), id, title: "YouTube video".into(), ..Default::default() },
+                                    _ => crate::api::types::VideoItem { title: url::Url::parse(&link).ok().and_then(|u| u.domain().map(str::to_owned)).unwrap_or_default(), id: link, ..Default::default() },
+                                };
+                                window.defer(cx, move |window, cx| crate::ui::app::open_download_dialog(video, window, cx));
+                            }))))
                     .child(hero(&jobs, &graph, dir, cx))
                     .when(!ytdlp, |d| d.child(div().text_sm().text_color(p.text2).child(t("Without yt-dlp only 360p or audio can be saved. The first larger download offers to get it."))))
                     .when(!jobs.is_empty(), |d| d.child(bar))

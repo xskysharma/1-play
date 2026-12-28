@@ -359,6 +359,11 @@ private fun generalItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         ) { e.set(K.showNavLabels, it) },
         PrefItem.Toggle("Glass navigation bar", "The bar floats over the page as frosted glass", "The bar has its own solid row", s.glassBar, icon = Icons.Outlined.BlurOn) { e.set(K.glassBar, it) },
         PrefItem.Toggle("Glass theme", "Menus, sheets and dialogs are frosted glass over the page", "Menus, sheets and dialogs are solid", s.glassTheme, icon = Icons.Outlined.BlurOn) { e.set(K.glassTheme, it) },
+        PrefItem.Choice("Interface font", listOf("Inter", "System default", "Serif", "Monospace"),
+            listOf("inter", "system", "serif", "mono").indexOf(s.interfaceFont).coerceAtLeast(0),
+            description = "Applies immediately to menus, titles and lists. Captions keep their own style.") {
+            e.set(K.interfaceFont, listOf("inter", "system", "serif", "mono")[it])
+        },
         PrefItem.Choice("Glass look", GLASS.map { it.second }, idx(GLASS, s.glassLook), enabled = s.glassTheme, icon = Icons.Outlined.BlurOn,
             description = "How much of the page shows through. Text stays readable with all three",
             optionDescriptions = listOf("Bright and see-through", "Soft and frosted", "Nearly solid, for the strongest contrast")) { e.set(K.glassLook, GLASS[it].first) },

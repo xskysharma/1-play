@@ -378,6 +378,14 @@ fun ShortCard(video: VideoItem, list: List<VideoItem>, modifier: Modifier = Modi
             contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
         )
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
+        val repo = com.streamtube.app.ui.LocalContainer.current.youtube
+        val seconds = video.durationSec.takeIf { it > 0 } ?: repo.cachedDetails(video.id)?.durationSec ?: 0L
+        if (seconds > 0 && !video.isLive && !video.isUpcoming) {
+            Text(Format.duration(seconds), Modifier.align(Alignment.TopEnd).padding(10.dp)
+                .background(Color.Black.copy(alpha = 0.82f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 7.dp, vertical = 3.dp),
+                color = Color.White, style = MaterialTheme.typography.labelMedium)
+        }
         Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
             Text(branding.title ?: video.title, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (!s.hideViewCounts && video.viewCount >= 0) {

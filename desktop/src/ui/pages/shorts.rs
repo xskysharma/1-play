@@ -208,6 +208,7 @@ impl ShortsPage {
                 }
                 this.continuation = res.1;
                 this.feed = if res.2 { Feed::Reel } else { Feed::Search };
+                if this.list.len() <= 3 { this.load_more_if_needed(cx); }
 
                 cx.notify();
             });
@@ -275,6 +276,8 @@ impl ShortsPage {
                     let res = blocking(move || {
                         if feed == Feed::Reel {
                             innertube::shorts_feed(Some(&tok), None)
+                                .and_then(|page| if page.0.is_empty() { Err(anyhow::anyhow!("Empty Shorts sequence")) } else { Ok(page) })
+                                .or_else(|_| innertube::shorts_feed(None, None))
                         } else {
                             let page = if feed == Feed::Channel { innertube::browse_continue(&tok) } else { innertube::search_continue(&tok) };
                             page.map(|p| {
@@ -975,7 +978,13 @@ impl Render for ShortsPage {
         }
         if self.list.is_empty() {
             crate::ui::slot::clear_slot(cx);
-            return div().size_full().flex().items_center().justify_center().child(if self.loading { spinner(cx).into_any_element() } else { empty_state("zap", "No Shorts found", "", cx).into_any_element() }).into_any_element();
+            return div().size_full().flex().items_center().justify_center().child(if self.loading { spinner(cx).into_any_element() } else { div().flex().flex_col().items_center().gap_3()
+                .child(empty_state("zap", "No Shorts found", "", cx))
+                .child(crate::ui::pill("retry-shorts", Some("refresh-cw"), t("Retry"), cx)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        *this = Self::new(None, window, cx);
+                        cx.notify();
+                    }))).into_any_element() }).into_any_element();
         }
         let v = self.list[self.idx].clone();
         let rem = window.rem_size();
