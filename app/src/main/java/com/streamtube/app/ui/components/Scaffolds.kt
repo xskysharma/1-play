@@ -203,15 +203,14 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
         }
         // Search and the microphone are in the bar at the foot of the screen.
         val shape = RoundedCornerShape(25.dp)
-        val palette = MaterialTheme.colorScheme
-        val island = if (com.streamtube.app.ui.LocalSettings.current.glassTheme)
-            Modifier.background(palette.surface.copy(alpha = 0.62f), shape).capsule(shape)
-        else Modifier.background(palette.surfaceContainerHigh, shape)
+        val glass = com.streamtube.app.ui.LocalSettings.current.glassTheme
+        val island = Modifier.background(Color(0xFF20242B).copy(alpha = if (glass) 0.91f else 1f), shape)
+            .border(0.8.dp, Color.White.copy(alpha = 0.26f), shape)
         Row(Modifier.height(50.dp).then(island).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { actions.openDownloads() }, Modifier.size(44.dp).background(androidx.compose.ui.graphics.Color(0xFF34414D), androidx.compose.foundation.shape.CircleShape)) { Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Downloads", Modifier.size(23.dp), tint = androidx.compose.ui.graphics.Color.White) }
-            IconButton(onClick = { actions.moveChannels() }, Modifier.size(44.dp)) { Icon(Icons.Outlined.QrCodeScanner, "Move channels by QR code", Modifier.size(22.dp)) }
+            IconButton(onClick = { actions.openDownloads() }, Modifier.size(44.dp).background(Color(0xFF465968), androidx.compose.foundation.shape.CircleShape)) { Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Downloads", Modifier.size(23.dp), tint = androidx.compose.ui.graphics.Color.White) }
+            IconButton(onClick = { actions.moveChannels() }, Modifier.size(44.dp)) { Icon(Icons.Outlined.QrCodeScanner, "Move channels by QR code", Modifier.size(22.dp), tint = Color.White) }
             NoticeBell()
-            IconButton(onClick = { actions.openSettings() }, Modifier.size(48.dp)) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings), Modifier.size(22.dp)) }
+            IconButton(onClick = { actions.openSettings() }, Modifier.size(48.dp)) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings), Modifier.size(22.dp), tint = Color.White) }
         }
     }
 }
@@ -239,7 +238,7 @@ private fun NoticeBell() {
             },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(if (news > 0) Icons.Filled.Notifications else Icons.Outlined.Notifications, if (news > 0) "Notifications, $news new" else if (available) "Notifications, update available" else "Notifications", Modifier.size(if (getting != null) 18.dp else 22.dp))
+            Icon(if (news > 0) Icons.Filled.Notifications else Icons.Outlined.Notifications, if (news > 0) "Notifications, $news new" else if (available) "Notifications, update available" else "Notifications", Modifier.size(if (getting != null) 18.dp else 22.dp), tint = Color.White)
             if (available && news == 0) Box(Modifier.align(Alignment.TopEnd).size(10.dp)
                 .clip(androidx.compose.foundation.shape.CircleShape).background(accent))
             if (news > 0) Box(
