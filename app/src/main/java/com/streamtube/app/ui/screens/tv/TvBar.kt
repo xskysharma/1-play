@@ -92,7 +92,7 @@ internal fun TvBar(
         fun Modifier.at(key: String) = if (key == current) focusRequester(here) else this
         Row(
             // One pane of glass across the top, and one light that glides along it.
-            Modifier.padding(start = edgeX + 22.dp, end = edgeX + 22.dp, top = edgeY + 9.dp).fillMaxWidth().height(52.dp).then(if (glass) Modifier.tvGlass(RoundedCornerShape(18.dp), over = true) else Modifier)
+            Modifier.padding(start = edgeX + 22.dp, end = edgeX + 22.dp, top = edgeY + 9.dp).fillMaxWidth().height(52.dp).background(androidx.compose.ui.graphics.Color(0xFF20242B).copy(alpha = if (glass) 0.88f else 1f), RoundedCornerShape(26.dp)).border(1.dp, androidx.compose.ui.graphics.Color(0x55FFFFFF), RoundedCornerShape(26.dp))
                 .lensHost(lens).padding(horizontal = 18.dp).fits(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -138,7 +138,7 @@ internal fun Modifier.fits() = layout { inner, limits ->
 /** One pane of glass under a few icons. */
 @Composable
 private fun BarPane(glass: Boolean, content: @Composable RowScope.() -> Unit) {
-    val rim = MaterialTheme.colorScheme.onSurface
+    val rim = androidx.compose.ui.graphics.Color.White
     val dark = StreamTubeTheme.extra.isDark
     Row(
         Modifier.height(44.dp).then(
@@ -151,7 +151,7 @@ private fun BarPane(glass: Boolean, content: @Composable RowScope.() -> Unit) {
 @Composable
 private fun TvBarName(lens: TvLens, p: TvPlace, chosen: Boolean, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
-    val ink = MaterialTheme.colorScheme.onSurface
+    val ink = androidx.compose.ui.graphics.Color.White
     val glow = StreamTubeTheme.extra.glow
     Box(
         modifier.onFocusChanged { focused = it.isFocused }.lensSpot(lens).height(38.dp).clip(CircleShape)
@@ -176,9 +176,9 @@ private fun TvBarName(lens: TvLens, p: TvPlace, chosen: Boolean, modifier: Modif
 private fun TvBarIcon(lens: TvLens, place: TvPlace, chosen: Boolean, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val grow = animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = 0.92f, stiffness = 520f), label = "barIcon")
-    val ink = MaterialTheme.colorScheme.onSurface
+    val ink = androidx.compose.ui.graphics.Color.White
     // The microphone has the accent's own colour, as on the phone.
-    val rest = if (place.key == "voice") MaterialTheme.colorScheme.primary else ink.copy(alpha = 0.92f)
+    val rest = ink.copy(alpha = 0.92f)
     Box(contentAlignment = Alignment.Center) {
         Box(
             modifier.onFocusChanged { focused = it.isFocused }.lensSpot(lens).graphicsLayer { scaleX = grow.value; scaleY = grow.value }.size(38.dp).clip(CircleShape)

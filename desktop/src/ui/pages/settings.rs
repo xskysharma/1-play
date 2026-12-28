@@ -1656,7 +1656,7 @@ impl SettingsPage {
                     cx.notify();
                 })), cx))
             .when(self.show_changes, |d| d.child(div().p_3().rounded_xl().bg(pal(cx).well()).text_sm()
-                .child("Updated sidebar, window controls, Downloads and Settings. Smaller thumbnail caches on low-memory PCs. Improved recovery for stalled playback and live streams.")))
+                .child("Dark floating navigation that responds to scrolling. Collapse the sidebar to show the bar on a wide window. Monochrome Settings and Downloads icons. Thumbnail workers adapt to available CPU cores and memory.")))
             .child(row("A new home for YouTube", "BBM-Tube is now 1-play",
                 pill("welcome-again", None, "Welcome", cx).on_click(|_, window, cx| {
                     window.defer(cx, |window, cx| crate::ui::app::open_dialog(crate::ui::app::Dialog::Welcome, window, cx));
@@ -1849,13 +1849,7 @@ impl Render for SettingsPage {
                     .when(active, |d| p.lens(d).font_weight(FontWeight::BOLD))
                     .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
                     .child(div().flex().items_center().justify_center().flex_none().rounded(px(7.)).size(rems(1.625))
-                        .bg(match sec {
-                            Section::Player | Section::Notifications => rgb(0xbf3351),
-                            Section::Downloads | Section::Data => rgb(0x0a785d),
-                            Section::Privacy | Section::Network => rgb(0x525d74),
-                            Section::Premium | Section::Tweaks => rgb(0x7247bd),
-                            _ => rgb(0x1861c4),
-                        }).child(icon(liquid::line_icon(ic)).size_4().text_color(white())))
+                        .bg(rgb(0x34414d)).child(icon(liquid::line_icon(ic)).size_4().text_color(white())))
                     .child(div().min_w_0().truncate().child(t(name).to_string()))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.section = sec;
@@ -1929,7 +1923,7 @@ impl Render for SettingsPage {
                     .flex_1().max_w(rems(53.75))
                     .min_w_0()
                     .when(narrow, |d| d.w_full())
-                    .child(div().flex().items_center().gap_4().pt_2().pb_1().child(liquid::tile(liquid::line_icon(art), 2.75, cx)).child(section_title(title, cx).text_3xl()))
+                    .child(div().flex().items_center().gap_4().pt_2().pb_1().child(liquid::glass_tile(liquid::line_icon(art), 2.75, cx)).child(section_title(title, cx).text_3xl()))
                     .child(content),
             ),
         )

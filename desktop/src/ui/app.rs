@@ -1724,6 +1724,8 @@ pub struct AppView {
     drawer_open: bool,
     /// the bar's lens: the place it left and the one it is at
     bar_lens: (usize, usize),
+    bar_scroll: f32,
+    bar_small: bool,
     /// what moves in the sidebar
     side: side::Side,
     /// sidebar subscriptions list: all channels instead of the first few
@@ -2161,6 +2163,8 @@ impl AppView {
             rebuild_page: false,
             drawer_open: false,
             bar_lens: (0, 0),
+            bar_scroll: 0.,
+            bar_small: false,
             side: Default::default(),
             subs_expanded: false,
             dl_panel: false,
@@ -2668,6 +2672,8 @@ impl AppView {
     /// `keep_playing` is set only by the explicit Miniplayer action, which must
     /// still minimize even when automatic minimization is turned off.
     fn go_inner(&mut self, route: Route, keep_playing: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.bar_scroll = 0.;
+        self.bar_small = false;
         // items without a known channel/video/playlist have nothing to open
         match &route {
             Route::Channel(id) | Route::Playlist(id) | Route::Watch { id, .. } if id.is_empty() => return,
@@ -4849,8 +4855,8 @@ impl AppView {
     }
 
     /// Whether the places are at the foot of the window instead of at its side.
-    fn has_bar(&self, window: &Window) -> bool {
-        !matches!(self.route, Route::Watch { .. }) && window.viewport_size().width < px(NO_SIDEBAR_BELOW)
+    fn has_bar(&self, window: &Window, cx: &App) -> bool {
+        !matches!(self.route, Route::Watch { .. }) && (window.viewport_size().width < px(NO_SIDEBAR_BELOW) || !cx.global::<UiState>().sidebar_open)
     }
 
     /// The menu slides over the page, instead of sitting beside it, on watch pages and
@@ -4870,7 +4876,9 @@ impl AppView {
     /// the same bar as on the phone.
     fn render_bottom_bar(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let p = pal(cx);
-        let mut places = vec![("b-home", "house", "Home", Route::Home), ("b-shorts", "zap", "Shorts", Route::Shorts(None)), ("b-subs", "tv", "Subscriptions", Route::Subscriptions), ("b-you", "circle-user", "You", Route::Library)];
+        let small = self.bar_small && !matches!(self.route, Route::Shorts(_));
+        let smoke = Hsla::from(rgb(0x20242b)).opacity(if p.light == 0. { 1. } else { 0.91 });
+        let mut places = vec![("b-home", "nav-home", "Home", Route::Home), ("b-shorts", "nav-shorts", "Shorts", Route::Shorts(None)), ("b-subs", "nav-subs", "Subscriptions", Route::Subscriptions), ("b-you", "circle-user", "You", Route::Library)];
         if store::settings_snapshot().hide_shorts {
             places.remove(1);
         }
@@ -4887,7 +4895,7 @@ impl AppView {
         let (from, to) = self.bar_lens;
         // the lens glides to the chosen place once, then nothing moves
         let lens = chosen.map(|_| {
-            p.lens(div().absolute().top_0().bottom_0().w(relative(1. / n as f32)).rounded_full().border_1().border_color(p.rim())).with_animation(
+            div().absolute().top_0().bottom_0().w(relative(1. / n as f32)).rounded_full().border_1().bg(rgb(0x485968)).border_color(white().opacity(0.26)).with_animation(
                 SharedString::from(format!("bar-lens-{from}-{to}")),
                 Animation::new(std::time::Duration::from_millis(if from == to { 1 } else { 195 })).with_easing(ease_out_quint()),
                 move |d, k| d.left(relative((from as f32 + (to as f32 - from as f32) * k) / n as f32)),
@@ -4911,8 +4919,8 @@ impl AppView {
                     .rounded_full()
                     .cursor_pointer()
                     .when(!on, |d| d.hover(move |s| s.bg(p.hover)).active(move |s| s.bg(p.pressed())))
-                    .child(icon(name).size(px(22.)).text_color(if on { p.tint } else { p.text }))
-                    .child(div().max_w_full().px_1().truncate().text_size(px(12.)).line_height(px(15.)).text_color(p.text).font_weight(if on { FontWeight::BOLD } else { FontWeight::SEMIBOLD }).child(t(label))),
+                    .child(icon(name).size(px(if small { 23. } else { 25. })).text_color(white()))
+                    .when(!small, |d| d.child(div().max_w_full().px_1().truncate().text_size(px(12.)).line_height(px(15.)).text_color(white()).font_weight(if on { FontWeight::BOLD } else { FontWeight::SEMIBOLD }).child(t(label)))),
                 route,
                 None,
                 cx,
@@ -4924,19 +4932,19 @@ impl AppView {
                 div()
                     .flex()
                     .w_full()
-                    .max_w(px(584.))
-                    .h(px(liquid::BAR_HEIGHT))
+                    .max_w(px(if small { 414. } else { 584. }))
+                    .h(px(if small { 54. } else { liquid::BAR_HEIGHT }))
                     .gap_2()
-                    .child(p.float(div().id("bottom-bar").occlude().flex().flex_1().min_w_0().h_full().p(px(5.)).rounded(round)).child(row))
+                    .child(p.float(div().id("bottom-bar").occlude().flex().flex_1().min_w_0().h_full().p(px(5.)).rounded(round)).bg(smoke).border_color(white().opacity(0.32)).child(row))
                     .child(
-                        p.float(div().id("bottom-tools").occlude().flex().flex_none().items_center().justify_between().w(px(112.)).h_full().px(px(6.)).rounded(round))
+                        p.float(div().id("bottom-tools").occlude().flex().flex_none().items_center().justify_between().w(px(112.)).h_full().px(px(6.)).rounded(round)).bg(smoke).border_color(white().opacity(0.32))
                             .child(
-                                icon_button("b-search", "search", cx)
+                                div().id("b-search").flex().items_center().justify_center().rounded_full().cursor_pointer().hover(|s| s.bg(white().opacity(0.12))).child(icon("search").text_color(white()))
                                     .size(px(48.))
                                     .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(t("Search")).build(window, cx))
                                     .on_click(cx.listener(|this, _, window, cx| this.focus_search(window, cx))),
                             )
-                            .child(icon_button("b-voice", "mic-wave", cx).size(px(48.)).rounded_full().on_click(|_, window, cx| window.defer(cx, open_voice))),
+                            .child(div().id("b-voice").flex().items_center().justify_center().rounded_full().cursor_pointer().hover(|s| s.bg(white().opacity(0.12))).child(icon("mic-wave").text_color(white())).size(px(48.)).rounded_full().on_click(|_, window, cx| window.defer(cx, open_voice))),
                     ),
             ),
         )
@@ -5355,7 +5363,7 @@ impl AppView {
         let is_short = video.is_short;
         let (right, bottom, w) = self.mini_geom;
         let h = w * 9.0 / 16.0;
-        let lift = if self.has_bar(window) { BAR_ROOM } else { 0. };
+        let lift = if self.has_bar(window, cx) { BAR_ROOM } else { 0. };
         let start = |resize: bool| {
             cx.listener(move |this: &mut Self, ev: &MouseDownEvent, _, cx| {
                 cx.stop_propagation();
@@ -6087,7 +6095,7 @@ impl AppView {
             .absolute()
             .left_0()
             .right_0()
-            .bottom(px(if self.has_bar(window) { BAR_ROOM + 6. } else { 24. }))
+            .bottom(px(if self.has_bar(window, cx) { BAR_ROOM + 6. } else { 24. }))
             .px_4()
             .flex()
             .flex_col()
@@ -6311,7 +6319,7 @@ impl Render for AppView {
         if fullscreen {
             root = root.child(page_area.size_full());
         } else {
-            let has_bar = self.has_bar(window);
+            let has_bar = self.has_bar(window, cx);
             let sidebar = if is_watch || has_bar {
                 // on watch pages and very narrow windows the menu is only the drawer (like YouTube)
                 None
@@ -6379,6 +6387,15 @@ impl Render for AppView {
                     // a Short is drawn above the page, so it ends where the bar begins
                     .when(has_bar && is_shorts, |d| d.pb(px(BAR_ROOM)))
                     .child(page_area.flex_1().min_w_0().h_full())
+                    .when(has_bar && !is_shorts, |d| d.on_scroll_wheel(cx.listener(|this, ev: &ScrollWheelEvent, _, cx| {
+                        let dy: f32 = ev.delta.pixel_delta(px(20.)).y.into();
+                        if dy * this.bar_scroll < 0. { this.bar_scroll = 0.; }
+                        this.bar_scroll = (this.bar_scroll + dy).clamp(-100., 100.);
+                        if (!this.bar_small && this.bar_scroll <= -44.) || (this.bar_small && this.bar_scroll >= 20.) {
+                            this.bar_small = !this.bar_small;
+                            cx.notify();
+                        }
+                    })))
                     .when(has_bar, |d| d.child(self.render_bottom_bar(cx)))
                     .children(fly),
             );

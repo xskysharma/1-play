@@ -165,7 +165,7 @@ class ScreenSizesTest {
         runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.theme, if (light) "light" else "dark"); c.settings.set(com.streamtube.app.data.prefs.K.glassBar, glass) }
         try {
             show(name)
-            for (n in listOf("Home", "Shorts", "Subscriptions", "You", "Search", "Voice")) {
+            for (n in listOf("Home", "Shorts", "Subscriptions", "You", "Search", "Search by voice")) {
                 val b = compose.onAllNodes(androidx.compose.ui.test.hasContentDescription(n)).fetchSemanticsNodes().maxBy { it.boundsInRoot.top }.boundsInRoot
                 val d = compose.density.density
                 org.junit.Assert.assertTrue("$n is too small: ${b.width / d} x ${b.height / d}", b.width / d >= 46f && b.height / d >= 46f)
@@ -190,7 +190,7 @@ class ScreenSizesTest {
         bar.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(width * 1.2f, 0f)); up() }
         settle(1_200)
         compose.onNodeWithContentDescription("You").assertIsSelected()
-        compose.onNodeWithContentDescription("Voice").performClick(); settle(1_200)
+        compose.onNodeWithContentDescription("Search by voice").performClick(); settle(1_200)
         // The first time, the microphone is asked for.
         val asked = org.robolectric.Shadows.shadowOf(compose.activity).lastRequestedPermission
         val started = org.robolectric.Shadows.shadowOf(compose.activity).nextStartedActivity
@@ -297,7 +297,7 @@ class ScreenSizesTest {
         // The first way back only left the full screen.
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }; settle(1_500)
         compose.onRoot().captureRoboImage("screenshots/size_mini_sideways.png")
-        for (n in listOf("Search", "Voice")) {
+        for (n in listOf("Search", "Search by voice")) {
             val b = compose.onNodeWithContentDescription(n).fetchSemanticsNode().boundsInRoot
             org.junit.Assert.assertTrue("$n ends at ${b.right / 2f} dp", b.right / 2f < 800f - 200f && b.left > 0f)
         }

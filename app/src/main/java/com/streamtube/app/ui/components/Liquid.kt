@@ -87,17 +87,21 @@ internal fun liquidBase(dark: Boolean) = if (dark) Color(0xFF15161B) else Color(
 
 /** One pane of clear glass over what [state] sees. Only the glass: what stands on it is drawn on top, unbent. */
 @Composable
-fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = Modifier, sees: Boolean = true, writing: Boolean = true) {
+fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = Modifier, sees: Boolean = true, writing: Boolean = true, navigation: Boolean = false) {
+    if (navigation && (!LocalSettings.current.glassTheme || !LocalSettings.current.glassBar)) {
+        Box(modifier.border(0.8.dp, Color(0x666F8492), shape).clip(shape).background(Color(0xFF20242B)))
+        return
+    }
     if (!LocalSettings.current.glassTheme) {
         Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh))
         return
     }
     val look = LocalSettings.current.glassLook
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val dark = navigation || MaterialTheme.colorScheme.background.luminance() < 0.5f
     val accent = StreamTubeTheme.extra.glow.last()
     // Android 13 brought the shaders. A driver that refuses this one gets the plain frosted glass.
     val lens = remember(dark) { if (Build.VERSION.SDK_INT >= 33) Lens(dark) else null }
-    val base = liquidBase(dark)
+    val base = if (navigation) Color(0xFF11161D) else liquidBase(dark)
     val rim = remember(dark, accent, lens) {
         if (dark) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.22f)))
         else Brush.linearGradient(listOf(Color.White, Color.Black.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.06f), Color.White.copy(alpha = 0.9f)))
@@ -110,11 +114,11 @@ fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = 
                     if (lens != null && Build.VERSION.SDK_INT >= 33) renderEffect = lens.at(size.width, size.height, corner.toPx(), density)
                 }
                 .hazeEffect(state) {
-                    blurRadius = if (writing) 7.dp else 5.dp
+                    blurRadius = if (navigation) 15.dp else if (writing) 7.dp else 5.dp
                     noiseFactor = 0f
                     inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(0.5f)
                     backgroundColor = base
-                    tints = listOf(HazeTint(base.copy(alpha = liquidTint(look, writing))))
+                    tints = listOf(HazeTint(base.copy(alpha = if (navigation) 0.71f else liquidTint(look, writing))))
                     fallbackTint = HazeTint(base.copy(alpha = 0.95f))
                 },
         )

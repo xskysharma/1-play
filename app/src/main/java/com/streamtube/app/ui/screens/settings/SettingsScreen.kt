@@ -357,7 +357,7 @@ private fun generalItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
             context.getString(R.string.settings_nav_labels), context.getString(R.string.settings_nav_labels_on), context.getString(R.string.settings_nav_labels_off),
             s.showNavLabels, icon = Icons.AutoMirrored.Outlined.Label,
         ) { e.set(K.showNavLabels, it) },
-        PrefItem.Toggle("Glass navigation bar", "The bar floats over the page as frosted glass", "The bar has its own solid row", s.glassBar, icon = Icons.Outlined.BlurOn) { e.set(K.glassBar, it) },
+        PrefItem.Toggle("Glass navigation bar", "The bar floats over the page as frosted glass", "The floating bar is opaque and still shrinks on scroll", s.glassBar, icon = Icons.Outlined.BlurOn) { e.set(K.glassBar, it) },
         PrefItem.Toggle("Glass theme", "Menus, sheets and dialogs are frosted glass over the page", "Menus, sheets and dialogs are solid", s.glassTheme, icon = Icons.Outlined.BlurOn) { e.set(K.glassTheme, it) },
         PrefItem.Choice("Interface font", listOf("Inter", "System default", "Serif", "Monospace"),
             listOf("inter", "system", "serif", "mono").indexOf(s.interfaceFont).coerceAtLeast(0),
@@ -748,7 +748,7 @@ private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
                 Text(if (expanded) "Hide release notes" else "Changelog for " + BuildConfig.VERSION_NAME)
             }
             if (expanded) {
-                Text("• Refreshed navigation, video cards and download controls.\n• Grouped settings with colour-coded icons.\n• Playback recovery for buffering videos, live streams and Shorts.",
+                Text("• Dark floating navigation in both light and dark themes.\n• Monochrome Settings and Downloads icons.\n• The phone bar shrinks on scroll even with Glass turned off.",
                     style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { e.actions.openUrl("https://github.com/xskysharma/1-play/releases") }) {
                     Text("All releases")
@@ -1293,13 +1293,7 @@ private fun sectionTitle(key: String) = when (key) {
 }
 @Composable
 private fun IconTile(cat: SettingsCategory) {
-    val tint = when (cat.key) {
-        "downloads", "backup" -> Color(0xFF06785C)
-        "player", "shorts", "bells" -> Color(0xFFBE3154)
-        "privacy", "network", "engine" -> Color(0xFF515E76)
-        "gestures", "captions", "content" -> Color(0xFF7046C4)
-        else -> Color(0xFF1464C8)
-    }
+    val tint = Color(0xFF303A44)
     Box(Modifier.size(36.dp).background(tint, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
         Icon(cat.icon, null, Modifier.size(21.dp), tint = Color.White)
     }
@@ -1435,8 +1429,8 @@ private fun AccountEntry(env: SettingsEnv) {
         onClick = { env.actions.openAccount() },
         leading = {
             if (account?.avatar != null) com.streamtube.app.ui.components.Avatar(account?.avatar, 40.dp)
-            else Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.AccountCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            else Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF303A44)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.AccountCircle, null, tint = Color.White, modifier = Modifier.size(22.dp))
             }
         },
     )

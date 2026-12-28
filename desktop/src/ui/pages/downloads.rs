@@ -187,7 +187,7 @@ fn hero(jobs: &[Job], graph: &[f64], dir: String, cx: &App) -> Div {
                 .items_center()
                 .gap_3()
                 .flex_wrap()
-                .child(liquid::tile("download", 3.25, cx))
+                .child(liquid::glass_tile("download", 3.25, cx))
                 .child(
                     div()
                         .flex()
@@ -470,7 +470,7 @@ impl Render for DownloadsPage {
                     .child(div().flex().flex_wrap().gap_2().items_center().justify_between()
                         .child(div().flex().gap_3().items_center()
                             .child(div().size(px(42.)).rounded(px(12.)).flex().items_center().justify_center()
-                                .bg(linear_gradient(180., linear_color_stop(rgb(0x3588f6), 0.), linear_color_stop(rgb(0x1656cd), 1.)))
+                                .bg(linear_gradient(180., linear_color_stop(rgb(0x465565), 0.), linear_color_stop(rgb(0x20242b), 1.)))
                                 .child(icon("download").size_6().text_color(white())))
                             .child(section_title(t("Downloads"), cx).text_2xl()))
                         .child(pill("download-link", Some("link"), "Download from link", cx)
