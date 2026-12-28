@@ -1,5 +1,6 @@
 package com.streamtube.app
 
+import com.streamtube.app.ui.voice.VoiceAsk
 import androidx.compose.ui.unit.dp
 import com.streamtube.app.data.db.DownloadEntity
 import com.streamtube.app.download.RangeFetch
@@ -31,6 +32,27 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class AdaptiveTest {
+    @Test fun skyIsOnlyAnExplicitVoiceCommand() {
+        fun ask(text: String, playing: Boolean = false) = VoiceAsk.of(text, playing)
+        assertEquals(VoiceAsk.YouTube(""), ask("Hey, Sky!"))
+        assertEquals(VoiceAsk.YouTube("New Delhi"), ask("Hey Sky, New Delhi", true))
+        org.junit.Assert.assertFalse(ask("Hey skyline") is VoiceAsk.YouTube)
+    }
+
+    @Test fun homeLockupReadsAlternateDurationBadges() {
+        fun seconds(badge: String): Long {
+            val json = kotlinx.serialization.json.Json.parseToJsonElement("""
+                {"contentId":"abcdefghijk","contentType":"LOCKUP_CONTENT_TYPE_VIDEO",
+                 "metadata":{"lockupMetadataViewModel":{"title":{"content":"Test"}}},
+                 "contentImage":{"thumbnailViewModel":{"overlays":[{"badgeViewModel":{"badgeText":"$badge"}}]}}}
+            """)
+            return (com.streamtube.app.data.innertube.Items.lockup(json) as com.streamtube.app.data.model.VideoItem).durationSec
+        }
+        assertEquals(3723L, seconds("١:٠٢:٠٣"))
+        assertEquals(754L, seconds("12:34"))
+        assertEquals(0L, seconds("4K"))
+    }
+
     @Test fun navigationRespondsToDirectionWithoutFlickering() {
         assertFalse(com.streamtube.app.ui.compactNavigation(false, -20f))
         assertTrue(com.streamtube.app.ui.compactNavigation(false, -33f))

@@ -827,6 +827,14 @@ impl SettingsPage {
                 self.app_language(s.app_language, cx),
                 cx,
             ))
+            .child(row("Region", "Trending, Explore and search results", self.dropdown("dd-region", crate::locale::REGIONS, s.region.clone(), |s, v| s.region = v, cx), cx))
+            .child(row("YouTube language", "Titles, dates and YouTube's text", self.dropdown("dd-lang", crate::locale::LANGUAGES, s.language.clone(), |s, v| s.language = v, cx), cx))
+            .child(row(
+                "Original video titles",
+                "Use the creator's title when you open a video",
+                switch("original-video-titles", s.original_video_titles, |s, v| s.original_video_titles = v, cx),
+                cx,
+            ))
             .child(row("Theme", "", self.choice("theme", &[("dark".to_string(), "Dark"), ("light".to_string(), "Light"), ("system".to_string(), "System")], s.theme.clone(), |s, v| s.theme = v, cx), cx))
             .child(row("Glass theme", "See-through cards over a soft gradient in the accent colour", switch("glass", s.glass_theme, |s, v| s.glass_theme = v, cx), cx))
             .when(s.glass_theme, |d| d.child(row(
@@ -916,14 +924,6 @@ impl SettingsPage {
             .child(row("Up next thumbnail size", "", self.choice("up-next-thumbnail-size", store::UP_NEXT_THUMBNAIL_SIZES, s.up_next_thumbnail_width, |s, v| s.up_next_thumbnail_width = v, cx), cx))
             .child(row("Grid columns", "", self.choice("cols", &[(0u32, "Auto"), (3, "3"), (4, "4"), (5, "5"), (6, "6")], s.grid_columns, |s, v| s.grid_columns = v, cx), cx))
             .child(row("Play videos on hover", "Muted preview when the pointer rests on a thumbnail", switch("hovp", s.hover_preview, |s, v| s.hover_preview = v, cx), cx))
-            .child(row("Region", "Trending, Explore and search results", self.dropdown("dd-region", crate::locale::REGIONS, s.region.clone(), |s, v| s.region = v, cx), cx))
-            .child(row("YouTube language", "Titles, dates and YouTube's text", self.dropdown("dd-lang", crate::locale::LANGUAGES, s.language.clone(), |s, v| s.language = v, cx), cx))
-            .child(row(
-                "Original video titles",
-                "Use the creator's title when you open a video",
-                switch("original-video-titles", s.original_video_titles, |s, v| s.original_video_titles = v, cx),
-                cx,
-            ))
     }
 
     fn player(&self, cx: &mut Context<Self>) -> Div {

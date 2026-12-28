@@ -162,7 +162,12 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val details = container.youtube.video(entity.videoId, forceRefresh = true)
         val audio = pickAudio(details.audioStreams)
         val video = if (entity.audioOnly) null else pickVideo(details.videoStreams, plan.height)
-        val muxed = if (!entity.audioOnly && (video == null || audio == null)) details.muxedStreams.maxByOrNull { it.height } else null
+        val muxed = if (!entity.audioOnly && (video == null || audio == null)) details.muxedStreams
+            .filter { it.mimeType.startsWith("video/mp4") && minOf(it.width, it.height) in 1..plan.height }
+            .maxByOrNull { minOf(it.width, it.height) } else null
+        if (!entity.audioOnly && muxed == null && (audio == null || video == null)) {
+            throw IOException("Cannot combine picture and sound in the requested format")
+        }
 
         val parts = listOfNotNull(if (muxed == null) video else muxed, if (muxed == null) audio else null)
         if (parts.isEmpty()) throw IOException("No downloadable streams for this video")
@@ -186,8 +191,8 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         withContext(Dispatchers.IO) { if (muxed != null) files[0].copyTo(merged, overwrite = true) else mux(files, merged) }
         val label = when {
             audioFile -> "Audio • ${audio?.bitrate?.div(1000) ?: 128} kbps"
-            muxed != null -> "${muxed.height}p"
-            else -> "${minOf(video!!.width, video.height)}p"
+            muxed != null -> "${minOf(muxed.width, muxed.height)}p • MP4"
+            else -> "${minOf(video!!.width, video.height)}p • MP4"
         }
         return Made(merged, DownloadRepository.sanitize(details.title) + " [" + details.id + "].$ext", mime, label)
     }
@@ -223,10 +228,10 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 
     private fun pickVideo(list: List<MediaStream>, quality: Int): MediaStream? {
-        val h264 = list.filter { it.codec.startsWith("avc1") }
+        val h264 = list.filter { it.codec.startsWith("avc1") && it.width > 0 && it.height > 0 }
         fun q(s: MediaStream) = minOf(s.width, s.height)
         return h264.filter { q(it) <= quality }.maxWithOrNull(compareBy({ q(it) }, { it.fps }))
-            ?: h264.minByOrNull { q(it) }
+
     }
 
     /** Several connections when the length is known; otherwise one, range after range. */
@@ -279,9 +284,12 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     private fun mux(inputs: List<File>, out: File) {
         val muxer = MediaMuxer(out.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         val extractors = mutableListOf<Pair<MediaExtractor, Int>>()
+        val opened = mutableListOf<MediaExtractor>()
         try {
             for (f in inputs) {
-                val ex = MediaExtractor().apply { setDataSource(f.absolutePath) }
+                val ex = MediaExtractor()
+                opened += ex
+                ex.setDataSource(f.absolutePath)
                 for (t in 0 until ex.trackCount) {
                     val fmt = ex.getTrackFormat(t)
                     val mime = fmt.getString(MediaFormat.KEY_MIME) ?: continue
@@ -292,6 +300,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     }
                 }
             }
+            if (extractors.size != inputs.size) throw IOException("Incomplete media tracks")
             muxer.start()
             val buffer = ByteBuffer.allocate(4 * 1024 * 1024)
             val info = MediaCodec.BufferInfo()
@@ -308,7 +317,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             muxer.stop()
         } finally {
             runCatching { muxer.release() }
-            extractors.forEach { runCatching { it.first.release() } }
+            opened.forEach { runCatching { it.release() } }
         }
     }
 
@@ -387,7 +396,6 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     companion object {
         const val KEY_ID = "id"
         const val CHANNEL = com.streamtube.app.data.notices.Notices.PROGRESS
-        private val SIDE_FILES = setOf("jpg", "jpeg", "png", "webp", "vtt", "srt", "part", "ytdl", "json", "temp")
         private val MIMES = mapOf(
             "mp4" to "video/mp4", "mkv" to "video/x-matroska", "webm" to "video/webm", "mov" to "video/quicktime",
             "m4a" to "audio/mp4", "mp3" to "audio/mpeg", "opus" to "audio/ogg", "ogg" to "audio/ogg", "flac" to "audio/flac",

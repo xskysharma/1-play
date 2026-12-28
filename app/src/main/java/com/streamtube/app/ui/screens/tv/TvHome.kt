@@ -66,7 +66,6 @@ import com.streamtube.app.util.Format
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 
 /** One line of the TV's side menu. */
 class TvEntry(val key: String, val label: String, val woven: Int, val open: () -> Unit)

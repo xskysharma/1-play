@@ -8,12 +8,6 @@ import org.junit.Test
 class VoiceWordsTest {
     private fun ask(said: String, playing: Boolean = false) = VoiceAsk.of(said, playing)
 
-    @Test fun skyIsOnlyAnExplicitVoiceCommand() {
-        assertEquals(VoiceAsk.YouTube(""), ask("Hey, Sky!"))
-        assertEquals(VoiceAsk.YouTube("New Delhi"), ask("Hey Sky, New Delhi", true))
-        org.junit.Assert.assertFalse(ask("Hey skyline") is VoiceAsk.YouTube)
-    }
-
     @Test fun controlsNeedAVideo() {
         assertEquals(VoiceAsk.Pause, ask("Pause.", true))
         assertEquals(VoiceAsk.Next, ask("please play the next video", true))

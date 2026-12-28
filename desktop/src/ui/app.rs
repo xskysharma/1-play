@@ -930,7 +930,7 @@ fn listen(fetch_first: bool, window: &mut Window, cx: &mut App) {
                     let p = player(cx);
                     let ask = said.and_then(|said| crate::voice::meant(&said, p.read(cx).video.is_some()));
                     // what was paused to listen goes on, unless the words were about it
-                    if held && !matches!(ask, Some(crate::voice::Ask::Pause | crate::voice::Ask::Stop)) {
+                    if held && !matches!(ask, Some(crate::voice::Ask::Pause | crate::voice::Ask::Stop | crate::voice::Ask::YouTube(_))) {
                         p.update(cx, |p, cx| p.set_paused(false, cx));
                     }
                     if let Some(ask) = ask {
@@ -3785,7 +3785,7 @@ impl AppView {
             .child(div().h(px(4.)).w_full().rounded_full().overflow_hidden().when_some(if let State::Fetching(n) = state { Some(n) } else { None }, |d, n| {
                 d.bg(p.hover).child(div().h_full().rounded_full().w(relative(n as f32 / 100.)).bg(fill()))
             }))
-            .child(div().text_xs().text_center().text_color(p.text2).child(t("“Play lo-fi music”  •  “Pause”  •  “Open downloads”")))
+            .child(div().text_xs().text_center().text_color(p.text2).child(t("“Hey Sky, New Delhi” opens YouTube search  •  “Pause”  •  “Open downloads”")))
             .into_any_element()
     }
 
@@ -4007,7 +4007,8 @@ impl AppView {
                 .child(t(label))
         };
         let slim = f32::from(cx.global::<UiState>().viewport.width) < NO_SIDEBAR_BELOW;
-        let has_finished = jobs.iter().any(|j| !matches!(j.status, JobStatus::Running | JobStatus::Queued));
+        let active_count = jobs.iter().filter(|j| matches!(j.status, JobStatus::Running | JobStatus::Queued)).count();
+        let has_finished = jobs.iter().any(|j| !matches!(j.status, JobStatus::Running | JobStatus::Queued | JobStatus::Paused));
         Some(
             deferred(
                 div()
@@ -4043,6 +4044,8 @@ impl AppView {
                                     .pt_3()
                                     .pb_2()
                                     .child(div().text_base().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(t("Downloads")))
+                                    .when(active_count > 0, |d| d.child(div().px_2().py_1().rounded_full().bg(p.well())
+                                        .text_sm().text_color(p.text).child(format!("{} · {}", t("Active"), active_count))))
                                     .when(has_finished, |d| {
                                         d.child(footer_btn("dlp-clear", "Clear list").on_click(|_, _, cx| downloads::clear_history(cx)))
                                     }),
@@ -4907,7 +4910,7 @@ impl AppView {
                     .gap(px(3.))
                     .rounded_full()
                     .cursor_pointer()
-                    .when(!on, |d| d.hover(move |s| s.bg(p.hover.opacity(0.10))))
+                    .when(!on, |d| d.hover(move |s| s.bg(p.hover)).active(move |s| s.bg(p.pressed())))
                     .child(icon(name).size(px(22.)).text_color(if on { p.tint } else { p.text }))
                     .child(div().max_w_full().px_1().truncate().text_size(px(12.)).line_height(px(15.)).text_color(p.text).font_weight(if on { FontWeight::BOLD } else { FontWeight::SEMIBOLD }).child(t(label))),
                 route,
@@ -4921,7 +4924,7 @@ impl AppView {
                 div()
                     .flex()
                     .w_full()
-                    .max_w(px(640.))
+                    .max_w(px(584.))
                     .h(px(liquid::BAR_HEIGHT))
                     .gap_2()
                     .child(p.float(div().id("bottom-bar").occlude().flex().flex_1().min_w_0().h_full().p(px(5.)).rounded(round)).child(row))
@@ -6746,7 +6749,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                 div()
                     .id("ctx-menu")
                     .occlude()
-                    .min_w(px(264.).min(window.viewport_size().width - px(16.)))
+                    .min_w(px(264.).min((window.viewport_size().width - px(16.)).max(px(1.))))
                     .max_h(max_h)
                     .overflow_y_scroll()
                     .py_1p5()

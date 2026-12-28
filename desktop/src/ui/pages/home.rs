@@ -625,7 +625,30 @@ impl Render for HomePage {
             );
         }
         if !s.hide_explore {
-            for (i, (name, _)) in EXPLORE.iter().enumerate() {
+            // Keep frequently used categories in reach. All categories share the
+            // same selection path, including when the window changes width.
+            let inline = if width >= rem * 68. { 3 } else if width >= rem * 49. { 2 } else { 0 };
+            let in_menu = self.chip > inline && self.chip <= EXPLORE.len();
+            let caption = if in_menu { t(EXPLORE[self.chip - 1].0) } else { t("Explore") };
+            let home = cx.entity().downgrade();
+            let current = self.chip;
+            let menu = chip_with(SharedString::from("chip-explore"), Some("chevron-down"), caption, in_menu, cx)
+                .on_click(move |ev, window, cx| {
+                    let items = EXPLORE.iter().enumerate().map(|(i, (name, _))| {
+                        let page = home.clone();
+                        crate::ui::app::MenuItem::new("search", t(name), move |_, cx| {
+                            let _ = page.update(cx, |this, cx| {
+                                if this.chip != i + 1 {
+                                    this.chip = i + 1;
+                                    this.load(cx);
+                                }
+                            });
+                        }).checked(current == i + 1)
+                    }).collect();
+                    crate::ui::app::open_menu(ev.position(), items, window, cx);
+                }).into_any_element();
+            chips.insert(2, menu);
+            for (i, (name, _)) in EXPLORE.iter().take(inline).enumerate() {
                 chips.push(
                     chip_with(SharedString::from(format!("chip-{i}")), None, t(name), self.chip == i + 1, cx)
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -681,7 +704,7 @@ impl Render for HomePage {
             .size_full()
             .flex()
             .flex_col()
-            .child(chip_row("home-chips", &self.chip_scroll, chips, cx.entity_id(), cx).py_3().bg(p.pane))
+            .child(chip_row("home-chips", &self.chip_scroll, chips, cx.entity_id(), cx).py_2().bg(p.pane))
             .child(div().mx_6().h(px(1.)).flex_none().bg(p.border))
             .child(liquid::arrive(div().flex_1().min_h_0().w_full().child(scroll_viewport("home-scroll", &self.scroll, body, window, cx)), "home-feed", 1))
     }
