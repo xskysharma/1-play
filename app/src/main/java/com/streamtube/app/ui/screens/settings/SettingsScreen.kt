@@ -460,7 +460,7 @@ private val WINDOW_SIZES = listOf("system" to "Android's own") + com.streamtube.
 private fun playerItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
     val codecs = listOf("auto" to "Automatic", "av1" to "AV1", "vp9" to "VP9", "h264" to "H.264 (AVC)")
     val timeouts = listOf(2, 3, 4, 5, 8)
-    val levels = listOf(0, 1, 2, 3, 4, 5, 7, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100)
+    val levels = (listOf(0, 1, 2, 3, 4, 5, 7, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100) + s.appVolume).distinct().sorted()
     val boosts = listOf(0, 3, 6, 9, 12, 15)
     val caches = listOf(0, 256, 512, 1024, 2048, 4096)
     val miniPlayers = listOf("classic" to "Docked bar (Classic)", "youtube" to "Floating window (YouTube)")
