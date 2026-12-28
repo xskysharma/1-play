@@ -142,7 +142,7 @@ private fun BarPane(glass: Boolean, content: @Composable RowScope.() -> Unit) {
     val dark = StreamTubeTheme.extra.isDark
     Row(
         Modifier.height(44.dp).then(
-            Modifier.background(rim.copy(alpha = if (glass) 0.09f else if (dark) 0.07f else 0.05f), RoundedCornerShape(15.dp)).border(1.dp, rim.copy(alpha = 0.12f), RoundedCornerShape(15.dp))
+            Modifier.background(rim.copy(alpha = if (glass) 0.09f else if (dark) 0.07f else 0.05f), CircleShape).border(1.dp, rim.copy(alpha = 0.12f), CircleShape)
         ).padding(horizontal = 3.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp), content = content,
     )
@@ -177,12 +177,11 @@ private fun TvBarIcon(lens: TvLens, place: TvPlace, chosen: Boolean, modifier: M
     var focused by remember { mutableStateOf(false) }
     val grow = animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = 0.92f, stiffness = 520f), label = "barIcon")
     val ink = androidx.compose.ui.graphics.Color.White
-    // The microphone has the accent's own colour, as on the phone.
     val rest = ink.copy(alpha = 0.92f)
     Box(contentAlignment = Alignment.Center) {
         Box(
             modifier.onFocusChanged { focused = it.isFocused }.lensSpot(lens).graphicsLayer { scaleX = grow.value; scaleY = grow.value }.size(38.dp).clip(CircleShape)
-                .drawBehind { if (chosen && !focused) drawRect(ink.copy(alpha = 0.18f)) }
+                .drawBehind { if (chosen && !focused) drawRoundRect(ink, androidx.compose.ui.geometry.Offset(size.width / 2 - 5.dp.toPx(), size.height - 4.dp.toPx()), androidx.compose.ui.geometry.Size(10.dp.toPx(), 2.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(1.dp.toPx())) }
                 .pressable(onClick = place.open, corner = 19.dp, highlight = false, ring = false).semantics { contentDescription = place.label; selected = chosen },
             contentAlignment = Alignment.Center,
         ) { Icon(place.icon, null, Modifier.size(22.dp), tint = lensInk(focused, rest)) }

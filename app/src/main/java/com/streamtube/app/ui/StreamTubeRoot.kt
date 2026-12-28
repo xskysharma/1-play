@@ -699,7 +699,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         com.streamtube.app.ui.screens.tv.TvBar(
                             before = buildList {
                                 if (inDock) add(place("playing", "Now playing", Icons.Rounded.PlayCircle) { runCatching { dockFocus.requestFocus() } })
-                                add(place("search", "Search", Icons.Rounded.Search) { go(SearchRoute(null)) })
+                                add(place("search", "Search", com.streamtube.app.ui.icons.AppIcons.SearchBold) { go(SearchRoute(null)) })
                                 add(place("voice", "Voice", com.streamtube.app.ui.icons.AppIcons.Voice) { actions.listen() })
                                 add(place("move", "Move channels by QR code", Icons.Rounded.QrCode2) { actions.moveChannels() })
                                 add(place("spare", "Time to spare", Icons.Rounded.HourglassTop) { go(HomeRoute); spare++ })

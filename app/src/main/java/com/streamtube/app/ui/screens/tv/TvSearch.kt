@@ -166,7 +166,7 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
                 else LazyColumn(Modifier.focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Left) board.requestFocus() } }.focusRequester(beside).focusRestorer().focusGroup(), contentPadding = PaddingValues(bottom = 40.dp)) {
                     items(lines, key = { if (it < old.size) "old ${old[it]}" else "new ${fresh[it - old.size]}" }) { i ->
                         val q = if (i < old.size) old[i] else fresh[i - old.size]
-                        TvLine(if (i < old.size) Icons.Outlined.History else Icons.Outlined.Search, q) { go(q) }
+                        TvLine(if (i < old.size) Icons.Outlined.History else com.streamtube.app.ui.icons.AppIcons.SearchBold, q) { go(q) }
                     }
                 }
             } else {
@@ -227,7 +227,7 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
                     keyboard?.show()
                 }
             },
-            confirmButton = { TvPill("Search", icon = Icons.Outlined.Search) { search() } },
+            confirmButton = { TvPill("Search", icon = com.streamtube.app.ui.icons.AppIcons.SearchBold) { search() } },
             dismissButton = { TvPill("Cancel") { close() } },
         )
     }

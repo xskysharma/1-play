@@ -420,6 +420,15 @@ pub fn toggle_theater_mode(cx: &mut App) {
     cx.refresh_windows();
 }
 
+/// Leave theater and either fullscreen mode in a single action.
+pub fn default_player_view(window: &mut Window, cx: &mut App) {
+    exit_fullscreen(window, cx);
+    if store::settings_snapshot().theater_mode {
+        store::update_settings(|settings| settings.theater_mode = false);
+        cx.refresh_windows();
+    }
+}
+
 /// The player fills the whole window (no top bar, sidebar or page) without going
 /// to OS fullscreen, like the "Windowed FullScreen" browser extension.
 pub fn toggle_windowed_fullscreen(window: &mut Window, cx: &mut App) {
@@ -4483,7 +4492,7 @@ impl AppView {
                                 .when(!narrow, |d| d.child(div().text_xs().text_color(p.text2).child("↑  ↓    Enter    Esc"))))
                              .when(waiting, |d| d.child(div().id("search-now").mx_3().my_2().px_3().py_2().rounded(px(14.))
                                 .flex().items_center().gap_3().bg(p.wash(0.16)).cursor_pointer().hover(move |s| s.bg(p.hover))
-                                .child(icon("search").size_5().text_color(p.link))
+                                .child(icon("search").size_5().text_color(p.text))
                                 .child(div().flex_1().min_w_0().truncate().text_color(p.text).child(self.search.read(cx).value().to_string()))
                                 .child(div().text_sm().text_color(p.text2).child("Enter"))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| {
@@ -4559,7 +4568,7 @@ impl AppView {
                 .max_h((vp.height - top - px(16.)).max(px(64.))).rounded(px(26.)))
                 .child(div().flex().flex_none().items_center().px_4().gap_3().h(px(62.))
                     .border_b_1().border_color(p.border)
-                    .child(icon("search").size_5().text_color(p.link))
+                    .child(icon("search").size_5().text_color(p.text))
                     .child(div().flex_1().min_w_0().overflow_hidden().child(Input::new(&self.search).appearance(false).cleanable(true)))
                     .when(!narrow, |d| d.child(liquid::voice_bead("spotlight-mic", 2.375, cx)
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -4659,13 +4668,13 @@ impl AppView {
                     .child(p.pane(div().id("search-btn").flex().flex_1().min_w_0().h(rems(CAPSULE))
                         .rounded_full().items_center().px_3().gap_2().cursor_pointer(), false)
                         .on_click(cx.listener(|this, _, window, cx| this.focus_search(window, cx)))
-                        .child(icon("search").size_4().text_color(p.text2))
+                        .child(icon("search").size(px(18.)).text_color(p.text))
                         .child(div().flex_1().min_w_0().truncate().text_sm().text_color(p.text2)
                             .child(if self.search.read(cx).value().trim().is_empty() {
                                 t("Find a video or channel, or paste a link").to_string()
                             } else { self.search.read(cx).value().to_string() }))
                         .when(roomy, |d| d.child(div().text_xs().text_color(p.text2).child("Ctrl K"))))
-                    .when(!narrow, |d| d.child(icon_button("voice-btn", "mic-wave", cx).size(rems(2.625)).ml_1().on_click(|_, window, cx| window.defer(cx, open_voice)))),
+                    .when(!narrow, |d| d.child(liquid::voice_bead("voice-btn", 2.625, cx).ml_1().on_click(|_, window, cx| window.defer(cx, open_voice)))),
             )
             .child(drag_gap("drag-r").flex_1().min_w(px(8.)))
             .child(
@@ -4954,12 +4963,15 @@ impl AppView {
                     .child(
                         p.float(div().id("bottom-tools").occlude().flex().flex_none().items_center().justify_between().w(px(112.)).h_full().px(px(6.)).rounded(round)).bg(smoke).border_color(white().opacity(0.32))
                             .child(
-                                div().id("b-search").flex().items_center().justify_center().rounded_full().cursor_pointer().hover(|s| s.bg(white().opacity(0.12))).child(icon("search").text_color(white()))
+                                div().id("b-search").flex().items_center().justify_center().cursor_pointer().hover(|s| s.opacity(0.8)).child(icon("search").size(px(23.)).text_color(white()))
                                     .size(px(48.))
                                     .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(t("Search")).build(window, cx))
                                     .on_click(cx.listener(|this, _, window, cx| this.focus_search(window, cx))),
                             )
-                            .child(div().id("b-voice").flex().items_center().justify_center().rounded_full().cursor_pointer().hover(|s| s.bg(white().opacity(0.12))).child(icon("mic-wave").text_color(white())).size(px(48.)).rounded_full().on_click(|_, window, cx| window.defer(cx, open_voice))),
+                            .child(div().id("b-voice").flex().items_center().justify_center().cursor_pointer().hover(|s| s.opacity(0.8))
+                                .child(icon("mic-wave").size(px(23.)).text_color(white())).size(px(48.))
+                                .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(t("Search by voice")).build(window, cx))
+                                .on_click(|_, window, cx| window.defer(cx, open_voice))),
                     )
                     .with_spring("dock-compact", side::spring(if small { 1. } else { 0. }, 0.004), |d, k| {
                         d.max_w(px(584. - 170. * k)).h(px(liquid::BAR_HEIGHT - 12. * k))

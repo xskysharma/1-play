@@ -32,17 +32,11 @@ object AppIcons {
             }
         }
     }
-    val Voice by lazy {
-        icon("Voice") { ink ->
-            line(ink, true) { roundRect(9.5f, 2.5f, 5f, 11f, 2.5f) }
-            line(ink) {
-                moveTo(5.5f, 10.5f); curveTo(5.5f, 19.5f, 18.5f, 19.5f, 18.5f, 10.5f)
-                moveTo(12f, 17.5f); verticalLineTo(21.5f)
-                moveTo(9f, 21.5f); horizontalLineTo(15f)
-            }
-        }
-    }
-    val SearchBold: ImageVector by lazy { search() }
+    val Voice by lazy { voice() }
+    val SearchBold by lazy { search() }
+    // A wider silhouette gives the floating controls contrast over bright video art.
+    internal val VoiceShadow by lazy { voice(3.6f) }
+    internal val SearchShadow by lazy { search(3.6f) }
 }
 
 /** One hand for all of them: round ends, a line of 1.9, and the chosen place filled in. */
@@ -83,9 +77,26 @@ private fun you(filled: Boolean) = icon(if (filled) "YouFilled" else "YouOutline
     line(ink, filled) { moveTo(4.4f, 19.2f); curveTo(5f, 16.4f, 8.1f, 14.6f, 12f, 14.6f); curveTo(15.9f, 14.6f, 19f, 16.4f, 19.6f, 19.2f); curveTo(19.7f, 19.9f, 19.2f, 20.4f, 18.5f, 20.4f); horizontalLineTo(5.5f); curveTo(4.8f, 20.4f, 4.3f, 19.9f, 4.4f, 19.2f); close() }
 }
 
-private fun search() = icon("SearchBold") { ink ->
-    path(stroke = ink, strokeLineWidth = 2.1f, strokeLineCap = StrokeCap.Round) { moveTo(10.8f, 3.8f); arcToRelative(7f, 7f, 0f, isMoreThanHalf = true, isPositiveArc = true, dx1 = 0f, dy1 = 14f); arcToRelative(7f, 7f, 0f, isMoreThanHalf = true, isPositiveArc = true, dx1 = 0f, dy1 = -14f); close() }
-    path(stroke = ink, strokeLineWidth = 2.1f, strokeLineCap = StrokeCap.Round) { moveTo(15.9f, 15.9f); lineTo(20.4f, 20.4f) }
+private fun voice(width: Float = 1.85f) = icon("Voice") { ink ->
+    path(fill = ink, stroke = ink, strokeLineWidth = width) {
+        roundRect(9.6f, 2.9f, 4.8f, 10.5f, 2.4f)
+    }
+    path(stroke = ink, strokeLineWidth = width, strokeLineCap = StrokeCap.Round) {
+        moveTo(5.5f, 10.6f)
+        curveTo(5.5f, 19.3f, 18.5f, 19.3f, 18.5f, 10.6f)
+        moveTo(12f, 17.2f); verticalLineTo(21.2f)
+        moveTo(9.5f, 21.2f); horizontalLineTo(14.5f)
+    }
+}
+
+private fun search(width: Float = 1.9f) = icon("Search") { ink ->
+    path(stroke = ink, strokeLineWidth = width, strokeLineCap = StrokeCap.Round) {
+        moveTo(10.3f, 3f)
+        arcToRelative(7.3f, 7.3f, 0f, true, true, 0f, 14.6f)
+        arcToRelative(7.3f, 7.3f, 0f, true, true, 0f, -14.6f)
+        close()
+        moveTo(15.55f, 15.55f); lineTo(21f, 21f)
+    }
 }
 
 private fun shorts(filled: Boolean): ImageVector =

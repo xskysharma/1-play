@@ -1,12 +1,10 @@
 package com.streamtube.app.ui
 
-import com.streamtube.app.ui.components.smoked
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
-import androidx.compose.ui.draw.shadow
-import com.streamtube.app.ui.components.faceted
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.offset
@@ -16,8 +14,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -35,27 +31,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -66,19 +57,15 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.streamtube.app.R
 import com.streamtube.app.ui.icons.AppIcons
 import com.streamtube.app.ui.components.LiquidPane
-import com.streamtube.app.ui.components.beadAccent
-import com.streamtube.app.ui.components.beadInk
 import com.streamtube.app.ui.components.pressScale
-import com.streamtube.app.ui.theme.StreamTubeTheme
 import dev.chrisbanes.haze.HazeState
 
 /** The bar's own height; [BarGap] is what it keeps from the screen's lower edge as glass. */
 internal val BarHeight = 54.dp
 internal val BarGap = 8.dp
-/** The round button for search and voice, and what it keeps from the bar and the screen's side. */
+/** The tap target for search and voice, and what it keeps from the bar and the screen's side. */
 internal val SeekSize = 50.dp
 internal val SeekWidth = SeekSize
 internal val SeekGap = 12.dp
@@ -189,23 +176,25 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
 /** Two distinct targets. Moving them together keeps voice directly above search. */
 @Composable
 internal fun SeekButtons(away: Boolean, onSearch: () -> Unit, onVoice: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.shadow(4.dp, CircleShape).smoked(CircleShape), verticalArrangement = Arrangement.spacedBy(0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (!away) Lens("Search by voice", true, onVoice) {
-            Icon(com.streamtube.app.ui.icons.AppIcons.Voice, null, Modifier.size(27.dp), tint = Color.White)
-        }
-        Lens("Search", true, onSearch, onVoice) {
-            Icon(AppIcons.SearchBold, null, Modifier.size(26.dp), tint = Color.White)
-        }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (!away) Lens("Search by voice", AppIcons.Voice, AppIcons.VoiceShadow, onVoice)
+        Lens("Search", AppIcons.SearchBold, AppIcons.SearchShadow, onSearch, onVoice)
     }
 }
 
 @Composable
-private fun Lens(label: String, enabled: Boolean, onClick: () -> Unit, onHold: (() -> Unit)? = null, content: @Composable () -> Unit) {
+private fun Lens(label: String, icon: ImageVector, silhouette: ImageVector, onClick: () -> Unit, onHold: (() -> Unit)? = null) {
     val source = remember { MutableInteractionSource() }
     Box(
         Modifier.size(SeekSize).pressScale(source, 0.93f).focusRing()
-            .combinedClickable(interactionSource = source, indication = androidx.compose.material3.ripple(), role = Role.Button, enabled = enabled, onLongClick = onHold, onLongClickLabel = if (onHold != null) "Search by voice" else null, onClick = onClick)
+            .combinedClickable(interactionSource = source, indication = null, role = Role.Button, onLongClick = onHold, onLongClickLabel = if (onHold != null) "Search by voice" else null, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { content() }
+    ) {
+        // Only the glyph casts a shadow. The hit area stays clear over the feed.
+        val mark = Modifier.size(26.dp)
+        Icon(silhouette, null, mark.offset(y = 1.dp).blur(3.dp, BlurredEdgeTreatment.Unbounded), tint = Color.Black.copy(alpha = 0.72f))
+        Icon(silhouette, null, mark, tint = Color.Black.copy(alpha = 0.40f))
+        Icon(icon, null, mark, tint = Color.White)
+    }
 }

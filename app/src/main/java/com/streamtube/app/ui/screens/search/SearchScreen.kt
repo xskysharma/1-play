@@ -258,7 +258,7 @@ fun SearchScreen(initial: String?) {
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .focusClickable(CircleShape, onClick = { vm.input.value = field.text; editing = true })
                     .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Search, "Edit search", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    Icon(com.streamtube.app.ui.icons.AppIcons.SearchBold, "Edit search", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
                     Text(submitted.orEmpty(), Modifier.padding(start = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                 }
                 IconButton(onClick = { actions.listen { go(it) } }) { Icon(com.streamtube.app.ui.icons.AppIcons.Voice, "Search by voice") }
@@ -297,7 +297,7 @@ fun SearchScreen(initial: String?) {
                     Icon(Icons.Filled.Close, "Clear", Modifier.size(20.dp))
                 }
                 IconButton(onClick = { focusManager.clearFocus(); actions.listen { go(it) } }) {
-                    Icon(com.streamtube.app.ui.icons.AppIcons.Voice, "Search by voice", Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                    Icon(com.streamtube.app.ui.icons.AppIcons.Voice, "Search by voice", Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
@@ -332,7 +332,7 @@ private fun Suggestions(vm: SearchViewModel, text: String, onPick: (String) -> U
             item("shortcuts") { SearchStart(vm) }
             if (matchingHistory.isNotEmpty()) item("recent") { SearchHeading("Recent searches") }
         } else if (matchingHistory.isEmpty() && rest.isEmpty()) {
-            item("submit") { SuggestionRow(Icons.Outlined.Search, text.trim(), text, { onPick(text) }, { onFill(text.trim()) }, null) }
+            item("submit") { SuggestionRow(com.streamtube.app.ui.icons.AppIcons.SearchBold, text.trim(), text, { onPick(text) }, { onFill(text.trim()) }, null) }
         }
         if (text.isBlank() && matchingHistory.isNotEmpty()) {
             item("history-chips") {
@@ -344,7 +344,7 @@ private fun Suggestions(vm: SearchViewModel, text: String, onPick: (String) -> U
                 }
             }
         } else items(matchingHistory, key = { "h$it" }) { q -> SuggestionRow(Icons.Outlined.History, q, text, { onPick(q) }, { onFill(q) }, { onDelete(q) }) }
-        if (text.isNotBlank()) items(rest, key = { "s$it" }) { q -> SuggestionRow(Icons.Outlined.Search, q, text, { onPick(q) }, { onFill(q) }, null) }
+        if (text.isNotBlank()) items(rest, key = { "s$it" }) { q -> SuggestionRow(com.streamtube.app.ui.icons.AppIcons.SearchBold, q, text, { onPick(q) }, { onFill(q) }, null) }
       }
     }
 }
