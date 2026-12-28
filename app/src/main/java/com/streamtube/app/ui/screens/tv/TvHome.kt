@@ -157,7 +157,12 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
         }
     } }
     val failed = shelves.isEmpty() && lists.all { it.second.loaded || it.second.error != null }
+    // The dial also uses local Watch Later and history when Home is offline.
+    var sparing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(spare) { if (spare > 0) { sparing = true; onSpared() } }
+    if (sparing) com.streamtube.app.ui.components.SparePanel(vm.homeVideos(), progress) { sparing = false }
     if (failed) return Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        if (!barOnTop) TvPill("Time to spare", Modifier.align(Alignment.TopEnd).padding(top = 26.dp, end = 40.dp).background(MaterialTheme.colorScheme.background.copy(alpha = 0.72f), RoundedCornerShape(21.dp)), Icons.Rounded.HourglassTop) { sparing = true }
         com.streamtube.app.ui.components.ErrorState(lists.firstNotNullOfOrNull { it.second.error } ?: stringResource(R.string.home_empty), onRetry = { tabs.forEach { vm.pager(it).load(refresh = true) } })
     }
 
@@ -231,14 +236,11 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
                 }
             }
         } }
-        var sparing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-        LaunchedEffect(spare) { if (spare > 0) { sparing = true; onSpared() } }
+        if (!barOnTop) TvPill("Time to spare", Modifier.align(Alignment.TopEnd).padding(top = 26.dp, end = 40.dp).background(MaterialTheme.colorScheme.background.copy(alpha = 0.72f), RoundedCornerShape(21.dp)), Icons.Rounded.HourglassTop) { sparing = true }
         // Rows end softly above the video at the foot of the page.
         val wall = LocalTvWallpaper.current
         if (!active && wall != null) TvMelt(wall, androidx.compose.ui.platform.LocalWindowInfo.current.containerSize, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(40.dp))
         else if (!active) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(34.dp).background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))))
-        if (!barOnTop) TvPill("Time to spare", Modifier.align(Alignment.TopEnd).padding(top = 26.dp, end = 40.dp).background(MaterialTheme.colorScheme.background.copy(alpha = 0.72f), RoundedCornerShape(21.dp)), Icons.Rounded.HourglassTop) { sparing = true }
-        if (sparing) com.streamtube.app.ui.components.SparePanel(vm.homeVideos(), progress) { sparing = false }
     }
 }
 
