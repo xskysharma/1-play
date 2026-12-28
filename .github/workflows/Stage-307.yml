@@ -1,0 +1,70 @@
+name: Stage 1-play 3.0.7 desktop packages
+on:
+  push:
+    branches: [publish/oneplay-307-stable]
+    paths: [.github/workflows/Stage-307.yml]
+permissions:
+  actions: read
+  contents: write
+concurrency: publish-oneplay-307
+jobs:
+  stage:
+    if: github.repository == 'xskysharma/1-play' && github.actor == 'xskysharma'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: xskysharma/1-play
+      R: repos/xskysharma/1-play
+      SOURCE: ac91928d65bd6b45f6df7386dcb77ba67c0ece9f
+    steps:
+      - name: Verify the merged source and the draft
+        run: |
+          set -euo pipefail
+          test "$(gh api "$R/releases/latest" --jq .tag_name)" = v3.0.6
+          test "$(gh api "$R/commits/oneplay-300" --jq .sha)" = "$SOURCE"
+          gh api "$R/releases/500743279" | jq -e --arg sha "$SOURCE" '
+            .draft and .tag_name=="v3.0.7" and .target_commitish==$sha and (.assets|length)==0'
+      - name: Verify the build archives and extract the five release files
+        run: |
+          set -euo pipefail
+          fetch() {
+            local run="$1" id="$2" archive="$3" hash="$4"
+            gh api "$R/actions/runs/$run" | jq -e --arg sha "$SOURCE" '
+              .head_sha==$sha and .head_branch=="oneplay-300" and .conclusion=="success"'
+            gh api "$R/actions/artifacts/$id" | jq -e --argjson run "$run" --arg name "BBM-Tube-$archive" '
+              .workflow_run.id==$run and .name==$name and (.expired|not)'
+            gh api "$R/actions/artifacts/$id/zip" > "$archive.zip"
+            echo "$hash  $archive.zip" | sha256sum -c -
+          }
+          fetch 52289120495 18047248117 linux 7ce68815aa12a357817c7af40eb2015349470417bc4b41eed73accbbf3b919cb
+          fetch 52289120581 18046644784 windows 8fcde22d182c55d02fb7c38fc4887f2bb0af40ec8fe553e528279c1057117264
+          mkdir dist
+          for cpu in ARM64 x64; do
+            file="3.0.7-Windows-$cpu-portable.zip"
+            unzip -p windows.zip "BBM-Tube-$file" > "dist/1-play-$file"
+            unzip -tq "dist/1-play-$file"
+            unzip -Z1 "dist/1-play-$file" | grep -Fx 'BBM-Tube/1-play.exe'
+          done
+          unzip -p windows.zip BBM-Tube-Setup-3.0.7.exe > dist/1-play-Setup-3.0.7.exe
+          unzip -p linux.zip BBM-Tube-3.0.7-x86_64.AppImage > dist/1-play-3.0.7-x86_64.AppImage
+          unzip -p linux.zip bbm-tube_3.0.7_amd64.deb > dist/1-play_3.0.7_amd64.deb
+          test "$(dpkg-deb -f dist/*.deb Version)" = 3.0.7
+          file dist/*.exe | grep -F 'PE32'
+          file dist/*.AppImage | grep -F 'ELF'
+          (cd dist && sha256sum 1-play* > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+      - name: Attach only to the existing draft and compare GitHub digests
+        run: |
+          set -euo pipefail
+          gh api "$R/releases/500743279" | jq -e --arg sha "$SOURCE" '
+            .draft and .tag_name=="v3.0.7" and .target_commitish==$sha and (.assets|length)==0'
+          gh release upload v3.0.7 dist/*
+          gh api "$R/releases/500743279" > verified.json
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          draft = json.load(open('verified.json'))
+          assert draft['draft'] and len(draft['assets']) == 6
+          local = {f.name: 'sha256:' + hashlib.file_digest(f.open('rb'), 'sha256').hexdigest()
+                   for f in pathlib.Path('dist').iterdir()}
+          assert local == {a['name']: a['digest'] for a in draft['assets'] if a['state'] == 'uploaded'}
+          PY
