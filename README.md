@@ -12,7 +12,7 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 
 **1-play is an independent YouTube player for Android, Android TV, Windows and Linux.** Follow channels without a Google account, rewind live streams when DVR is available, listen in the background and keep a video above other windows while you work. Your subscriptions can move between devices by QR code over your own Wi-Fi, without a cloud account.
 
-### 1-play 3.0.0 on Android
+### 1-play 3.0.5 on Android
 
 <table>
 <tr>
@@ -21,11 +21,11 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 </tr>
 <tr>
 <td width="50%" valign="top" align="center"><strong>Settings</strong><br><br><img src="docs/images/android-settings.png" width="100%" alt="1-play Android grouped settings"></td>
-<td width="50%" valign="top" align="center"><strong>About</strong><br><br><img src="docs/images/android-about.png" width="100%" alt="1-play Premium Android About page version 3.0.0, designed and developed by Aakash Sharma"></td>
+<td width="50%" valign="top" align="center"><strong>About</strong><br><br><img src="docs/images/android-about.png" width="100%" alt="1-play Premium Android About page version 3.0.0 shown, designed and developed by Aakash Sharma"></td>
 </tr>
 </table>
 
-### 1-play 3.0.0 on Windows and Linux
+### 1-play 3.0.5 on Windows and Linux
 
 <table>
 <tr>
@@ -37,18 +37,19 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 <td width="50%" valign="top" align="center"><strong>Settings</strong><br><br><img src="docs/images/desktop-settings.png" width="100%" alt="1-play desktop General settings with glass theme and accent colour"></td>
 </tr>
 <tr>
-<td colspan="2" align="center"><strong>About</strong><br><br><img src="docs/images/desktop-about.png" width="100%" alt="1-play Premium About page version 3.0.0, designed and developed by Aakash Sharma"></td>
+<td colspan="2" align="center"><strong>About</strong><br><br><img src="docs/images/desktop-about.png" width="100%" alt="1-play Premium About page version 3.0.0 shown, designed and developed by Aakash Sharma"></td>
 </tr>
 </table>
 
 ## What's new in 3.0.5
 
-- Edit a search on Android or TV and press Back to keep your results. On desktop, press **Ctrl+K** to open floating search and **Esc** to close it.
-- Scroll down to shrink the floating phone navigation bar. Scroll up or tap the active tab to expand it.
-- Adjust **App volume** independently of Android, including for Shorts. Change region or content language to refresh Home and Search.
-- Enjoy more compact thumbnails and playback controls, a solid theme option and better recovery from desktop feed errors. The Windows executable is now **1-play.exe**.
+Search without losing your place. Install the matching Android package over 3.0.3 to keep your library.
 
-To upgrade from 3.0.3, use **Settings → About → Check for updates** or install the matching package below over your existing copy.
+- **Android search:** the keyboard steps aside after you search. Tap your query to edit it; Back cancels edits and keeps your results.
+- **Windows and Linux:** press **Ctrl+K** for floating search, suggestions and shortcuts. Press **Esc** to close it.
+- **Floating navigation:** scroll down to shrink it, scroll up or tap the current tab to expand it.
+- **Playback and layout:** independent App volume including Shorts, tighter thumbnails, slimmer fullscreen controls and a solid-panel option with Glass theme off.
+- **Region and language:** choose both in Settings; Home and Search refresh when they change.
 
 ## Move your subscriptions
 
