@@ -16,12 +16,12 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 
 <table>
 <tr>
-<td width="50%" valign="top" align="center"><strong>Home</strong><br><br><img src="docs/images/android-home-307.jpg" width="100%" alt="1-play 3.0.8 Android Home with Continue watching"></td>
-<td width="50%" valign="top" align="center"><strong>Links</strong><br><br><img src="docs/images/android-links-307.jpg" width="100%" alt="1-play 3.0.8 Android Links"></td>
+<td width="50%" valign="top" align="center"><strong>Home</strong><br><br><img src="docs/images/android-home-308.jpg" width="100%" alt="1-play 3.0.8 Android Home with Continue watching"></td>
+<td width="50%" valign="top" align="center"><strong>Download quality</strong><br><br><img src="docs/images/android-download-308.jpg" width="100%" alt="1-play 3.0.8 Android Download quality"></td>
 </tr>
 <tr>
-<td width="50%" valign="top" align="center"><strong>Search</strong><br><br><img src="docs/images/android-search-307.jpg" width="100%" alt="1-play 3.0.8 Android Search"></td>
-<td width="50%" valign="top" align="center"><strong>Downloads</strong><br><br><img src="docs/images/android-downloads-307.jpg" width="100%" alt="1-play 3.0.8 Android Downloads"></td>
+<td width="50%" valign="top" align="center"><strong>Settings</strong><br><br><img src="docs/images/android-settings-308.jpg" width="100%" alt="1-play 3.0.8 Android Settings"></td>
+<td width="50%" valign="top" align="center"><strong>About Version 3.0.8</strong><br><br><img src="docs/images/android-about-308.jpg" width="100%" alt="1-play 3.0.8 Android About Version 3.0.8"></td>
 </tr>
 </table>
 
@@ -49,7 +49,7 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 - **Closing the app.** Back from the Android main screen or swiping 1-play away from Recents stops playback. On TV, confirm the exit with Back. On Windows, Close exits even when Minimise to tray is enabled. Use Minimise to keep listening.
 - **Settings and downloads.** Monochrome category icons and a matching download tray replace the coloured tiles. Search and microphone buttons use white symbols on dark controls.
 - **Android TV.** Choose **Settings → TV screen → Small window → Keep playing on Back**. Turn it off to stop playback when leaving a video. Leave it on to keep watching in the small window. The top bar also has a darker finish.
-- **1-play branding.** Windows uses a new notification identity. New Android downloads and screenshots use 1-play folders. Existing files stay in place.
+- **1-play branding.** Windows uses a new notification identity. New Android About Version 3.0.8 and screenshots use 1-play folders. Existing files stay in place.
 - **Windows and Linux.** Collapse the sidebar to use the floating bar on a wide window. Scrolling shrinks the bar and hides its labels. The app uses fewer thumbnail workers on CPUs with fewer cores and limits memory allocated when decoding still images.
 
 - **Restricted mode.** Turn it on under Feed & content on Android or Content filters on desktop. 1-play requests filtered results and checks for a positive family-safe rating before starting YouTube streams. Unrated videos may be blocked. Mature thumbnails and saved files can still appear. Anyone with access to settings can change the switch. No birth date is required.
