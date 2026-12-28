@@ -1,0 +1,72 @@
+name: Publish 1-play 3.0.5
+on:
+  push:
+    branches: [publish/oneplay-305-stable]
+    paths: [.github/workflows/Publish-305.yml]
+permissions:
+  actions: read
+  contents: write
+concurrency: publish-oneplay-305
+jobs:
+  release:
+    if: github.repository == 'xskysharma/1-play' && github.actor == 'xskysharma'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: xskysharma/1-play
+      R: repos/xskysharma/1-play
+      SOURCE: 65e135963cc3b8f72ea424cefda61a2aa9818883
+    steps:
+      - name: Publish verified packages
+        run: |
+          set -euo pipefail
+          test "$(gh api "$R/releases/latest" --jq .tag_name)" = v3.0.3
+          test "$(gh api "$R/commits/oneplay-300" --jq .sha)" = "$SOURCE"
+          for id in 52201238380 52201238420 52201238374; do
+            gh api "$R/actions/runs/$id" | jq -e --arg sha "$SOURCE" '.head_sha==$sha and .conclusion=="success"'
+          done
+          rid=500210591
+          gh api "$R/releases/$rid" > release.json
+          jq -e --arg sha "$SOURCE" '.draft and .tag_name=="v3.0.5" and .target_commitish==$sha and (.assets|length)==7' release.json
+          mkdir dist
+          gh api "$R/releases/assets/955474016" -H "Accept: application/octet-stream" > "dist/1-play-3.0.5-Windows-ARM64-portable.zip"
+          gh api "$R/releases/assets/955474023" -H "Accept: application/octet-stream" > "dist/1-play-3.0.5-Windows-x64-portable.zip"
+          gh api "$R/releases/assets/955474019" -H "Accept: application/octet-stream" > "dist/1-play-3.0.5-x86_64.AppImage"
+          gh api "$R/releases/assets/955474017" -H "Accept: application/octet-stream" > "dist/1-play-Setup-3.0.5.exe"
+          gh api "$R/releases/assets/955474018" -H "Accept: application/octet-stream" > "dist/1-play_3.0.5_amd64.deb"
+          gh api "$R/releases/assets/955486333" -H "Accept: application/octet-stream" > "dist/1-play-3.0.5.apk"
+          gh api "$R/releases/assets/955487229" -H "Accept: application/octet-stream" > "dist/1-play-Android-TV-3.0.5.apk"
+          cd dist
+          sdk=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for name in 1-play-3.0.5.apk 1-play-Android-TV-3.0.5.apk; do
+            package=app.bbmtube.player
+            if [[ "$name" == *Android-TV* ]]; then package=app.bbmtube.tv; fi
+            "$sdk/zipalign" -c -P 16 4 "$name"
+            "$sdk/aapt2" dump badging "$name" > ../badging.txt
+            grep -F "package: name='$package' versionCode='305' versionName='3.0.5'" ../badging.txt
+            "$sdk/apksigner" verify --print-certs "$name" | grep -F 'certificate SHA-256 digest: ffa386eedfb46e2431ec1b3be727c57a66ee3ecbf636c5b4039051adb5edb5ba'
+          done
+          sha256sum -c - <<'HASH'
+          f2c2658b4de0a20e22c2520fe976a85789a3ef4a887dec439408285488e8a0fd  1-play-3.0.5-Windows-ARM64-portable.zip
+          01cee7540948a2055b1980db6e479b3eb42ca8623f3e195d9ebc811c4b010484  1-play-3.0.5-Windows-x64-portable.zip
+          aafb4375d80e8f5374f9c399b7c7ced4f975c3915fe68bff39209b849a06376e  1-play-3.0.5-x86_64.AppImage
+          a5efaeed8f22888c3276ff3b432eb359d67d0dc403dbf49bc6528c18e714250d  1-play-Setup-3.0.5.exe
+          664ef89db57ab5f65f187acec55d1468c18e93c02efd3c6d18015c10e1bcce42  1-play_3.0.5_amd64.deb
+          1c1fd3801673ab3db2e1e2bdba4d9418f28b2db8a5c2cde7067f0047d9e57ed6  1-play-3.0.5.apk
+          a98d10edcba88d7242ee8643b2e8d44ee2c0f6923ee4f54431201b189f0837b5  1-play-Android-TV-3.0.5.apk
+          HASH
+          sha256sum 1-play* > SHA256SUMS.txt
+          test "$(wc -l < SHA256SUMS.txt)" = 7
+          gh release upload v3.0.5 SHA256SUMS.txt
+          gh api "$R/releases/$rid" > ../verified.json
+          python3 - <<'PY'
+          import json,hashlib,pathlib
+          r=json.load(open('../verified.json'))
+          assert r['draft'] and len(r['assets'])==8
+          for a in r['assets']:
+              assert a['state']=='uploaded' and a['digest']=='sha256:'+hashlib.file_digest(pathlib.Path(a['name']).open('rb'),'sha256').hexdigest()
+          PY
+          test "$(gh api "$R/releases/latest" --jq .tag_name)" = v3.0.3
+          gh api "$R/releases/$rid" -X PATCH -F draft=false -F prerelease=false -f make_latest=true --jq .html_url
+          gh api "$R/releases/latest" | jq -e '.id==500210591 and (.assets|length)==8 and .tag_name=="v3.0.5"'
