@@ -1,0 +1,64 @@
+name: Stage 1-play 3.0.5
+on:
+  push:
+    branches: [publish/oneplay-305-stable]
+    paths: [.github/workflows/Stage-305.yml]
+permissions:
+  actions: read
+  contents: write
+concurrency: publish-oneplay-305
+jobs:
+  release:
+    if: github.repository == 'xskysharma/1-play' && github.actor == 'xskysharma'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: xskysharma/1-play
+      R: repos/xskysharma/1-play
+      SOURCE: 65e135963cc3b8f72ea424cefda61a2aa9818883
+    steps:
+      - name: Stage verified packages
+        run: |
+          set -euo pipefail
+          test "$(gh api "$R/releases/latest" --jq .tag_name)" = v3.0.3
+          test "$(gh api "$R/commits/oneplay-300" --jq .sha)" = "$SOURCE"
+          for id in 52167705008 52167705033 52167705030; do
+            gh api "$R/actions/runs/$id" | jq -e '.head_sha=="f00b1275adaea4495727ee09d9c1dc2b9c53ce6d" and .conclusion=="success"'
+          done
+          test "$(gh api "$R/commits/$SOURCE" --jq .commit.tree.sha)" = "$(gh api "$R/commits/f00b1275adaea4495727ee09d9c1dc2b9c53ce6d" --jq .commit.tree.sha)"
+          mkdir dist
+          gh run download 52167705008 -n BBM-Tube-linux -D linux
+          gh run download 52167705033 -n BBM-Tube-windows -D windows
+          for name in Windows-x64-portable.zip Windows-ARM64-portable.zip; do
+            cp "windows/BBM-Tube-3.0.5-$name" "dist/1-play-3.0.5-$name"
+            unzip -Z1 "dist/1-play-3.0.5-$name" | grep -F '/1-play.exe'
+          done
+          cp windows/BBM-Tube-Setup-3.0.5.exe dist/1-play-Setup-3.0.5.exe
+          cp linux/BBM-Tube-3.0.5-x86_64.AppImage dist/1-play-3.0.5-x86_64.AppImage
+          cp linux/bbm-tube_3.0.5_amd64.deb dist/1-play_3.0.5_amd64.deb
+          cat > notes.md <<'NOTES'
+          ## Search without losing your place
+          
+          - On Android, the keyboard and bottom editor step aside after you search. Tap your query to edit it. Back cancels edits and keeps your results. Android TV also restores focus to the results.
+          - On Windows and Linux, press **Ctrl+K** for floating search, suggestions and shortcuts. Press **Esc** to close it.
+          - Scroll down on your phone to shrink the floating navigation bar. Scroll up or tap the current tab to expand it.
+          
+          ## Playback and layout
+          
+          - Adjust **App volume** independently of Android volume, including for Shorts.
+          - See more of your feed with tighter thumbnail spacing, a smaller Continue watching row and slimmer fullscreen controls.
+          - Turn off Glass theme for solid panels. The desktop sidebar groups navigation, and the Windows executable is now **1-play.exe**.
+          - Choose a region and content language in Settings. Home and Search refresh when these change. Recommendations can still reflect your viewing history.
+          - Desktop Home and Search recover from more loading errors. Home cache writes run in the background.
+          
+          ## Choose your download
+          
+          - Android phone or tablet · **1-play-3.0.5.apk**
+          - Android TV or Google TV · **1-play-Android-TV-3.0.5.apk**
+          - Windows · **1-play-Setup-3.0.5.exe** or the x64 or ARM64 portable ZIP
+          - Linux · AMD64 DEB or x86_64 AppImage
+          
+          Install the matching Android package over 3.0.3 to keep your library. Package checksums are in **SHA256SUMS.txt**.
+          NOTES
+          gh release create v3.0.5 --target "$SOURCE" --draft --title '1-play 3.0.5' --notes-file notes.md dist/*
