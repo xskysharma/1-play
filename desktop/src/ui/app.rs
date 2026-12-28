@@ -5074,7 +5074,15 @@ impl AppView {
             .px_2p5()
             .pt_2p5()
             .pb_4()
-            .child(heading("Browse"))
+            .child(heading("Browse").id("sidebar-search").pr_2().justify_between().rounded(px(12.))
+                .cursor_pointer().hover(move |s| s.bg(p.hover).text_color(p.text))
+                .child(div().flex().items_center().gap_1().child(icon("search").size_4().text_color(p.text2))
+                    .child(div().text_xs().text_color(p.text2).child("Ctrl K")))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.drawer_open = false;
+                    this.close_fly(cx);
+                    this.focus_search(window, cx);
+                })))
             .child(entry("s-home", "home", "Home", Route::Home, route == Route::Home, cx))
             .when(!s.hide_shorts, |d| d.child(entry("s-shorts", "shorts", "Shorts", Route::Shorts(None), matches!(route, Route::Shorts(_)), cx)));
         let active = route == Route::Subscriptions;
@@ -5097,7 +5105,15 @@ impl AppView {
                 None,
                 cx,
             ))
-            .child(entry("s-hist", "history", "History", Route::History, route == Route::History, cx))
+            .child({
+                let y = at.get();
+                let active = route == Route::History;
+                let preview = !over_page && !crate::incognito::active();
+                let item = row("s-hist".into(), ic("history", active), t("History").to_string(), active,
+                    preview.then_some(FlyKind::History), cx)
+                    .when(preview, |d| d.child(fly_arrow(FlyKind::History, y, active, cx)));
+                Self::bind_sidebar_nav(item, Route::History, None, cx)
+            })
             .child(entry("s-pl", "playlists", "Playlists", Route::Library, route == Route::Library, cx));
         let incognito = crate::incognito::active();
         let SidebarData { playlists, subs, .. } = if incognito {
@@ -5137,7 +5153,7 @@ impl AppView {
             col = col.child(list);
         }
         if !subs.is_empty() {
-            const SHOWN: usize = 7;
+            const SHOWN: usize = 4;
             col = col.child(sep()).child(
                 div()
                     .flex()

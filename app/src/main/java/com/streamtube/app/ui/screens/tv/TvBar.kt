@@ -92,7 +92,7 @@ internal fun TvBar(
         fun Modifier.at(key: String) = if (key == current) focusRequester(here) else this
         Row(
             // One pane of glass across the top, and one light that glides along it.
-            Modifier.padding(start = edgeX + 22.dp, end = edgeX + 22.dp, top = edgeY + 9.dp).fillMaxWidth().height(52.dp).then(if (glass) Modifier.tvGlass(CircleShape, over = true) else Modifier)
+            Modifier.padding(start = edgeX + 22.dp, end = edgeX + 22.dp, top = edgeY + 9.dp).fillMaxWidth().height(52.dp).then(if (glass) Modifier.tvGlass(RoundedCornerShape(18.dp), over = true) else Modifier)
                 .lensHost(lens).padding(horizontal = 18.dp).fits(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -142,7 +142,7 @@ private fun BarPane(glass: Boolean, content: @Composable RowScope.() -> Unit) {
     val dark = StreamTubeTheme.extra.isDark
     Row(
         Modifier.height(44.dp).then(
-            if (glass) Modifier else Modifier.background(rim.copy(alpha = if (dark) 0.07f else 0.05f), CircleShape).border(1.dp, com.streamtube.app.ui.components.glassRim(dark, StreamTubeTheme.extra.glow.last()), CircleShape)
+            Modifier.background(rim.copy(alpha = if (glass) 0.09f else if (dark) 0.07f else 0.05f), RoundedCornerShape(15.dp)).border(1.dp, rim.copy(alpha = 0.12f), RoundedCornerShape(15.dp))
         ).padding(horizontal = 3.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp), content = content,
     )
@@ -175,7 +175,7 @@ private fun TvBarName(lens: TvLens, p: TvPlace, chosen: Boolean, modifier: Modif
 @Composable
 private fun TvBarIcon(lens: TvLens, place: TvPlace, chosen: Boolean, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
-    val grow = animateFloatAsState(if (focused) 1.06f else 1f, spring(dampingRatio = 0.7f, stiffness = 520f), label = "barIcon")
+    val grow = animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = 0.92f, stiffness = 520f), label = "barIcon")
     val ink = MaterialTheme.colorScheme.onSurface
     // The microphone has the accent's own colour, as on the phone.
     val rest = if (place.key == "voice") MaterialTheme.colorScheme.primary else ink.copy(alpha = 0.92f)

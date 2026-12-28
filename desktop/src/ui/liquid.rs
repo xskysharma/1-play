@@ -4,11 +4,11 @@
 use super::*;
 
 /// Panes that hold a whole part of the window: the sidebar, dialogs.
-pub const PANE_RADIUS: f32 = 28.;
+pub const PANE_RADIUS: f32 = 20.;
 /// Cards on a page, and lists that open over it.
 pub const CARD_RADIUS: f32 = 22.;
 /// What is chosen inside a pane.
-pub const LENS_RADIUS: f32 = 16.;
+pub const LENS_RADIUS: f32 = 12.;
 /// Free space around a floating pane.
 pub const GAP: f32 = 10.;
 /// Height of the bar at the foot of a narrow window, as on the phone.
@@ -71,11 +71,11 @@ pub fn within_glass([mut r, mut g, mut b]: [f32; 3], dark: bool) -> [f32; 3] {
 pub fn veil_strength(look: &str) -> f32 {
     match look {
         "clear" => VEIL_CLEAR,
-        "solid" => 0.82,
-        _ => 0.54,
+        "solid" => 0.91,
+        _ => 0.72,
     }
 }
-const VEIL_CLEAR: f32 = 0.38;
+const VEIL_CLEAR: f32 = 0.54;
 
 fn edge(color: Hsla, x: f32, y: f32) -> BoxShadow {
     BoxShadow { color, offset: point(px(x), px(y)), blur_radius: px(0.), spread_radius: px(0.), inset: true }

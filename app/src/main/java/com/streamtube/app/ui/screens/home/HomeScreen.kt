@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -57,7 +58,17 @@ import com.streamtube.app.ui.ListState
 import com.streamtube.app.ui.LocalContainer
 import com.streamtube.app.ui.LocalSettings
 import com.streamtube.app.ui.Pager
-import com.streamtube.app.ui.components.ChipRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import com.streamtube.app.ui.components.ContentItemRow
 import com.streamtube.app.ui.components.ErrorState
 import com.streamtube.app.ui.components.HideOnScrollScaffold
@@ -273,7 +284,7 @@ fun HomeScreen() {
     HideOnScrollScaffold(header = {
         Column {
             MainTopBar()
-            ChipRow(tabs.map { stringResource(it.label) }, selected, { selected = it }, Modifier.padding(top = 3.dp, bottom = 8.dp), icons = tabs.map { it.icon }, before = { com.streamtube.app.ui.components.SparePill { sparing = true } })
+            HomeTools(tabs, selected, { selected = it }, { vm.pager(tab).load(refresh = true) }, { sparing = true })
         }
     }) { padding ->
         AnimatedContent(
@@ -301,6 +312,58 @@ fun HomeScreen() {
                 shelfShorts = t == HomeTab.ForYou,
                 unfinished = if (t == HomeTab.ForYou) unfinished else emptyList(),
             )
+        }
+    }
+}
+
+/** Keep the two primary feeds visible. The menu is anchored to the selected topic. */
+@Composable
+private fun HomeTools(tabs: List<HomeTab>, current: Int, choose: (Int) -> Unit, refresh: () -> Unit, spare: () -> Unit) {
+    val colours = MaterialTheme.colorScheme
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(Modifier.weight(1f), shape = RoundedCornerShape(17.dp), color = colours.surfaceContainerHigh) {
+            Row(Modifier.padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                tabs.take(2).forEachIndexed { i, tab ->
+                    val active = current == i
+                    Surface(Modifier.weight(if (i == 0) 0.75f else 1.5f)
+                        .pressable(onClick = { if (active) refresh() else choose(i) }, corner = 14.dp,
+                            role = androidx.compose.ui.semantics.Role.Tab).semantics { selected = active },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (active) colours.surface else colours.surfaceContainerHigh,
+                        shadowElevation = if (active) 2.dp else 0.dp) {
+                        Box(Modifier.height(44.dp), contentAlignment = Alignment.Center) {
+                            Text(stringResource(tab.label), Modifier.padding(horizontal = 5.dp),
+                                style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+        Box {
+            Surface(Modifier.pressable(onClick = { open = true }, corner = 16.dp),
+                color = if (current >= 2) colours.primaryContainer else colours.surfaceContainerHigh,
+                shape = RoundedCornerShape(16.dp)) {
+                Row(Modifier.height(48.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (current >= 2) Text(stringResource(tabs[current].label), Modifier.widthIn(max = 88.dp),
+                        style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    else Icon(Icons.Outlined.Explore, null)
+                    Icon(Icons.Rounded.KeyboardArrowDown, "Home menu")
+                }
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(20.dp)) {
+                DropdownMenuItem(text = { Text("Refresh") }, leadingIcon = { Icon(Icons.Rounded.Refresh, null) },
+                    onClick = { open = false; refresh() })
+                DropdownMenuItem(text = { Text("Time to spare") }, onClick = { open = false; spare() })
+                if (tabs.size > 2) androidx.compose.material3.HorizontalDivider()
+                tabs.forEachIndexed { i, tab ->
+                    if (i >= 2) DropdownMenuItem(text = { Text(stringResource(tab.label)) },
+                        trailingIcon = { if (i == current) Icon(Icons.Rounded.Check, null) },
+                        onClick = { open = false; if (i == current) refresh() else choose(i) })
+                }
+            }
         }
     }
 }
@@ -381,14 +444,14 @@ private fun LazyGridScope.videoItems(items: List<ContentItem>, progress: Map<Str
 
 /** Continue watching: a row of the videos left part of the way, each going on where it stopped. */
 @Composable
-private fun ContinueShelf(videos: List<VideoItem>, progress: Map<String, Float>) = Column(Modifier.padding(bottom = 16.dp)) {
+private fun ContinueShelf(videos: List<VideoItem>, progress: Map<String, Float>) = Column(Modifier.padding(bottom = 10.dp)) {
     val actions = com.streamtube.app.ui.LocalActions.current
     com.streamtube.app.ui.components.SectionHeader(stringResource(R.string.home_continue))
     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items(videos.size, key = { videos[it].id }) { i ->
             val v = videos[i]
-            val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
-            Column(Modifier.width(184.dp).pressable(onClick = { actions.playVideo(v) }, onLongClick = { actions.showVideoMenu(v) }, sink = 0.97f, corner = 14.dp)) {
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+            Column(Modifier.width(172.dp).pressable(onClick = { actions.playVideo(v) }, onLongClick = { actions.showVideoMenu(v) }, sink = 0.97f, corner = 18.dp)) {
                 com.streamtube.app.ui.components.VideoThumbnail(v, Modifier.fillMaxWidth(), shape = shape, progress = progress[v.id] ?: 0f)
                 Text(v.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp))
                 Text(v.channelName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
