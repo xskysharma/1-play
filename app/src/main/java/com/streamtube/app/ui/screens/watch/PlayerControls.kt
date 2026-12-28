@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.watch
 
+import androidx.compose.material.icons.outlined.AspectRatio
 import android.app.Activity
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
@@ -170,6 +171,8 @@ fun PlayerControls(
     state: PlayerState,
     fullscreen: Boolean,
     onToggleFullscreen: () -> Unit,
+    stretched: Boolean = false,
+    onStretch: () -> Unit = {},
     onCollapse: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenChapters: () -> Unit,
@@ -632,6 +635,13 @@ fun PlayerControls(
                             passed()
                             line(Modifier.weight(1f).padding(horizontal = 10.dp))
                             length()
+                            if (fullscreen && !state.audioOnly) {
+                                GlassButton(androidx.compose.material.icons.Icons.Outlined.AspectRatio,
+                                    if (stretched) "Fit video" else "Stretch fullscreen", 40.dp, glass = false, bead = 32.dp) {
+                                    interaction++
+                                    onStretch()
+                                }
+                            }
                             if (compactTools) {
                                 GlassButton(Icons.Rounded.KeyboardArrowDown, "Show more controls", 40.dp, glass = false, bead = 32.dp) {
                                     expandedTools = true

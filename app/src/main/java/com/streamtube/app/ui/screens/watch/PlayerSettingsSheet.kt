@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Loop
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Equalizer
 import androidx.compose.material.icons.outlined.GraphicEq
@@ -71,7 +72,7 @@ import com.streamtube.app.player.SoundPreset
 import com.streamtube.app.util.Format
 import com.streamtube.app.util.speed
 
-private enum class Page { Main, Quality, Speed, Captions, Translate, Audio, Boost, Equaliser, Sleep }
+private enum class Page { Main, Cast, Quality, Speed, Captions, Translate, Audio, Boost, Equaliser, Sleep }
 
 /** The player's gear menu: quality, speed, captions, audio track, loop, sleep timer... */
 @Composable
@@ -119,8 +120,14 @@ fun PlayerSettingsSheet(
         ) { p ->
             Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(top = if (isLandscape) 6.dp else 0.dp, bottom = if (isLandscape) 6.dp else 12.dp)) {
                 when (p) {
+                    Page.Cast -> {
+                        Header("Cast to 1-play", isLandscape) { page = Page.Main }
+                        if (videoId != null) com.streamtube.app.ui.transfer.CastPanel(manager, videoId, onDismiss)
+                    }
                     Page.Main -> {
                         AppVolume(manager, settings.appVolume) { set(K.appVolume, it) }
+                        if (!com.streamtube.app.ui.LocalTelevision.current && videoId != null && Regex("[A-Za-z0-9_-]{11}").matches(videoId))
+                            MenuRow(Icons.Outlined.Cast, "Cast to 1-play", "TV or desktop", isLandscape) { page = Page.Cast }
                         if (!state.audioOnly && state.qualities.isNotEmpty()) MenuRow(Icons.Outlined.Tune, "Quality", state.qualitySummary, isLandscape) { page = Page.Quality }
                         if (state.current?.isLive != true) MenuRow(Icons.Outlined.Speed, "Playback speed", if (state.speed == 1f) "Normal" else Format.speed(state.speed), isLandscape) { page = Page.Speed }
                         MenuRow(Icons.Outlined.ClosedCaption, "Captions", state.captions.firstOrNull { it.id == state.selectedCaption }?.label ?: if (state.captions.isEmpty()) "Unavailable" else "Off", isLandscape) {

@@ -23,8 +23,8 @@ import kotlinx.coroutines.launch
 /** Hand-wired dependencies shared by the whole app. */
 class AppContainer(val context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val appliedLocale = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, String>?>(null)
-    val contentLocale: kotlinx.coroutines.flow.StateFlow<Pair<String, String>?> = appliedLocale
+    private val appliedLocale = kotlinx.coroutines.flow.MutableStateFlow<Triple<String, String, Boolean>?>(null)
+    val contentLocale: kotlinx.coroutines.flow.StateFlow<Triple<String, String, Boolean>?> = appliedLocale
     val settings = SettingsRepository(context, scope)
     val db = AppDatabase.build(context)
     val youtube = YouTubeRepository()
@@ -58,7 +58,12 @@ class AppContainer(val context: Context) {
     init {
         // Before anything is requested, so that nothing goes around a proxy at start.
         NetworkOptions.use(settings.current)
-        com.streamtube.app.data.innertube.InnerTube.restricted = settings.current.restrictedMode
+        val initial = settings.current
+        com.streamtube.app.data.innertube.InnerTube.apply {
+            restricted = initial.restrictedMode
+            language = initial.contentLanguage.ifBlank { java.util.Locale.getDefault().language.ifBlank { "en" } }
+            region = initial.region.ifBlank { java.util.Locale.getDefault().country.ifBlank { "US" } }
+        }
         scope.launch {
             settings.settings.map { it.restrictedMode }.distinctUntilChanged().collect { enabled ->
                 val api = com.streamtube.app.data.innertube.InnerTube
@@ -125,11 +130,11 @@ class AppContainer(val context: Context) {
             })
         }
         scope.launch {
-            settings.settings.map { it.contentLanguage to it.region }.distinctUntilChanged().collect { (lang, region) ->
+            settings.settings.map { Triple(it.contentLanguage, it.region, it.restrictedMode) }.distinctUntilChanged().collect { (lang, region, restricted) ->
                 youtube.setLocale(lang, region)
-                com.streamtube.app.data.innertube.InnerTube.language = lang.ifBlank { java.util.Locale.getDefault().language }
+                com.streamtube.app.data.innertube.InnerTube.language = lang.ifBlank { java.util.Locale.getDefault().language.ifBlank { "en" } }
                 com.streamtube.app.data.innertube.InnerTube.region = region.ifBlank { java.util.Locale.getDefault().country.ifBlank { "US" } }
-                appliedLocale.value = lang to region
+                appliedLocale.value = Triple(lang, region, restricted)
             }
         }
         scope.launch {

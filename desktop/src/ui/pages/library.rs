@@ -358,9 +358,16 @@ impl Render for HistoryPage {
         let p = pal(cx);
         let s = store::settings_snapshot();
         let q = self.filter.read(cx).value().to_string();
+        if self.device.as_ref().is_some_and(|(query, _, _, _)| query != &q) {
+            self.device = None;
+            self.limit = 100;
+            self.scroll.set_offset(gpui_kit::point(px(0.), px(0.)));
+        }
         if near_bottom(&self.scroll, 800.0) {
             match self.tab {
-                HistTab::Device => self.limit += 100,
+                // A short or exhausted list can stay near the bottom on every frame.
+                HistTab::Device if self.device.as_ref().is_some_and(|(_, limit, _, entries)|
+                    *limit == self.limit && entries.len() == *limit) => self.limit = self.limit.saturating_add(100),
                 HistTab::Account if !self.yt_loading_more && self.yt_cont.is_some() => {
                     self.yt_loading_more = true;
                     cx.defer_in_entity(|t, cx| t.load_more_yt(cx));
@@ -558,12 +565,14 @@ fn group_by_day<'a>(rows: impl IntoIterator<Item = (Option<&'a str>, bool)>) -> 
 fn day_list(prefix: &str, rows: Vec<HistRow>, shelves: &mut HashMap<String, Shelf>, view_w: f32, window: &mut Window, cx: &mut Context<HistoryPage>) -> Div {
     let p = pal(cx);
     let mut list = div().flex().flex_col().gap_4();
-    for group in group_by_day(rows.iter().map(|row| (row.day.as_deref(), row.short))) {
+    // History can contain several visits to the same video, even within a
+    // single day. Give nested card controls a distinct GPUI state scope.
+    for (day_index, group) in group_by_day(rows.iter().map(|row| (row.day.as_deref(), row.short))).into_iter().enumerate() {
         if !group.day.is_empty() {
             list = list.child(div().pt_4().text_lg().font_weight(FontWeight::BOLD).text_color(p.text).child(group.day.clone()));
         }
         if !group.shorts.is_empty() {
-            let key = format!("{prefix}{}", group.day);
+            let key = format!("{prefix}{day_index}-{}", group.day);
             let shelf = shelves.entry(key.clone()).or_default();
             let shorts = group.shorts.iter().map(|&i| &rows[i]).collect();
             list = list.child(shorts_shelf(key, shorts, shelf, view_w, window, cx).when(!group.videos.is_empty(), |d| d.pb_4().border_b_1().border_color(p.border)));
@@ -573,6 +582,7 @@ fn day_list(prefix: &str, rows: Vec<HistRow>, shelves: &mut HashMap<String, Shel
             let id = row.video.id.clone();
             list = list.child(
                 div()
+                    .id(SharedString::from(format!("history-{prefix}-{day_index}-{i}-{id}")))
                     .flex()
                     .items_start()
                     .gap_2()
@@ -617,7 +627,7 @@ fn shorts_shelf(key: String, rows: Vec<&HistRow>, shelf: &mut Shelf, view_w: f32
                     let _ = page.update(cx, |this, cx| this.remove(kind, id.clone(), cx));
                 })
             }).into_iter().collect();
-            slot.child(shorts_card_with(&as_short(row.video), px(SHORT_W), extra, cx)).into_any_element()
+            slot.id(("visit", i)).child(shorts_card_with(&as_short(row.video), px(SHORT_W), extra, cx)).into_any_element()
         })
         .collect();
     let arrow = |right: bool| {

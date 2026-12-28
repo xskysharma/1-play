@@ -339,6 +339,7 @@ private fun CommentRow(c: WebComment, row: CommentRowActions, small: Boolean = f
     val actions = LocalActions.current
     val context = LocalContext.current
     val mine = row.isMine(c)
+    val tv = com.streamtube.app.ui.LocalTelevision.current
     val channelUrl = c.authorChannelId?.let(Items::channelUrl)
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 10.dp, bottom = 2.dp)) {
         Avatar(c.authorAvatar, if (small) 24.dp else 32.dp, name = c.author, onClick = { channelUrl?.let { actions.openChannel(it, c.author) } })
@@ -361,9 +362,12 @@ private fun CommentRow(c: WebComment, row: CommentRowActions, small: Boolean = f
             Spacer(Modifier.height(2.dp))
             if (c.text.isNotEmpty()) {
                 Text(
-                    rememberRichText(c.text, false, row.onLink), style = MaterialTheme.typography.bodyMedium,
-                    maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.animateContentSize().clickable { expanded = !expanded },
+                    rememberRichText(c.text, false, row.onLink),
+                    style = if (tv) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = if (expanded) Int.MAX_VALUE else if (tv) 9 else 5, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.animateContentSize().focusClickable(RoundedCornerShape(8.dp), onClick = { expanded = !expanded })
+                        .padding(if (tv) 6.dp else 0.dp),
                 )
             }
             c.image?.let { (url, ratio) ->

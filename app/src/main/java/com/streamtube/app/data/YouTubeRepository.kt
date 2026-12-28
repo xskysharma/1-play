@@ -110,9 +110,13 @@ class YouTubeRepository {
         PagedResult(more.items.mapNotNull(::mapItem), more.nextPage)
     }
 
+    private fun contentKey(id: String) = with(com.streamtube.app.data.innertube.InnerTube) {
+        "$language/$region/$restricted/$id"
+    }
+
     fun cachedDetails(id: String): VideoDetails? = synchronized(detailsCache) {
         // A new upload gets its larger sizes, 4K last, in the hours after it appears: its list is soon out of date.
-        detailsCache[id]?.takeIf { (at, d) ->
+        detailsCache[contentKey(id)]?.takeIf { (at, d) ->
             val new = d.isLive || d.uploadedAt?.let { at - it < 48 * 3600_000L } == true
             System.currentTimeMillis() - at < if (new) 5 * 60_000L else 4 * 3600_000L
         }?.second
@@ -121,11 +125,12 @@ class YouTubeRepository {
     suspend fun video(id: String, forceRefresh: Boolean = false): VideoDetails {
         // Check before the shared cache, including preloaded Shorts and signed-in playback.
         com.streamtube.app.data.innertube.RestrictedMode.check(id)
-        if (forceRefresh) return read(id)
+        val key = contentKey(id)
+        if (forceRefresh) return read(id, key)
         cachedDetails(id)?.let { return it }
         // Whoever asks for a video that is already being read, waits for that answer instead of asking again.
         val job = synchronized(reading) {
-            reading[id] ?: background.async { read(id) }.also { j -> reading[id] = j; j.invokeOnCompletion { synchronized(reading) { if (reading[id] === j) reading.remove(id) } } }
+            reading[key] ?: background.async { read(id, key) }.also { j -> reading[key] = j; j.invokeOnCompletion { synchronized(reading) { if (reading[key] === j) reading.remove(key) } } }
         }
         return job.await()
     }
@@ -133,7 +138,7 @@ class YouTubeRepository {
     private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
     private val reading = HashMap<String, kotlinx.coroutines.Deferred<VideoDetails>>()
 
-    private suspend fun read(id: String): VideoDetails {
+    private suspend fun read(id: String, key: String): VideoDetails {
         return io {
             val info = StreamInfo.getInfo(yt, "https://www.youtube.com/watch?v=$id")
             if (com.streamtube.app.data.innertube.InnerTube.restricted && info.ageLimit >= 18)
@@ -146,7 +151,7 @@ class YouTubeRepository {
                 }
             } else null
             (if (dash != null) mapped.copy(dashUrl = dash) else mapped).also { d ->
-                synchronized(detailsCache) { detailsCache[id] = System.currentTimeMillis() to d }
+                synchronized(detailsCache) { detailsCache[key] = System.currentTimeMillis() to d }
                 d.channelAvatar?.let { channelAvatarCache[d.channelUrl] = it }
             }
         }

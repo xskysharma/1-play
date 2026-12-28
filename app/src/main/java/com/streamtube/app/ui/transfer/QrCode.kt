@@ -35,13 +35,13 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
  * the code has a quarter of itself in reserve, and the badge covers far less than that.
  */
 @Composable
-fun QrCode(text: String, modifier: Modifier = Modifier) {
+fun QrCode(text: String, modifier: Modifier = Modifier, label: String = "QR code to move your channels") {
     val m = remember(text) { QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 0, EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.Q)) }
     val glow = com.streamtube.app.ui.theme.StreamTubeTheme.extra.glow
     // Dark enough for any camera, whatever the accent.
     val lead = remember(glow) { glow.map { c -> androidx.compose.ui.graphics.lerp(c, Ink, 0.45f).let { var x = it; while (0.2126f * x.red + 0.7152f * x.green + 0.0722f * x.blue > 0.30f) x = androidx.compose.ui.graphics.lerp(x, Ink, 0.15f); x } } }
     val badge = com.streamtube.app.ui.components.wovenPicture(com.streamtube.app.R.drawable.ic_logo_badge)
-    Box(modifier.clip(RoundedCornerShape(30.dp)).background(Color.White).semantics { contentDescription = "QR code to move your channels" }, contentAlignment = androidx.compose.ui.Alignment.Center) {
+    Box(modifier.clip(RoundedCornerShape(30.dp)).background(Color.White).semantics { contentDescription = label }, contentAlignment = androidx.compose.ui.Alignment.Center) {
         Canvas(Modifier.fillMaxSize().padding(20.dp)) {
             val n = m.width
             // Whole pixels: a hair of white between two squares would make it harder to read.

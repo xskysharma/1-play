@@ -469,7 +469,7 @@ private fun Choices(f: Reading.Found, move: (Reading.Found, Boolean, Boolean) ->
 
 /** The camera, with a picture or typing as other ways in. [onText] says whether it was a code of ours. */
 @Composable
-private fun Looking(scans: Boolean, onText: (String) -> Boolean) {
+internal fun Looking(scans: Boolean, casting: Boolean = false, onText: (String) -> Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var allowed by remember { mutableStateOf(context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
@@ -494,7 +494,11 @@ private fun Looking(scans: Boolean, onText: (String) -> Boolean) {
     }
     LaunchedEffect(Unit) { if (scans && !allowed) ask.launch(Manifest.permission.CAMERA) }
 
-    if (typing) TypeCode(onText)
+    if (typing && casting) {
+        var link by remember { mutableStateOf("") }
+        androidx.compose.material3.OutlinedTextField(link, { link = it.take(128) }, label = { Text("Receiver link") }, singleLine = true)
+        PanelButton({ if (!onText(link)) note = "Invalid cast link" }, Modifier.fillMaxWidth()) { Text("Connect") }
+    } else if (typing) TypeCode(onText)
     else Box(Modifier.size(280.dp).clip(RoundedCornerShape(28.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
         if (allowed) {
             CodeScanner(Modifier.fillMaxSize(), light, { hasLight = it }, { note = "The camera isn't available. Choose a picture or type the code."; typing = true }) { note = if (onText(it)) null else "That is a different QR code" }
@@ -520,7 +524,7 @@ private fun Looking(scans: Boolean, onText: (String) -> Boolean) {
     LaunchedEffect(life) { life.lifecycle.currentStateFlow.collect { if (it == androidx.lifecycle.Lifecycle.State.RESUMED) allowed = context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED } }
 
     Text(
-        note ?: if (typing) "The letters are under the QR code on the other device." else "On the other device, press the QR button at the top, then point the camera at its code.",
+        note ?: if (casting) "Scan the receiver’s cast code or paste its private link." else if (typing) "The letters are under the QR code on the other device." else "On the other device, press the QR button at the top, then point the camera at its code.",
         Modifier.padding(top = 14.dp, bottom = 14.dp), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
         color = if (note != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
     )

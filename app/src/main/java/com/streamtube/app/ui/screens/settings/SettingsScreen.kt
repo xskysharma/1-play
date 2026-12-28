@@ -280,7 +280,7 @@ fun categoryItems(key: String, s: AppSettings, env: SettingsEnv): List<PrefItem>
     else -> emptyList()
 }
 
-private fun phoneOnly(c: Context) = setOf(c.getString(R.string.settings_nav_labels), c.getString(R.string.settings_grid_columns), "Glass navigation bar", "Interface size", "Highest refresh rate")
+private fun phoneOnly(c: Context) = setOf(c.getString(R.string.settings_nav_labels), c.getString(R.string.settings_grid_columns), "Interface size", "Highest refresh rate")
 
 /** Player settings that need a touch screen, or that a TV has its own version of. */
 private val TOUCH_ONLY = setOf("Background & picture-in-picture", "Background play", "Picture-in-picture", "Small window size", "Allow the small window", "Mini player style", "Rotate to fullscreen", "Hide controls after", "Ambient glow", "Default quality on mobile data")
@@ -306,6 +306,8 @@ private fun tvItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         if (s.tvMenu != "side") null else PrefItem.Toggle("Names in the side menu", "The menu always shows its names", "The names show while the remote is in the menu", s.tvMenuOpen, icon = Icons.AutoMirrored.Outlined.Label) { e.set(K.tvMenuOpen, it) },
         PrefItem.Group("Picture"),
         PrefItem.Toggle("Match the video's frame rate", "The TV changes to a rate that suits each video. The screen may go dark for a second as it does", "Films at 24 or 25 pictures a second may judder a little on a 60 Hz TV", s.tvMatchRate, icon = Icons.Outlined.Speed) { e.set(K.tvMatchRate, it) },
+        PrefItem.Group("Cast"),
+        PrefItem.Custom("Receive a video", "Cast over local Wi-Fi") { com.streamtube.app.ui.transfer.ReceiveVideo() },
         PrefItem.Group("Small window"),
         PrefItem.Toggle("Keep playing on Back", "Back moves the video to the small window", "Back stops playback and returns to browsing", s.tvKeepPlayingOnBack, icon = Icons.Outlined.PictureInPictureAlt) { e.set(K.tvKeepPlayingOnBack, it) },
         if (!s.tvKeepPlayingOnBack) null else PrefItem.Choice("Size in the app", cards.map { it.second }, idx(cards, s.tvMini), description = "Choose the size of the video while browsing", icon = Icons.Outlined.PictureInPictureAlt) { e.set(K.tvMini, cards[it].first) },
@@ -360,7 +362,6 @@ private fun generalItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
             context.getString(R.string.settings_nav_labels), context.getString(R.string.settings_nav_labels_on), context.getString(R.string.settings_nav_labels_off),
             s.showNavLabels, icon = Icons.AutoMirrored.Outlined.Label,
         ) { e.set(K.showNavLabels, it) },
-        PrefItem.Toggle("Glass navigation bar", "The bar floats over the page as frosted glass", "The floating bar is opaque and still shrinks on scroll", s.glassBar, icon = Icons.Outlined.BlurOn) { e.set(K.glassBar, it) },
         PrefItem.Toggle("Glass theme", "Menus, sheets and dialogs are frosted glass over the page", "Menus, sheets and dialogs are solid", s.glassTheme, icon = Icons.Outlined.BlurOn) { e.set(K.glassTheme, it) },
         PrefItem.Choice("Interface font", listOf("Inter", "System default", "Serif", "Monospace"),
             listOf("inter", "system", "serif", "mono").indexOf(s.interfaceFont).coerceAtLeast(0),
@@ -753,7 +754,7 @@ private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
                 Text(if (expanded) "Hide release notes" else "Changelog for " + BuildConfig.VERSION_NAME)
             }
             if (expanded) {
-                Text("• Dark floating navigation in both light and dark themes.\n• Monochrome Settings and Downloads icons.\n• The phone bar shrinks on scroll even with Glass turned off.\n• TV screen settings let you stop playback on Back.\n• Stretch fullscreen fills the display without cropping. Interrupted tracks can retry before the queue advances.",
+                Text("• Frosted navigation stays consistent in every theme. Swipe the top controls to select one.\n• Updated language handling and a second rating check for Restricted mode.\n• Cast a video over local Wi-Fi from the player.\n• Fullscreen Stretch shortcut and larger TV comments.",
                     style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { e.actions.openUrl("https://github.com/xskysharma/1-play/releases") }) {
                     Text("All releases")
@@ -1227,14 +1228,14 @@ fun SettingsScreen(category: String?) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val textScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
         if (com.streamtube.app.ui.LocalTelevision.current) {
-            var open by rememberSaveable(category) { mutableStateOf(category ?: categories.first { it.key != "about" }.key) }
+            var open by rememberSaveable(category) { mutableStateOf(category?.takeIf { key -> categories.any { it.key == key } } ?: categories.first().key) }
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.width(minOf(272.dp, (LocalConfiguration.current.screenWidthDp * 0.29f).dp)).fillMaxHeight().padding(start = 6.dp, top = 12.dp, end = 6.dp, bottom = 16.dp).tvGlass(RoundedCornerShape(26.dp))) {
                     com.streamtube.app.ui.screens.tv.TvHeader(stringResource(R.string.settings_title))
-                    com.streamtube.app.ui.screens.tv.TvMenu(categories.map { Triple(it.key, it.title, com.streamtube.app.ui.components.Woven.settings(it.key)) }, open) { open = it }
+                    com.streamtube.app.ui.screens.tv.TvMenu(categories.map { Triple(it.key, it.title, it.icon) }, open) { open = it }
                 }
                 AnimatedContent(open, Modifier.weight(1f).fillMaxHeight().focusGroup(), label = "settingsPage", transitionSpec = { (fadeIn(tween(190, delayMillis = 40)) + androidx.compose.animation.slideInVertically(tween(260, delayMillis = 40, easing = com.streamtube.app.ui.screens.tv.TvEase)) { it / 40 }) togetherWith fadeOut(tween(60)) }) { key ->
-                    val cat = categories.first { it.key == key }
+                    val cat = categories.firstOrNull { it.key == key } ?: categories.first()
                     Column(Modifier.fillMaxSize()) {
                         com.streamtube.app.ui.screens.tv.TvHeader(cat.title, cat.summary)
                         CategoryPage(cat, s, env)
@@ -1251,7 +1252,7 @@ fun SettingsScreen(category: String?) {
             }
         } else {
             // A wide window: the list stays on the left while its page changes on the right.
-            var open by rememberSaveable(category) { mutableStateOf(category ?: categories.first { it.key != "about" }.key) }
+            var open by rememberSaveable(category) { mutableStateOf(category?.takeIf { key -> categories.any { it.key == key } } ?: categories.first().key) }
             val list = (maxWidth * 0.36f).coerceIn(300.dp, 420.dp)
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.width(list).fillMaxHeight()) { RootSettings(s, env, categories, open) { open = it } }
@@ -1259,7 +1260,7 @@ fun SettingsScreen(category: String?) {
                     open, Modifier.weight(1f).fillMaxHeight(), label = "settingsPage",
                     transitionSpec = { (fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 24 }) togetherWith fadeOut(tween(90)) },
                 ) { key ->
-                    val cat = categories.first { it.key == key }
+                    val cat = categories.firstOrNull { it.key == key } ?: categories.first()
                     Column(Modifier.fillMaxSize()) {
                         Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 780.dp).fillMaxWidth().statusBarsPadding().padding(start = 28.dp, end = 28.dp, top = 14.dp, bottom = 4.dp)) {
                             Text(cat.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -1298,7 +1299,7 @@ private fun sectionTitle(key: String) = when (key) {
 }
 @Composable
 private fun IconTile(cat: SettingsCategory) {
-    Box(Modifier.size(36.dp).smoked(RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(42.dp).smoked(RoundedCornerShape(21.dp)), contentAlignment = Alignment.Center) {
         Icon(cat.icon, null, Modifier.size(21.dp), tint = Color.White)
     }
 }
@@ -1321,20 +1322,20 @@ private fun RootSettings(s: AppSettings, env: SettingsEnv, categories: List<Sett
     BackTopBar(stringResource(R.string.settings_title))
     Row(
         Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp))
-            .background(StreamTubeTheme.extra.chip).padding(horizontal = 16.dp, vertical = 12.dp),
+            .smoked(RoundedCornerShape(28.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Outlined.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.Outlined.Search, null, tint = Color.White.copy(alpha = 0.8f))
         Spacer(Modifier.width(12.dp))
         Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) Text(stringResource(R.string.settings_search), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+            if (query.isEmpty()) Text(stringResource(R.string.settings_search), color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyLarge)
             BasicTextField(
                 query, { query = it }, singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), modifier = Modifier.fillMaxWidth(),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+                cursorBrush = SolidColor(Color.White), modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (query.isNotEmpty()) IconButton(onClick = { query = "" }, modifier = Modifier.size(24.dp)) { Icon(Icons.Outlined.Close, stringResource(R.string.settings_clear)) }
+        if (query.isNotEmpty()) IconButton(onClick = { query = "" }, modifier = Modifier.size(24.dp)) { Icon(Icons.Outlined.Close, stringResource(R.string.settings_clear), tint = Color.White) }
     }
     AnimatedContent(query.isBlank(), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "settingsSearch") { browsing ->
         if (browsing) LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {

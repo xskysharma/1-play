@@ -1,5 +1,6 @@
 package com.streamtube.app.data.net
 
+import com.streamtube.app.data.innertube.InnerTube
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.schabi.newpipe.extractor.downloader.Downloader
@@ -11,15 +12,19 @@ import org.schabi.newpipe.extractor.downloader.Request as NpRequest
 class NewPipeDownloader : Downloader() {
     override fun execute(request: NpRequest): Response {
         val method = request.httpMethod()
+        val api = "/youtubei/v1/" in request.url()
         val data = request.dataToSend()?.let { raw ->
-            if (!com.streamtube.app.data.innertube.InnerTube.restricted || "/youtubei/v1/" !in request.url()) raw
+            if (!api || raw.firstOrNull()?.toInt() != '{'.code) raw
             else {
                 val json = org.json.JSONObject(raw.decodeToString())
-                val context = json.getJSONObject("context")
-                val user = context.optJSONObject("user") ?: org.json.JSONObject()
-                context.put("user", user.put("enableSafetyMode", true).put("lockedSafetyMode", true))
-                json.remove("racyCheckOk")
-                json.remove("contentCheckOk")
+                val context = json.optJSONObject("context") ?: return@let raw
+                context.optJSONObject("client")?.put("hl", InnerTube.language)?.put("gl", InnerTube.region)
+                if (InnerTube.restricted) {
+                    val user = context.optJSONObject("user") ?: org.json.JSONObject()
+                    context.put("user", user.put("enableSafetyMode", true).put("lockedSafetyMode", true))
+                    json.remove("racyCheckOk")
+                    json.remove("contentCheckOk")
+                }
                 json.toString().encodeToByteArray()
             }
         }
@@ -36,6 +41,7 @@ class NewPipeDownloader : Downloader() {
             builder.removeHeader(name)
             values.forEach { builder.addHeader(name, it) }
         }
+        if (api) builder.header("Accept-Language", InnerTube.language).removeHeader("Content-Length")
         Http.client.newCall(builder.build()).execute().use { response ->
             if (response.code == 429) {
                 throw ReCaptchaException("reCaptcha challenge requested", request.url())

@@ -1359,6 +1359,11 @@ pub fn set_profile_channel(profile_id: i64, channel_id: &str, member: bool) {
 
 // ───────────────────────── feed cache ─────────────────────────
 
+pub fn content_key() -> (String, String, bool) {
+    let s = settings_snapshot();
+    (s.language.clone(), s.region.clone(), s.restricted_mode)
+}
+
 pub fn feed_cache_get(channel_id: &str) -> Option<(Vec<VideoItem>, i64)> {
     let conn = reader();
     conn.query_row(
@@ -1369,11 +1374,14 @@ pub fn feed_cache_get(channel_id: &str) -> Option<(Vec<VideoItem>, i64)> {
     .optional()
     .ok()
     .flatten()
-    .and_then(|(j, t)| serde_json::from_str(&j).ok().map(|v| (v, t)))
+    .and_then(|(j, t)| {
+        let (key, items): ((String, String, bool), Vec<VideoItem>) = serde_json::from_str(&j).ok()?;
+        (key == content_key()).then_some((items, t))
+    })
 }
 
 pub fn feed_cache_put(channel_id: &str, videos: &[VideoItem]) {
-    if let Ok(j) = serde_json::to_string(videos) {
+    if let Ok(j) = serde_json::to_string(&(content_key(), videos)) {
         let _ = db().lock().execute(
             "INSERT INTO feed_cache VALUES (?1, ?2, ?3) ON CONFLICT(channel_id) DO UPDATE SET json=excluded.json, fetched_at=excluded.fetched_at",
             params![channel_id, j, crate::api::json::now()],
@@ -1391,7 +1399,7 @@ pub fn feed_cache_add(channel_id: &str, videos: &[VideoItem]) {
         return;
     }
     list.splice(0..0, fresh);
-    if let Ok(j) = serde_json::to_string(&list) {
+    if let Ok(j) = serde_json::to_string(&(content_key(), &list)) {
         let _ = db().lock().execute(
             "INSERT INTO feed_cache VALUES (?1, ?2, ?3) ON CONFLICT(channel_id) DO UPDATE SET json=excluded.json",
             params![channel_id, j, at],

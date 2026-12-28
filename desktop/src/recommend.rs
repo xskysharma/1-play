@@ -17,7 +17,8 @@ const KEEP: Duration = Duration::from_secs(20 * 60);
 /// channel being watched, and one busy channel used to fill the feed (#309).
 const PER_CHANNEL: usize = 4;
 
-static CACHE: Mutex<Option<(Vec<Item>, Instant, u64)>> = Mutex::new(None);
+type Mark = (u64, (String, String, bool));
+static CACHE: Mutex<Option<(Vec<Item>, Instant, Mark)>> = Mutex::new(None);
 
 /// Whether there's anything to base recommendations on.
 pub fn available() -> bool {
@@ -28,13 +29,13 @@ pub fn available() -> bool {
 
 /// A fingerprint of the newest history entries, so a fresh watch rebuilds the feed.
 fn history_mark() -> u64 {
-    crate::store::history_list("", 3).iter().map(|h| h.watched_at as u64).sum()
+    crate::store::history_list("", 3).iter().map(|h| h.watched_at as u64).fold(0, u64::wrapping_add)
 }
 
 /// Videos related to the local watch and search history, newest interests first,
 /// without anything already watched. Empty when there's no history.
 pub fn for_you() -> Vec<Item> {
-    let mark = history_mark();
+    let mark = (history_mark(), crate::store::content_key());
     if let Some((items, at, m)) = CACHE.lock().as_ref() {
         if at.elapsed() < KEEP && *m == mark {
             return items.clone();

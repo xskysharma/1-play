@@ -515,7 +515,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val currentTab = activeTab ?: start::class.qualifiedName
 
             // Only a black strip lies behind the bar over Shorts, and no bar lies over other pages: nothing to look through there.
-            val sees = floating && settings.glassBar && settings.glassTheme && !inShorts
+            val sees = floating && !inShorts
 
             // On a wide window the mini player rests beside the bar, which makes way for it.
             val docked = if (!television && showPlayer && settings.miniPlayerStyle == "youtube") sheet.docked else 0

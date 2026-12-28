@@ -76,7 +76,7 @@ import com.streamtube.app.ui.theme.StreamTubeTheme
 import dev.chrisbanes.haze.HazeState
 
 /** The bar's own height; [BarGap] is what it keeps from the screen's lower edge as glass. */
-internal val BarHeight = 60.dp
+internal val BarHeight = 54.dp
 internal val BarGap = 8.dp
 /** The round button for search and voice, and what it keeps from the bar and the screen's side. */
 internal val SeekSize = 50.dp
@@ -86,8 +86,7 @@ internal val SeekGap = 12.dp
 class BarPlace(val label: String, val short: String, val icon: ImageVector, val iconSelected: ImageVector, val held: ((Dp) -> Unit)? = null, val picture: String? = null, val open: () -> Unit)
 
 /**
- * The four places at the foot of the screen, and nothing else. With [glass] they stand on a pane of clear
- * glass over the page; otherwise on one solid row. A finger can also slide along it and let go on a place.
+ * The four places share a floating pane. Slide along the pane and let go to select a place.
  */
 @Composable
 internal fun BottomBar(places: List<BarPlace>, chosen: Int, names: Boolean, glass: HazeState?, sees: Boolean = true, modifier: Modifier = Modifier) {
@@ -114,13 +113,7 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
     val now by rememberUpdatedState(places)
     val at by rememberUpdatedState(chosen)
-    val ink = Color.White
-    val tint = remember {
-        Brush.verticalGradient(listOf(Color(0xB34F6576), Color(0x99667883)))
-    }
-    val rim = remember(ink) {
-        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.56f), ink.copy(alpha = 0.10f), ink.copy(alpha = 0.24f)))
-    }
+    val tint = remember { Brush.verticalGradient(listOf(Color(0x39FFFFFF), Color(0x21FFFFFF))) }
     Row(
         Modifier.fillMaxSize().padding(horizontal = inset).pointerInput(places.size, rtl) {
             var motion: kotlinx.coroutines.Job? = null
@@ -153,7 +146,6 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
             val from = Offset(left, (size.height - lens.height) / 2)
             val r = CornerRadius(lens.height / 2)
             drawRoundRect(tint, from, lens, r)
-            drawRoundRect(rim, from, lens, r, style = Stroke(1.dp.toPx()))
         },
     ) {
         places.forEachIndexed { i, p -> Place(p, i == chosen, names, each, Modifier.weight(1f)) }
@@ -188,7 +180,7 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
         val mark = Modifier.pressScale(source, 0.90f).graphicsLayer { scaleX = pop.value; scaleY = pop.value }
         if (place.picture != null) Box(mark.size(if (names) 26.dp else 34.dp).then(if (on) Modifier.border(1.5.dp, ink, CircleShape) else Modifier).padding(if (on) 3.dp else 1.dp)) {
             com.streamtube.app.ui.components.Avatar(place.picture, if (names) 20.dp else 28.dp, name = place.label)
-        } else Icon(if (on) place.iconSelected else place.icon, null, mark.size(if (names) 24.dp else 29.dp), tint = ink)
+        } else Icon(if (on) place.iconSelected else place.icon, null, mark.size(if (names) 23.dp else 26.dp), tint = ink)
         // The whole word where there is room for it.
         if (names) Text(if (room.value >= 98f * density.fontScale) place.label else place.short, Modifier.padding(top = 1.dp), color = ink, fontSize = if (room >= 68.dp) 13.sp else 12.sp, lineHeight = 16.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, letterSpacing = 0.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
@@ -197,7 +189,7 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
 /** Two distinct targets. Moving them together keeps voice directly above search. */
 @Composable
 internal fun SeekButtons(away: Boolean, onSearch: () -> Unit, onVoice: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.shadow(4.dp, CircleShape).smoked(CircleShape), verticalArrangement = Arrangement.spacedBy(0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (!away) Lens("Search by voice", true, onVoice) {
             Icon(com.streamtube.app.ui.icons.AppIcons.Voice, null, Modifier.size(27.dp), tint = Color.White)
         }
@@ -211,8 +203,7 @@ internal fun SeekButtons(away: Boolean, onSearch: () -> Unit, onVoice: () -> Uni
 private fun Lens(label: String, enabled: Boolean, onClick: () -> Unit, onHold: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Box(
-        Modifier.size(SeekSize).pressScale(source, 0.93f).shadow(5.dp, CircleShape)
-            .smoked(CircleShape).focusRing()
+        Modifier.size(SeekSize).pressScale(source, 0.93f).focusRing()
             .combinedClickable(interactionSource = source, indication = androidx.compose.material3.ripple(), role = Role.Button, enabled = enabled, onLongClick = onHold, onLongClickLabel = if (onHold != null) "Search by voice" else null, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,

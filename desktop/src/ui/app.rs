@@ -1724,6 +1724,7 @@ pub struct AppView {
     drawer_open: bool,
     /// the bar's lens: the place it left and the one it is at
     bar_lens: (usize, usize),
+    tool_scroll: f32,
     bar_scroll: f32,
     bar_small: bool,
     /// what moves in the sidebar
@@ -2161,6 +2162,7 @@ impl AppView {
             rebuild_page: false,
             drawer_open: false,
             bar_lens: (0, 0),
+            tool_scroll: 0.,
             bar_scroll: 0.,
             bar_small: false,
             side: Default::default(),
@@ -3849,9 +3851,11 @@ impl AppView {
             }));
         if active > 0 {
             btn = btn
+                .when(!self.bar_small, |d| d.w(rems(4.5)).gap_1().bg(rgb(0x101114))
+                    .child(div().text_xs().text_color(white()).child(format!("{:.0}%", prog.clamp(0., 1.) * 100.))))
                 // a still icon: one that moves drew the whole window anew on every
                 // frame for as long as something was downloading
-                .child(icon("arrow-down-to-line").size_5().text_color(p.accent))
+                .child(icon("download").size_4().text_color(if self.bar_small { p.text } else { white() }))
                 // progress track under the icon
                 .child(
                     div()
@@ -4661,7 +4665,7 @@ impl AppView {
                                 t("Find a video or channel, or paste a link").to_string()
                             } else { self.search.read(cx).value().to_string() }))
                         .when(roomy, |d| d.child(div().text_xs().text_color(p.text2).child("Ctrl K"))))
-                    .when(!narrow, |d| d.child(p.pane(icon_button("voice-btn", "mic-wave", cx).size(rems(2.625)).ml_2().rounded_full(), false).on_click(|_, window, cx| window.defer(cx, open_voice)))),
+                    .when(!narrow, |d| d.child(icon_button("voice-btn", "mic-wave", cx).size(rems(2.625)).ml_1().on_click(|_, window, cx| window.defer(cx, open_voice)))),
             )
             .child(drag_gap("drag-r").flex_1().min_w(px(8.)))
             .child(
@@ -4672,7 +4676,22 @@ impl AppView {
                     .gap_2()
                     .children(self.render_update_pill(roomy, cx))
                     .child(
-                        group(div())
+                        group(div().on_scroll(cx.listener(|this, ev: &ScrollEvent, _, cx| {
+                            // Horizontal touchpad swipes switch between the two flyouts.
+                            let delta = ev.delta.pixel_delta(px(20.));
+                            if delta.x.abs() <= delta.y.abs() { return; }
+                            let dx = f32::from(delta.x);
+                            if dx * this.tool_scroll < 0. { this.tool_scroll = 0.; }
+                            this.tool_scroll = (this.tool_scroll + dx).clamp(-100., 100.);
+                            if this.tool_scroll.abs() >= 40. {
+                                let downloads = this.tool_scroll > 0.;
+                                this.tool_scroll = 0.;
+                                this.close_panels();
+                                if downloads { this.dl_panel = true; } else { this.show_notifications(); }
+                                cx.notify();
+                            }
+                            cx.stop_propagation();
+                        })))
                             .when(roomy, |d| d.child(tool("transfer-btn", "qr-code", "Move your channels to or from another device", cx).on_click(|_, window, cx| window.defer(cx, open_transfer))))
                             .child(self.render_dl_button(cx))
                             .child(self.render_bell(cx))
@@ -4875,7 +4894,7 @@ impl AppView {
     fn render_bottom_bar(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let p = pal(cx);
         let small = self.bar_small && !matches!(self.route, Route::Shorts(_));
-        let smoke = Hsla::from(rgb(0x20242b)).opacity(if p.light == 0. { 1. } else { 0.91 });
+        let smoke = Hsla::from(rgb(0x0b0c10)).opacity(0.86);
         let mut places = vec![("b-home", "nav-home", "Home", Route::Home), ("b-shorts", "nav-shorts", "Shorts", Route::Shorts(None)), ("b-subs", "nav-subs", "Subscriptions", Route::Subscriptions), ("b-you", "circle-user", "You", Route::Library)];
         if store::settings_snapshot().hide_shorts {
             places.remove(1);
@@ -4893,7 +4912,7 @@ impl AppView {
         let (from, to) = self.bar_lens;
         // the lens glides to the chosen place once, then nothing moves
         let lens = chosen.map(|_| {
-            div().absolute().top_0().bottom_0().w(relative(1. / n as f32)).rounded_full().border_1().bg(rgb(0x485968)).border_color(white().opacity(0.26)).with_animation(
+            div().absolute().top_0().bottom_0().w(relative(1. / n as f32)).rounded_full().bg(white().opacity(0.15)).with_animation(
                 SharedString::from(format!("bar-lens-{from}-{to}")),
                 Animation::new(std::time::Duration::from_millis(if from == to { 1 } else { 195 })).with_easing(ease_out_quint()),
                 move |d, k| d.left(relative((from as f32 + (to as f32 - from as f32) * k) / n as f32)),
@@ -6531,7 +6550,7 @@ fn window_controls(maximized: bool, narrow: bool, cx: &App) -> impl IntoElement 
             .flex_none()
             .items_center()
             .justify_center()
-            .w(rems(if narrow { 2.25 } else { 2.625 }))
+            .w(rems(if narrow { 1.75 } else { 2.0 }))
             .h(rems(2.625)).rounded_full().cursor_pointer()
             .relative()
             .text_color(p.text)
@@ -6539,10 +6558,10 @@ fn window_controls(maximized: bool, narrow: bool, cx: &App) -> impl IntoElement 
             .child(control_rect(area))
             .hover(move |s| s.bg(p.hover))
             .active(move |s| s.bg(p.pressed()))
-            .child(div().size(px(22.)).rounded_full().flex().items_center().justify_center()
+            .child(div().size(px(15.)).rounded_full().flex().items_center().justify_center()
                 .border_1().border_color(black().opacity(0.14))
                 .bg(if close { rgb(0xff7069) } else if area == WindowControlArea::Min { rgb(0xffca58) } else { rgb(0x54d88a) })
-                .child(icon(icon_name).size_3().text_color(rgb(0x201c25))))
+                .child(icon(icon_name).size(px(10.)).text_color(black().opacity(0.72))))
             // Handle the click ourselves too: Windows only routes it to the caption button
             // when its hit test caught up with the cursor, which isn't always the case.
             // Stopping propagation keeps Windows from acting on it a second time.
@@ -6566,7 +6585,7 @@ fn window_controls(maximized: bool, narrow: bool, cx: &App) -> impl IntoElement 
     div()
         .flex()
         .items_center().flex_none().mr_1().rounded_full()
-        .bg(p.well()).border_1().border_color(p.rim())
+        .px_1()
         .child(btn("win-min", "minus", WindowControlArea::Min, false))
         .child(btn("win-max", if maximized { "copy" } else { "square" }, WindowControlArea::Max, false))
         .child(btn("win-close", "x", WindowControlArea::Close, true))

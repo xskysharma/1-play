@@ -451,11 +451,11 @@ pub fn arrive(el: Div, id: impl Into<SharedString>, nth: u64) -> impl IntoElemen
 /// The round button of the microphone.
 pub fn voice_bead(id: &'static str, size: f32, cx: &App) -> Stateful<Div> {
     let p = pal(cx);
-    p.bead(div().id(id).flex().flex_none().items_center().justify_center().size(rems(size)).rounded_full().cursor_pointer())
+    div().id(id).flex().flex_none().items_center().justify_center().size(rems(size)).cursor_pointer()
         .hover(|s| s.opacity(0.9))
         .active(|s| s.opacity(0.75))
         .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(crate::i18n::t("Search by voice")).build(window, cx))
-        .child(icon("mic-wave").size(rems(size * 0.56)).text_color(p.on_accent))
+        .child(icon("mic-wave").size(rems(size * 0.56)).text_color(p.text))
 }
 
 #[cfg(test)]

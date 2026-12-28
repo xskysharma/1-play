@@ -244,6 +244,29 @@ fn after_change(id: &str, window: &mut Window, cx: &mut App) {
     crate::ui::app::refresh_all_pages(cx);
 }
 
+fn cast_code(link: String) -> impl IntoElement {
+    div().rounded_xl().bg(white()).p_2().child(canvas(
+        move |_, _, _| qrcodegen::QrCode::encode_text(&link, qrcodegen::QrCodeEcc::Medium).ok(),
+        move |bounds, code, window, _| {
+            let Some(code) = code else { return };
+            let scale = window.scale_factor();
+            let width = f32::from(bounds.size.width);
+            let cell = (width * scale / (code.size() + 8) as f32).floor().max(1.) / scale;
+            let margin = (width - cell * code.size() as f32) * 0.5;
+            let snap = |v: f32| px((v * scale).round() / scale);
+            for y in 0..code.size() {
+                for x in 0..code.size() {
+                    if code.get_module(x, y) {
+                        let at = point(snap(f32::from(bounds.origin.x) + margin + x as f32 * cell),
+                                       snap(f32::from(bounds.origin.y) + margin + y as f32 * cell));
+                        window.paint_quad(fill(Bounds::new(at, gpui_kit::size(px(cell), px(cell))), black()));
+                    }
+                }
+            }
+        },
+    ).size(px(184.)))
+}
+
 fn card(cx: &App) -> Div {
     let p = pal(cx);
     div()
@@ -624,7 +647,7 @@ impl SettingsPage {
                         .cursor_pointer()
                         .text_sm()
                         .text_color(p.text)
-                        .when(active, |d| p.lens(d).font_weight(FontWeight::BOLD))
+                        .when(active, |d| d.rounded_full().bg(rgb(0x18191e)).text_color(white()).font_weight(FontWeight::BOLD))
                         .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
                         .child(div().flex_1().child(name))
                         .when(active, |d| d.child(icon("check").size_4().text_color(p.link)))
@@ -867,9 +890,10 @@ impl SettingsPage {
             .child(row("Start page", "", self.choice("start", &[("home".to_string(), "Home"), ("subscriptions".to_string(), "Subscriptions"), ("history".to_string(), "History")], s.start_page.clone(), |s, v| s.start_page = v, cx), cx))
             .child(row(
                 "Cast over LAN",
-                crate::lan_cast::url(cx).unwrap_or("Send a YouTube link from your phone"),
+                if crate::lan_cast::url(cx).is_some() { "Scan from the Android player on the same trusted Wi-Fi. Stop when finished." } else { "Receive a video from 1-play on Android over trusted Wi-Fi" },
                 if let Some(url) = crate::lan_cast::url(cx).map(str::to_owned) {
-                    div().flex().gap_2()
+                    div().flex().flex_col().items_center().gap_2()
+                        .child(cast_code(url.clone()))
                         .child(pill("cast-copy", Some("copy"), "Copy link", cx).on_click(move |_, _, cx| copy_to_clipboard(url.clone(), cx)))
                         .child(pill("cast-stop", None, "Stop", cx).on_click(|_, _, cx| crate::lan_cast::stop(cx)))
                 } else {
@@ -1673,7 +1697,7 @@ impl SettingsPage {
                     cx.notify();
                 })), cx))
             .when(self.show_changes, |d| d.child(div().p_3().rounded_xl().bg(pal(cx).well()).text_sm()
-                .child("Dark floating navigation that responds to scrolling. Collapse the sidebar to show the bar on a wide window. Monochrome Settings and Downloads icons. Thumbnail workers adapt to available CPU cores and memory.")))
+                .child("Swipe across the top controls on a touchpad to switch panels. Start Cast over LAN in General and scan the code in your Android player. Language, region and Restricted mode now refresh recommendations. History avoids repeated loads at the end of the list.")))
             .child(row("A new home for YouTube", "BBM-Tube is now 1-play",
                 pill("welcome-again", None, "Welcome", cx).on_click(|_, window, cx| {
                     window.defer(cx, |window, cx| crate::ui::app::open_dialog(crate::ui::app::Dialog::Welcome, window, cx));
@@ -1863,10 +1887,10 @@ impl Render for SettingsPage {
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(p.text)
                     .when(narrow && !active, |d| p.cut(d))
-                    .when(active, |d| p.lens(d).font_weight(FontWeight::BOLD))
+                    .when(active, |d| d.rounded_full().bg(rgb(0x18191e)).text_color(white()).font_weight(FontWeight::BOLD))
                     .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
                     .child(div().flex().items_center().justify_center().flex_none().rounded(px(7.)).size(rems(1.625))
-                        .bg(rgb(0x34414d)).child(icon(liquid::line_icon(ic)).size_4().text_color(white())))
+                        .child(icon(liquid::line_icon(ic)).size_4().text_color(if active { white() } else { p.text })))
                     .child(div().min_w_0().truncate().child(t(name).to_string()))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.section = sec;

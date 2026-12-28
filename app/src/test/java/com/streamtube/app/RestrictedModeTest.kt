@@ -17,4 +17,13 @@ class RestrictedModeTest {
         assertFalse(allows("true", "LOGIN_REQUIRED"))
         assertFalse(allows("true", id = "b"))
     }
+
+    @Test fun watchPageCanConfirmAnOrdinaryVideoButNeverAnExplicitBlock() {
+        val page = """var ytInitialPlayerResponse = {"playabilityStatus":{"status":"OK"},"videoDetails":{"videoId":"a","isFamilySafe":true}};"""
+        assertTrue(RestrictedMode.watchRating(page, "a") == true)
+        assertFalse(RestrictedMode.watchRating(page, "b") == true)
+        assertFalse(RestrictedMode.watchRating(page.replace("OK", "AGE_CHECK_REQUIRED"), "a") == true)
+        assertFalse(RestrictedMode.watchRating(page.replace("true", "true,\"ageLimit\":18"), "a") == true)
+        assertFalse(RestrictedMode.watchRating("no response", "a") == true)
+    }
 }

@@ -92,7 +92,7 @@ internal fun TvBar(
         fun Modifier.at(key: String) = if (key == current) focusRequester(here) else this
         Row(
             // One pane of glass across the top, and one light that glides along it.
-            Modifier.padding(start = edgeX + 22.dp, end = edgeX + 22.dp, top = edgeY + 9.dp).fillMaxWidth().height(52.dp).background(androidx.compose.ui.graphics.Color(0xFF20242B).copy(alpha = if (glass) 0.88f else 1f), RoundedCornerShape(26.dp)).border(1.dp, androidx.compose.ui.graphics.Color(0x55FFFFFF), RoundedCornerShape(26.dp))
+            Modifier.padding(start = edgeX + 22.dp, end = edgeX + 22.dp, top = edgeY + 9.dp).fillMaxWidth().height(52.dp).background(androidx.compose.ui.graphics.Color(0xFF0B0C10).copy(alpha = 0.90f), RoundedCornerShape(26.dp)).border(1.dp, androidx.compose.ui.graphics.Color(0x55FFFFFF), RoundedCornerShape(26.dp))
                 .lensHost(lens).padding(horizontal = 18.dp).fits(),
             verticalAlignment = Alignment.CenterVertically,
         ) {

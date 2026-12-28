@@ -145,14 +145,14 @@ fun TvTile(woven: Int, label: String, detail: String?, modifier: Modifier = Modi
 
 /** A list of places down the side of a page; resting on one shows it. */
 @Composable
-fun TvMenu(entries: List<Triple<String, String, Int>>, open: String, onOpen: (String) -> Unit) {
+fun TvMenu(entries: List<Triple<String, String, ImageVector>>, open: String, onOpen: (String) -> Unit) {
     val glow = StreamTubeTheme.extra.glow
     val ink = MaterialTheme.colorScheme.onSurface
     val here = remember { androidx.compose.ui.focus.FocusRequester() }
     val lens = rememberTvLens()
     androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(80); runCatching { here.requestFocus() } }
     androidx.compose.foundation.lazy.LazyColumn(
-        Modifier.fillMaxSize().lensHost(lens, 14.dp).focusRestorer(here).focusGroup(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 24.dp),
+        Modifier.fillMaxSize().lensHost(lens, 23.dp).focusRestorer(here).focusGroup(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         state = androidx.compose.foundation.lazy.rememberLazyListState((entries.indexOfFirst { it.first == open } - 2).coerceAtLeast(0)),
     ) {
@@ -162,14 +162,16 @@ fun TvMenu(entries: List<Triple<String, String, Int>>, open: String, onOpen: (St
             // The page follows once the remote rests, so passing over the list stays quick.
             androidx.compose.runtime.LaunchedEffect(focused) { if (focused && key != open) { kotlinx.coroutines.delay(160); onOpen(key) } }
             Row(
-                Modifier.then(if (key == open) Modifier.focusRequester(here) else Modifier).fillMaxWidth().onFocusChanged { focused = it.isFocused }.lensSpot(lens).height(46.dp).clip(RoundedCornerShape(14.dp))
+                Modifier.then(if (key == open) Modifier.focusRequester(here) else Modifier).fillMaxWidth().onFocusChanged { focused = it.isFocused }.lensSpot(lens).height(46.dp).clip(RoundedCornerShape(23.dp))
                     .drawBehind {
                         if (key == open && !focused) { drawRect(ink.copy(alpha = 0.13f)); drawRect(Brush.verticalGradient(listOf(glow.first().copy(alpha = 0.26f), androidx.compose.ui.graphics.Color.Transparent))) }
                     }
                     .pressable(onClick = { onOpen(key) }, corner = 16.dp, highlight = false, ring = false).semantics { selected = key == open }.padding(horizontal = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                com.streamtube.app.ui.components.WovenIcon(icon, 34.dp)
+                Box(Modifier.size(34.dp).background(androidx.compose.ui.graphics.Color(0xFF1B1D22), RoundedCornerShape(17.dp)), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.Icon(icon, null, Modifier.size(19.dp), tint = androidx.compose.ui.graphics.Color.White)
+                }
                 Text(label, color = lensInk(focused, ink), fontSize = 15.sp, fontWeight = if (key == open) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
             }
