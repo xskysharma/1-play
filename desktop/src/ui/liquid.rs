@@ -4,11 +4,11 @@
 use super::*;
 
 /// Panes that hold a whole part of the window: the sidebar, dialogs.
-pub const PANE_RADIUS: f32 = 28.;
+pub const PANE_RADIUS: f32 = 20.;
 /// Cards on a page, and lists that open over it.
 pub const CARD_RADIUS: f32 = 22.;
 /// What is chosen inside a pane.
-pub const LENS_RADIUS: f32 = 16.;
+pub const LENS_RADIUS: f32 = 12.;
 /// Free space around a floating pane.
 pub const GAP: f32 = 10.;
 /// Height of the bar at the foot of a narrow window, as on the phone.
@@ -71,11 +71,11 @@ pub fn within_glass([mut r, mut g, mut b]: [f32; 3], dark: bool) -> [f32; 3] {
 pub fn veil_strength(look: &str) -> f32 {
     match look {
         "clear" => VEIL_CLEAR,
-        "solid" => 0.82,
-        _ => 0.54,
+        "solid" => 0.91,
+        _ => 0.72,
     }
 }
-const VEIL_CLEAR: f32 = 0.38;
+const VEIL_CLEAR: f32 = 0.54;
 
 fn edge(color: Hsla, x: f32, y: f32) -> BoxShadow {
     BoxShadow { color, offset: point(px(x), px(y)), blur_radius: px(0.), spread_radius: px(0.), inset: true }
@@ -208,14 +208,14 @@ impl Pal {
     /// A pane that floats on the window's backdrop: the sidebar, the capsules of the top bar.
     pub fn pane<E: Styled>(&self, d: E, deep: bool) -> E {
         if self.light == 0. { return d.bg(self.surface).border_1().border_color(self.border); }
-        let tint = if self.light == 0. { 1. } else { 0.60 };
+        let tint = if self.light == 0. { 1. } else { 0.82 };
         d.bg(self.glass_body(tint)).border_1().border_color(self.rim().opacity(0.7)).shadow(self.depth(deep))
     }
 
     /// A pane that floats over a page, whose pictures must not disturb what stands on it.
     pub fn float<E: Styled>(&self, d: E) -> E {
         if self.light == 0. { return d.bg(self.surface).border_1().border_color(self.border); }
-        d.bg(self.glass_body(if self.light == 0. { 1. } else { 0.93 })).border_1().border_color(self.rim()).shadow(self.depth(true))
+        d.bg(self.glass_body(if self.light == 0. { 1. } else { 0.96 })).border_1().border_color(self.rim()).shadow(self.depth(true))
     }
 
     /// The glass's own colour over the picture behind it.
@@ -298,7 +298,7 @@ impl Pal {
         }
         for page in pages {
             let card = over(self.surface, page);
-            let pane = over(base.opacity(if self.light == 0. { 1. } else { 0.60 }), page);
+            let pane = over(base.opacity(if self.light == 0. { 1. } else { 0.82 }), page);
             let sheet = over(self.surface2, page);
             let bright = over(white().opacity(if self.dark { 0.08 } else { 0.55 }), sheet);
             out.extend([page, card, pane, over(white().opacity(if self.dark { 0.08 } else { 0.55 }), pane), sheet, bright, over(self.chip, page), over(self.chip, sheet)]);
@@ -455,7 +455,7 @@ pub fn voice_bead(id: &'static str, size: f32, cx: &App) -> Stateful<Div> {
         .hover(|s| s.opacity(0.9))
         .active(|s| s.opacity(0.75))
         .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(crate::i18n::t("Search by voice")).build(window, cx))
-        .child(icon("mic-wave").size(rems(size * 0.62)).text_color(p.on_accent))
+        .child(icon("mic-wave").size(rems(size * 0.56)).text_color(p.on_accent))
 }
 
 #[cfg(test)]

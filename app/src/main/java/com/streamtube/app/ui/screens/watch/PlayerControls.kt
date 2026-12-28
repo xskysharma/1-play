@@ -213,6 +213,8 @@ fun PlayerControls(
     val hostActivity = androidx.activity.compose.LocalActivity.current as? com.streamtube.app.MainActivity
     var visible by remember { mutableStateOf(true) }
     var interaction by remember { mutableIntStateOf(0) }
+    var expandedTools by remember(visible, fullscreen, state.current?.id) { mutableStateOf(false) }
+    val compactTools = fullscreen && state.isPlaying && !expandedTools
     var scrubMs by remember { mutableStateOf<Long?>(null) }
     var seekSide by remember { mutableStateOf<SeekSide?>(null) }
     var seekAmount by remember { mutableIntStateOf(0) }
@@ -551,14 +553,14 @@ fun PlayerControls(
                 val large = fullscreen && controlWidth >= 480.dp && roomy
                 val showSkip = (!live || (roomy && controlWidth >= 460.dp)) && controlWidth >= 254.dp
                 val showSeek = roomy || (live && canSeek && controlWidth >= 215.dp)
-                val gap = if (large) 14.dp else if (controlWidth >= 350.dp) 12.dp else 2.dp
+                val gap = if (large) 10.dp else if (controlWidth >= 350.dp) 8.dp else 2.dp
                 Row(
                     Modifier.align(Alignment.Center).animateEnterExit(scaleIn(tween(155), initialScale = 0.94f), scaleOut(tween(120), targetScale = 0.97f)),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap),
                 ) {
                     if (showSkip) GlassButton(Icons.Rounded.SkipPrevious, "Previous", 48.dp, bead = if (large) 36.dp else 32.dp, enabled = state.hasPrevious || started) { manager.previous(); interaction++ }
                     if (showSeek) GlassButton(seekIcon(step, forward = false), "Back $step seconds", 48.dp, bead = if (large) 36.dp else 32.dp, enabled = canSeek) { manager.seekBy(-step * 1000L); interaction++ }
-                    val main = if (large) 50.dp else 46.dp
+                    val main = if (large) 46.dp else 42.dp
                     Box(Modifier.size(if (large) 56.dp else 48.dp), contentAlignment = Alignment.Center) {
                         if (state.buffering || state.loading) {
                             CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, modifier = Modifier.size(30.dp))
@@ -623,10 +625,17 @@ fun PlayerControls(
                             passed()
                             line(Modifier.weight(1f).padding(horizontal = 10.dp))
                             length()
+                            if (compactTools) {
+                                GlassButton(Icons.Rounded.KeyboardArrowDown, "Show more controls", 40.dp, glass = false, bead = 32.dp) {
+                                    expandedTools = true
+                                    interaction++
+                                }
+                                GlassButton(Icons.Rounded.FullscreenExit, "Exit full screen", 40.dp, glass = false, bead = 32.dp) { interaction++; onToggleFullscreen() }
+                            }
                             if (!fullscreen) GlassButton(Icons.Rounded.Fullscreen, "Fullscreen", 40.dp, glass = false, bead = 36.dp) { interaction++; onToggleFullscreen() }
                         }
                     }
-                    if (fullscreen) Row(Modifier.padding(top = 0.dp).fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (fullscreen && !compactTools) Row(Modifier.padding(top = 0.dp).fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f).padding(end = 10.dp)) { fullscreenActions?.invoke() }
                         GlassStrip {
                         if (roomy && !state.isPlaying && !state.buffering && !live) {

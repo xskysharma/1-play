@@ -80,7 +80,7 @@ val LocalGlassUsers = androidx.compose.runtime.staticCompositionLocalOf<androidx
  */
 object GlassLook {
     /** The share of the glass's own colour, by the "Glass look" setting. */
-    fun tint(look: String) = when (look) { "clear" -> 0.78f; "solid" -> 0.92f; else -> 0.85f }
+    fun tint(look: String) = when (look) { "clear" -> 0.84f; "solid" -> 0.96f; else -> 0.90f }
 
     /** How much of the accent the glass takes on. */
     fun accent(look: String) = when (look) { "clear" -> 0.05f; "solid" -> 0.05f; else -> 0.06f }

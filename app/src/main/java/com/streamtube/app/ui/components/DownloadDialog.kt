@@ -1,6 +1,7 @@
 package com.streamtube.app.ui.components
 
 import android.text.format.Formatter
+import androidx.compose.ui.draw.shadow
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -249,9 +250,9 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
         // of a draggable sheet anchor. Avoid sampling the moving video for blur.
         Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
             val palette = MaterialTheme.colorScheme
-            val shape = RoundedCornerShape(26.dp)
+            val shape = RoundedCornerShape(30.dp)
             Column(
-                Modifier.padding(horizontal = 10.dp, vertical = 12.dp)
+                Modifier.padding(horizontal = 14.dp, vertical = 16.dp).shadow(14.dp, shape)
                     .widthIn(max = 560.dp).fillMaxWidth().heightIn(max = 760.dp)
                     .clip(shape).background(palette.surfaceContainerHigh)
                     .background(Brush.linearGradient(listOf(palette.primary.copy(alpha = 0.07f), Color.Transparent, palette.primary.copy(alpha = 0.045f))))

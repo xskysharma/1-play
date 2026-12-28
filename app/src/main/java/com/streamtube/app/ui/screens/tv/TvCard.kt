@@ -70,7 +70,7 @@ internal class TvPace {
     companion object { const val STEP = 95L }
 }
 
-private val Corner = 16.dp
+private val Corner = 19.dp
 private val PosterShape = RoundedCornerShape(Corner)
 
 /**
@@ -85,13 +85,13 @@ fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, wid
     // Read only while drawing: a card that rises is never built anew.
     val rise = animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 1f, stiffness = 570f), label = "tvCard")
     var quality by remember(video.id) { mutableIntStateOf(TvQuality.known(c, video.id)) }
-    LaunchedEffect(focused, video.id) { if (focused && menu) TvQuality.find(c, video).let { if (it > quality) quality = it } }
+    LaunchedEffect(focused, video.id) { if (focused && menu) { delay(240); TvQuality.find(c, video).let { if (it > quality) quality = it } } }
     Column(
         modifier.zIndex(if (focused) 1f else 0f).then(if (width == null) Modifier.fillMaxWidth() else Modifier.width(width))
             .onFocusChanged { if (it.isFocused && !focused) onReach(); focused = it.isFocused }
             .graphicsLayer {
                 val r = rise.value
-                scaleX = 1f + 0.04f * r; scaleY = scaleX
+                scaleX = 1f + 0.028f * r; scaleY = scaleX
 
             }
             .lifted(rise::value)
@@ -106,7 +106,7 @@ fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, wid
         VideoThumbnail(video, Modifier.fillMaxWidth(), shape = PosterShape, progress = progress) { if (focused) Sheen() }
         val ink = MaterialTheme.colorScheme.onBackground
         Text(
-            video.title.replace('\n', ' '), Modifier.padding(start = 4.dp, end = 4.dp, top = 9.dp), color = if (focused) ink else ink.copy(alpha = 0.92f), fontSize = 15.sp, lineHeight = 19.sp,
+            video.title.replace('\n', ' '), Modifier.padding(start = 4.dp, end = 4.dp, top = 9.dp), color = if (focused) ink else ink.copy(alpha = 0.92f), fontSize = 16.sp, lineHeight = 20.sp,
             // The same weight in either state: a title that grew bold would break its lines anew.
             fontWeight = FontWeight.SemiBold, maxLines = if (width == null) 2 else 1, overflow = TextOverflow.Ellipsis,
         )

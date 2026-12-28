@@ -149,7 +149,7 @@ internal fun Voice(hearing: Hearing, words: String, problem: String, level: () -
                 textAlign = TextAlign.Center, maxLines = if (hearing == Hearing.Failed) 3 else 2, overflow = TextOverflow.StartEllipsis)
         }
         Orb(hearing, level, press, Modifier.padding(vertical = if (low) 4.dp else 12.dp))
-        Text("\u201cPlay lo-fi music\u201d \u2022 \u201cPause\u201d \u2022 \u201cOpen downloads\u201d", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp, textAlign = TextAlign.Center, maxLines = 2)
+        Text("“Hey Sky, New Delhi” opens YouTube search", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp, textAlign = TextAlign.Center, maxLines = 2)
     }
 }
 

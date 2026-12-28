@@ -74,11 +74,11 @@ impl Global for UiState {}
 
 const COLLAPSED_SIDEBAR_WIDTH: f32 = 88.0;
 /// The full menu's, in rem
-const SIDEBAR_REMS: f32 = 16.25;
+const SIDEBAR_REMS: f32 = 14.5;
 /// youtube.com's menu breakpoints: narrower than the first, the menu shrinks to the rail;
 /// narrower than the second it is hidden. Either way the menu button then slides the
 /// full menu over the page, as it does on watch pages.
-const RAIL_BELOW: f32 = 1000.0;
+const RAIL_BELOW: f32 = 1150.0;
 pub(crate) const NO_SIDEBAR_BELOW: f32 = 760.0;
 
 /// The title bar has no room for the microphone, so the foot of the sidebar has it.
@@ -930,7 +930,7 @@ fn listen(fetch_first: bool, window: &mut Window, cx: &mut App) {
                     let p = player(cx);
                     let ask = said.and_then(|said| crate::voice::meant(&said, p.read(cx).video.is_some()));
                     // what was paused to listen goes on, unless the words were about it
-                    if held && !matches!(ask, Some(crate::voice::Ask::Pause | crate::voice::Ask::Stop)) {
+                    if held && !matches!(ask, Some(crate::voice::Ask::Pause | crate::voice::Ask::Stop | crate::voice::Ask::YouTube(_))) {
                         p.update(cx, |p, cx| p.set_paused(false, cx));
                     }
                     if let Some(ask) = ask {
@@ -3274,6 +3274,14 @@ impl AppView {
         use crate::voice::{Ask, Page};
         let p = player(cx);
         match ask {
+            Ask::YouTube(q) => {
+                if q.is_empty() {
+                    cx.open_url("https://www.youtube.com/");
+                } else {
+                    let args = url::form_urlencoded::Serializer::new(String::new()).append_pair("search_query", &q).finish();
+                    cx.open_url(&format!("https://www.youtube.com/results?{args}"));
+                }
+            }
             Ask::Search(q) => self.submit_search(q, window, cx),
             Ask::Play(q) => {
                 let filter = innertube::SearchFilter { kind: 1, ..Default::default() };
@@ -3777,7 +3785,7 @@ impl AppView {
             .child(div().h(px(4.)).w_full().rounded_full().overflow_hidden().when_some(if let State::Fetching(n) = state { Some(n) } else { None }, |d, n| {
                 d.bg(p.hover).child(div().h_full().rounded_full().w(relative(n as f32 / 100.)).bg(fill()))
             }))
-            .child(div().text_xs().text_center().text_color(p.text2).child(t("“Play lo-fi music”  •  “Pause”  •  “Open downloads”")))
+            .child(div().text_xs().text_center().text_color(p.text2).child(t("“Hey Sky, New Delhi” opens YouTube search  •  “Pause”  •  “Open downloads”")))
             .into_any_element()
     }
 
@@ -3865,7 +3873,7 @@ impl AppView {
         }
         use crate::downloads::{self, JobStatus};
         let p = pal(cx);
-        let radius = rems(0.375 * thumbnail_corner_scale());
+        let radius = rems(0.625 * thumbnail_corner_scale());
         let jobs: Vec<_> = if let Some(downloads) = cx.try_global::<downloads::Downloads>() {
             let Some(jobs) = downloads.jobs.try_lock() else {
                 cx.spawn(async move |this, cx| {
@@ -3999,7 +4007,8 @@ impl AppView {
                 .child(t(label))
         };
         let slim = f32::from(cx.global::<UiState>().viewport.width) < NO_SIDEBAR_BELOW;
-        let has_finished = jobs.iter().any(|j| !matches!(j.status, JobStatus::Running | JobStatus::Queued));
+        let active_count = jobs.iter().filter(|j| matches!(j.status, JobStatus::Running | JobStatus::Queued)).count();
+        let has_finished = jobs.iter().any(|j| !matches!(j.status, JobStatus::Running | JobStatus::Queued | JobStatus::Paused));
         Some(
             deferred(
                 div()
@@ -4021,9 +4030,9 @@ impl AppView {
                             .absolute()
                             .top(rems(3.5))
                             .right(px(if slim { 12. } else { 150. }))
-                            .w(px(400f32.min(f32::from(cx.global::<UiState>().viewport.width) - 24.)))
-                            .rounded(px(liquid::CARD_RADIUS))
-                            .map(|d| p.panel(d))
+                            .w(px(436f32.min(f32::from(cx.global::<UiState>().viewport.width) - 24.).max(1.)))
+                            .rounded(px(24.))
+                            .map(|d| p.float(d))
                             .flex()
                             .flex_col()
                             .child(
@@ -4035,6 +4044,8 @@ impl AppView {
                                     .pt_3()
                                     .pb_2()
                                     .child(div().text_base().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(t("Downloads")))
+                                    .when(active_count > 0, |d| d.child(div().px_2().py_1().rounded_full().bg(p.well())
+                                        .text_sm().text_color(p.text).child(format!("{} · {}", t("Active"), active_count))))
                                     .when(has_finished, |d| {
                                         d.child(footer_btn("dlp-clear", "Clear list").on_click(|_, _, cx| downloads::clear_history(cx)))
                                     }),
@@ -4442,7 +4453,7 @@ impl AppView {
         let p = pal(cx);
         let vp = window.viewport_size();
         let narrow = vp.width < px(530.);
-        let roomy = !narrow;
+        let roomy = !narrow && vp.height >= px(390.);
         let top = (vp.height * 0.14).min(px(140.));
         let mut suggestions = if self.show_suggestions { self.all_suggestions() } else { Vec::new() };
         suggestions.truncate(self.search_capacity(window, cx));
@@ -4455,12 +4466,22 @@ impl AppView {
             cx.stop_propagation();
             cx.notify();
         });
+        let waiting = !empty_query && suggestions.is_empty();
         let list = div().id("suggestions").min_h_0().overflow_y_scroll().pb_2()
                             .child(div().flex().items_center().justify_between().mx_3().px_1().py_2()
                                 .border_b_1().border_color(p.border)
                                 .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text)
-                                    .child(if empty_query { t("Go to") } else { t("Suggestions") }))
+                                    .child(if empty_query { t("Go to") } else if waiting { t("Search") } else { t("Suggestions") }))
                                 .when(!narrow, |d| d.child(div().text_xs().text_color(p.text2).child("↑  ↓    Enter    Esc"))))
+                             .when(waiting, |d| d.child(div().id("search-now").mx_3().my_2().px_3().py_2().rounded(px(14.))
+                                .flex().items_center().gap_3().bg(p.wash(0.16)).cursor_pointer().hover(move |s| s.bg(p.hover))
+                                .child(icon("search").size_5().text_color(p.link))
+                                .child(div().flex_1().min_w_0().truncate().text_color(p.text).child(self.search.read(cx).value().to_string()))
+                                .child(div().text_sm().text_color(p.text2).child("Enter"))
+                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| {
+                                    let query = this.search.read(cx).value().to_string();
+                                    this.submit_search(query, window, cx);
+                                }))))
                             .when(empty_query, |d| d.child(
                                 div().flex().gap_2().px_3().py_2().children(
                                     [("quick-history", "history", "History", Route::History),
@@ -4498,7 +4519,7 @@ impl AppView {
                                             .mx_1p5()
                                             .rounded(px(liquid::LENS_RADIUS))
                                             .cursor_pointer()
-                                            .when(sel == Some(i), |d| d.bg(p.wash(0.20)))
+                                            .when(sel == Some(i), |d| d.bg(p.wash(0.24)).border_1().border_color(p.link))
                                             .hover(move |st| st.bg(p.hover))
                                             .child(icon(if is_hist { "history" } else { "search" }).size_4().text_color(p.text2))
                                             // one line, cut with "…", so long queries stay inside the list (#574)
@@ -4526,19 +4547,25 @@ impl AppView {
         div().absolute().inset_0().occlude().flex().flex_col().items_center().pt(top)
             .child(div().absolute().inset_0().bg(black().opacity(0.38)).on_mouse_down(MouseButton::Left, close))
             .child(p.float(div().relative().occlude().flex().flex_col().overflow_hidden()
-                .w((vp.width - px(24.)).max(px(1.)).min(px(720.)))
-                .max_h((vp.height - top - px(16.)).max(px(64.))).rounded(px(22.)))
+                .w((vp.width - px(24.)).max(px(1.)).min(px(760.)))
+                .max_h((vp.height - top - px(16.)).max(px(64.))).rounded(px(26.)))
                 .child(div().flex().flex_none().items_center().px_4().gap_3().h(px(62.))
                     .border_b_1().border_color(p.border)
                     .child(icon("search").size_5().text_color(p.link))
                     .child(div().flex_1().min_w_0().overflow_hidden().child(Input::new(&self.search).appearance(false).cleanable(true)))
+                    .when(!narrow, |d| d.child(liquid::voice_bead("spotlight-mic", 2.375, cx)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.show_suggestions = false;
+                            window.focus(&this.focus, cx);
+                            window.defer(cx, open_voice);
+                        }))))
                     .child(div().id("close-search").cursor_pointer().rounded(px(8.)).bg(p.well()).px_2().py_1().text_sm().text_color(p.text).child("Esc")
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.show_suggestions = false;
                             window.focus(&this.focus, cx);
                             cx.notify();
                         }))))
-                .child(list))
+                .child(list).with_animation("spotlight-entry", Animation::new(std::time::Duration::from_millis(145)).with_easing(ease_out_quint()), |d, t| d.opacity(0.6 + 0.4 * t)))
             .into_any_element()
     }
 
@@ -4630,7 +4657,7 @@ impl AppView {
                                 t("Find a video or channel, or paste a link").to_string()
                             } else { self.search.read(cx).value().to_string() }))
                         .when(roomy, |d| d.child(div().text_xs().text_color(p.text2).child("Ctrl K"))))
-                    .when(!narrow, |d| d.child(liquid::voice_bead("voice-btn", 2., cx).on_click(|_, window, cx| window.defer(cx, open_voice)))),
+                    .when(!narrow, |d| d.child(liquid::voice_bead("voice-btn", 2.5, cx).ml_2().on_click(|_, window, cx| window.defer(cx, open_voice)))),
             )
             .child(drag_gap("drag-r").flex_1().min_w(px(8.)))
             .child(
@@ -4883,7 +4910,7 @@ impl AppView {
                     .gap(px(3.))
                     .rounded_full()
                     .cursor_pointer()
-                    .when(!on, |d| d.hover(move |s| s.bg(p.hover.opacity(0.10))))
+                    .when(!on, |d| d.hover(move |s| s.bg(p.hover)).active(move |s| s.bg(p.pressed())))
                     .child(icon(name).size(px(22.)).text_color(if on { p.tint } else { p.text }))
                     .child(div().max_w_full().px_1().truncate().text_size(px(12.)).line_height(px(15.)).text_color(p.text).font_weight(if on { FontWeight::BOLD } else { FontWeight::SEMIBOLD }).child(t(label))),
                 route,
@@ -4897,7 +4924,7 @@ impl AppView {
                 div()
                     .flex()
                     .w_full()
-                    .max_w(px(640.))
+                    .max_w(px(584.))
                     .h(px(liquid::BAR_HEIGHT))
                     .gap_2()
                     .child(p.float(div().id("bottom-bar").occlude().flex().flex_1().min_w_0().h_full().p(px(5.)).rounded(round)).child(row))
@@ -5047,7 +5074,15 @@ impl AppView {
             .px_2p5()
             .pt_2p5()
             .pb_4()
-            .child(heading("Browse"))
+            .child(heading("Browse").id("sidebar-search").pr_2().justify_between().rounded(px(12.))
+                .cursor_pointer().hover(move |s| s.bg(p.hover).text_color(p.text))
+                .child(div().flex().items_center().gap_1().child(icon("search").size_4().text_color(p.text2))
+                    .child(div().text_xs().text_color(p.text2).child("Ctrl K")))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.drawer_open = false;
+                    this.close_fly(cx);
+                    this.focus_search(window, cx);
+                })))
             .child(entry("s-home", "home", "Home", Route::Home, route == Route::Home, cx))
             .when(!s.hide_shorts, |d| d.child(entry("s-shorts", "shorts", "Shorts", Route::Shorts(None), matches!(route, Route::Shorts(_)), cx)));
         let active = route == Route::Subscriptions;
@@ -5070,7 +5105,15 @@ impl AppView {
                 None,
                 cx,
             ))
-            .child(entry("s-hist", "history", "History", Route::History, route == Route::History, cx))
+            .child({
+                let y = at.get();
+                let active = route == Route::History;
+                let preview = !over_page && !crate::incognito::active();
+                let item = row("s-hist".into(), ic("history", active), t("History").to_string(), active,
+                    preview.then_some(FlyKind::History), cx)
+                    .when(preview, |d| d.child(fly_arrow(FlyKind::History, y, active, cx)));
+                Self::bind_sidebar_nav(item, Route::History, None, cx)
+            })
             .child(entry("s-pl", "playlists", "Playlists", Route::Library, route == Route::Library, cx));
         let incognito = crate::incognito::active();
         let SidebarData { playlists, subs, .. } = if incognito {
@@ -5110,7 +5153,7 @@ impl AppView {
             col = col.child(list);
         }
         if !subs.is_empty() {
-            const SHOWN: usize = 7;
+            const SHOWN: usize = 4;
             col = col.child(sep()).child(
                 div()
                     .flex()
@@ -6474,7 +6517,9 @@ fn window_controls(maximized: bool, narrow: bool, cx: &App) -> impl IntoElement 
             .child(control_rect(area))
             .when(close, |d| d.hover(|s| s.bg(rgb(0xc42b1c)).text_color(white())))
             .when(!close, move |d| d.hover(move |s| s.bg(p.hover)))
-            .child(icon(icon_name).size_4().text_color(p.text))
+            .child(div().size_6().rounded_full().flex().items_center().justify_center()
+                .bg(if close { rgb(0xff7069) } else if area == WindowControlArea::Min { rgb(0xffca58) } else { rgb(0x54d88a) })
+                .child(icon(icon_name).size_3().text_color(rgb(0x201c25))))
             // Handle the click ourselves too: Windows only routes it to the caption button
             // when its hit test caught up with the cursor, which isn't always the case.
             // Stopping propagation keeps Windows from acting on it a second time.
@@ -6693,8 +6738,8 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                         .gap_4()
                         .mx_1p5()
                         .px_3()
-                        .h_10()
-                        .rounded(px(liquid::LENS_RADIUS))
+                        .h(rems(2.75))
+                        .rounded(px(13.)).active(move |s| s.bg(p.pressed()))
                         .cursor_pointer()
                         .text_sm()
                         .text_color(p.text)
@@ -6720,7 +6765,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                 div()
                     .id("ctx-menu")
                     .occlude()
-                    .min_w(px(240.))
+                    .min_w(px(264.).min((window.viewport_size().width - px(16.)).max(px(1.))))
                     .max_h(max_h)
                     .overflow_y_scroll()
                     .py_1p5()

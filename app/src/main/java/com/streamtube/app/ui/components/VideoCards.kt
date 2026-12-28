@@ -132,14 +132,14 @@ private fun Modifier.posterRim(shape: Shape, light: PosterLight?): Modifier {
 
 @Composable
 private fun Modifier.posterDivider(fullCard: Boolean): Modifier {
-    if (!LocalSettings.current.glassTheme || LocalTelevision.current) return this
-    val ink = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+    if (LocalTelevision.current) return this
+    val ink = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.17f)
     return drawWithCache {
         val line = Brush.horizontalGradient(
             0f to Color.Transparent, 0.12f to ink, 0.88f to ink, 1f to Color.Transparent
         )
-        val y = size.height - if (fullCard) 10.dp.toPx() else 0.5f
-        onDrawBehind { drawLine(line, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f) }
+        val y = size.height - if (fullCard) 8.dp.toPx() else 0.5f
+        onDrawBehind { drawLine(line, Offset(0f, y), Offset(size.width, y), strokeWidth = 0.75.dp.toPx()) }
     }
 }
 
@@ -185,7 +185,7 @@ fun VideoThumbnail(
             }
             if (badge != null) {
                 Row(
-                    Modifier.align(Alignment.BottomEnd).padding(end = 9.dp, bottom = if (progress > 0.01f) 13.dp else 9.dp)
+                    Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = if (progress > 0.01f) 14.dp else 10.dp)
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(if (video.isLive) extra.live else Color.Black.copy(alpha = 0.82f))
                         .padding(horizontal = 9.dp, vertical = 3.dp),
@@ -235,13 +235,13 @@ fun VideoCard(
     val side = if (rounded) 12.dp else 0.dp
     val light = remember { PosterLight() }
     Column(
-        modifier.fillMaxWidth().posterDivider(fullCard = true).padding(start = side, end = side, bottom = 20.dp).pressable(
+        modifier.fillMaxWidth().posterDivider(fullCard = true).padding(start = side, end = side, bottom = 16.dp).pressable(
             onClick = { if (video.isShort && !s.shortsInRegularPlayer) actions.openShort(video) else actions.playVideo(video, queue) },
             onLongClick = { actions.showVideoMenu(video) },
             sink = 0.98f, corner = 22.dp, posterLight = light,
         ),
     ) {
-        VideoThumbnail(video, light = light, shape = if (rounded) RoundedCornerShape(16.dp) else RectangleShape, thumbnailOverride = branding.thumbnail, progress = progress)
+        VideoThumbnail(video, light = light, shape = if (rounded) RoundedCornerShape(20.dp) else RectangleShape, thumbnailOverride = branding.thumbnail, progress = progress)
         Row(Modifier.padding(start = if (rounded) 0.dp else 12.dp, top = 7.dp)) {
             if (!s.hideChannelAvatars) {
                 val openChannel: () -> Unit = when {
@@ -268,10 +268,10 @@ fun VideoCard(
                 }
                 Spacer(Modifier.width(4.dp))
             } else if (!rounded) Spacer(Modifier.width(4.dp))
-            Column(Modifier.weight(1f).padding(top = 5.dp)) {
+            Column(Modifier.weight(1f).padding(top = 3.dp)) {
                 Text(
                     branding.title ?: video.title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, lineHeight = 21.5.sp, letterSpacing = (-0.1).sp, fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, lineHeight = 20.sp, letterSpacing = (-0.1).sp, fontWeight = FontWeight.SemiBold),
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(4.dp))

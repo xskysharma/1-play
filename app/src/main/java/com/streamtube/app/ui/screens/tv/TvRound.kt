@@ -66,7 +66,7 @@ private val PaneRim = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.50f
 @Composable
 fun TvRound(icon: ImageVector?, label: String, modifier: Modifier = Modifier, named: Boolean = false, grows: Boolean = true, on: Boolean = false, size: androidx.compose.ui.unit.Dp = 46.dp, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val grow = animateFloatAsState(if (focused) 1.06f else 1f, spring(dampingRatio = 0.8f, stiffness = 620f), label = "tvButton")
+    val grow = animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = 0.95f, stiffness = 620f), label = "tvButton")
     val base = if (LocalOverVideo.current) Color.White else androidx.compose.material3.MaterialTheme.colorScheme.onSurface
     val shape = RoundedCornerShape(percent = 50)
     val bare = LocalInPane.current
@@ -83,9 +83,9 @@ fun TvRound(icon: ImageVector?, label: String, modifier: Modifier = Modifier, na
         ) {
             val ink = if (focused) (if (LocalOverVideo.current) Color(0xFF0B0D12) else androidx.compose.material3.MaterialTheme.colorScheme.background) else base
             if (icon != null) Icon(icon, null, Modifier.size(24.dp), tint = ink)
-            if (named || (focused && grows && !bare)) Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = if (icon != null) 8.dp else 4.dp, end = 4.dp))
+            if (named) Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = if (icon != null) 8.dp else 4.dp, end = 4.dp))
         }
-        if (bare && focused && !named) TvOverName(label)
+        if ((bare || grows) && focused && !named) TvOverName(label)
     }
 }
 

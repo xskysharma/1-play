@@ -165,7 +165,10 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
 
     /** Back from Android's page about installing apps, which on some TVs only lies over this one. */
     fun resumed() {
-        val r = waiting ?: return
+        val r = waiting ?: run {
+            if (!asked && question == null) scope.launch { automatic(reconnected = false) }
+            return
+        }
         if (context.packageManager.canRequestPackageInstalls()) { waiting = null; install(r) }
     }
 

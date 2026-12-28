@@ -567,6 +567,7 @@ pub enum Page {
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Ask {
+    YouTube(String),
     Search(String),
     /// find it and play the first video
     Play(String),
@@ -593,6 +594,10 @@ fn near(said: &str, word: &str) -> bool {
 pub fn meant(said: &str, playing: bool) -> Option<Ask> {
     let edge = |c: char| c.is_whitespace() || ".,!?\"“”।".contains(c);
     let mut kept = said.trim_matches(edge);
+    if let Some(rest) = strip_start(kept, "hey") {
+        if rest.eq_ignore_ascii_case("sky") { return Some(Ask::YouTube(String::new())); }
+        if let Some(q) = strip_start(rest, "sky") { return Some(Ask::YouTube(q.to_string())); }
+    }
     // politeness around it
     loop {
         let before = kept;
@@ -704,6 +709,13 @@ fn skipping(plain: &str) -> Option<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sky_is_an_explicit_voice_destination() {
+        assert_eq!(meant("Hey, Sky!", false), Some(Ask::YouTube(String::new())));
+        assert_eq!(meant("Hey Sky, New Delhi", true), Some(Ask::YouTube("New Delhi".into())));
+        assert!(!matches!(meant("hey skyline", false), Some(Ask::YouTube(_))));
+    }
 
     #[test]
     fn controls_need_a_video() {

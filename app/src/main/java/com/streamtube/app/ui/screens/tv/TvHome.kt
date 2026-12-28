@@ -66,7 +66,6 @@ import com.streamtube.app.util.Format
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 
 /** One line of the TV's side menu. */
 class TvEntry(val key: String, val label: String, val woven: Int, val open: () -> Unit)
@@ -104,7 +103,7 @@ internal fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier
         entries.forEach { e ->
             val chosen = e.key == current
             var focused by remember { mutableStateOf(false) }
-            val lift by animateFloatAsState(if (focused) 1.08f else 1f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "railItem")
+            val lift by animateFloatAsState(if (focused) 1.045f else 1f, spring(dampingRatio = 0.92f, stiffness = 500f), label = "railItem")
             Row(
                 Modifier.width(width - 12.dp).height(row)
                     .then(if (chosen || (e === entries.first() && entries.none { it.key == current })) Modifier.focusRequester(here) else Modifier)
@@ -200,8 +199,7 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
 
     // Back leads to the video that plays below, if there is one, and then up to the menu, wherever in the rows the remote is.
     val rows = androidx.compose.foundation.lazy.rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    androidx.activity.compose.BackHandler(inPage) { if (!toDock()) { scope.launch { rows.scrollToItem(0) }; toMenu() } }
+    androidx.activity.compose.BackHandler(inPage) { if (!toDock()) toMenu() }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val bar = if (barOnTop) TvBarHeight else 0.dp
@@ -290,7 +288,7 @@ private fun TvHero(chosen: () -> VideoItem?, modifier: Modifier, textHeight: and
 }
 
 @Composable
-private fun TvShelf(shelf: Shelf, progress: Map<String, Float>, first: FocusRequester?, more: () -> Unit, onReach: (VideoItem) -> Unit) = Column(Modifier.padding(bottom = 8.dp)) {
+private fun TvShelf(shelf: Shelf, progress: Map<String, Float>, first: FocusRequester?, more: () -> Unit, onReach: (VideoItem) -> Unit) = Column(Modifier.padding(bottom = 12.dp)) {
     val actions = LocalActions.current
     Text(shelf.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = LocalTvRail.current + 22.dp, bottom = 2.dp))
     LazyRow(

@@ -21,6 +21,8 @@ enum Order {
 }
 
 pub struct DownloadsPage {
+    snapshot: Vec<Job>,
+    retrying: bool,
     scroll: ScrollHandle,
     kind: Kind,
     order: Order,
@@ -36,7 +38,7 @@ impl DownloadsPage {
                 cx.notify();
             }
         });
-        Self { scroll: ScrollHandle::new(), kind: Kind::All, order: Order::Newest, search, _sub }
+        Self { snapshot: Vec::new(), retrying: false, scroll: ScrollHandle::new(), kind: Kind::All, order: Order::Newest, search, _sub }
     }
 
     /// The jobs the search, the chips and the order leave, in the order they show in.
@@ -263,7 +265,7 @@ fn job_card(j: &Job, cx: &App) -> Div {
     let p = pal(cx);
     let id = j.id;
     let vid = j.video.id.clone();
-    let radius = rems(0.875 * thumbnail_corner_scale());
+    let radius = rems(1.125 * thumbnail_corner_scale());
     let running = matches!(j.status, JobStatus::Running | JobStatus::Queued);
     let paused = j.status == JobStatus::Paused;
     let (status, color): (String, Hsla) = match &j.status {
@@ -354,10 +356,21 @@ impl Render for DownloadsPage {
         let p = pal(cx);
         // read, not `default_global` (that counts as a change and redrew the
         // window on every frame while this page was open)
-        let (jobs, graph) = cx.try_global::<Downloads>().map(|d| (d.jobs.lock().clone(), d.graph.iter().copied().collect::<Vec<_>>())).unwrap_or_default();
+        let graph = cx.try_global::<Downloads>().map(|d| d.graph.iter().copied().collect::<Vec<_>>()).unwrap_or_default();
+        let snapshot = cx.try_global::<Downloads>().and_then(|d| d.jobs.try_lock().map(|jobs| jobs.clone()));
+        if let Some(jobs) = snapshot {
+            self.snapshot = jobs;
+        } else if !self.retrying && cx.try_global::<Downloads>().is_some() {
+            self.retrying = true;
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(std::time::Duration::from_millis(100)).await;
+                let _ = this.update(cx, |this, cx| { this.retrying = false; cx.notify(); });
+            }).detach();
+        }
+        let jobs = &self.snapshot;
         let dir = store::settings_snapshot().download_dir.clone();
         let ytdlp = crate::downloads::ytdlp_there();
-        let list = Self::shown(&jobs, self.kind, self.order, &self.search.read(cx).value());
+        let list = Self::shown(jobs, self.kind, self.order, &self.search.read(cx).value());
         let is = |f: fn(&JobStatus) -> bool| list.iter().copied().filter(|j| f(&j.status)).collect::<Vec<_>>();
         let active = is(|s| matches!(s, JobStatus::Queued | JobStatus::Running | JobStatus::Paused));
         let failed = is(|s| matches!(s, JobStatus::Failed(_) | JobStatus::Cancelled));

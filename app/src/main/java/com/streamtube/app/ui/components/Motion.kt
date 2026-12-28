@@ -69,6 +69,8 @@ fun Modifier.pressable(
     val long by rememberUpdatedState(onLongClick)
     LaunchedEffect(source, posterLight) {
         var downAt = 0L
+        var current: PressInteraction.Press? = null
+        var motion: kotlinx.coroutines.Job? = null
         source.interactions.collect { i ->
             when (i) {
                 is HoverInteraction.Enter -> posterLight?.hovered = true
@@ -76,14 +78,23 @@ fun Modifier.pressable(
                 is FocusInteraction.Focus -> posterLight?.focused = true
                 is FocusInteraction.Unfocus -> posterLight?.focused = false
                 is PressInteraction.Press -> {
-                    downAt = System.currentTimeMillis()
-                    launch { press.animateTo(1f, tween(110)) }
+                    current = i
+                    downAt = android.os.SystemClock.uptimeMillis()
+                    motion?.cancel()
+                    motion = launch { press.animateTo(1f, tween(95)) }
                 }
-                is PressInteraction.Release, is PressInteraction.Cancel -> launch {
-                    // Hold a quick tap's press long enough to be seen.
-                    val held = System.currentTimeMillis() - downAt
-                    if (held < 90) kotlinx.coroutines.delay(90 - held)
-                    press.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow))
+                is PressInteraction.Release, is PressInteraction.Cancel -> {
+                    val start = if (i is PressInteraction.Release) i.press else (i as PressInteraction.Cancel).press
+                    if (start !== current) return@collect
+                    current = null
+                    motion?.cancel()
+                    motion = launch {
+                        if (i is PressInteraction.Release) {
+                            val remaining = 75L - (android.os.SystemClock.uptimeMillis() - downAt)
+                            if (remaining > 0) press.animateTo(1f, tween(remaining.toInt()))
+                        }
+                        press.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = 610f))
+                    }
                 }
             }
         }
@@ -93,6 +104,8 @@ fun Modifier.pressable(
         .graphicsLayer {
             val k = 1f - (1f - sink) * press.value
             scaleX = k; scaleY = k
+            translationY = 1.dp.toPx() * press.value
+            if (posterLight != null) rotationX = 1.4f * press.value
         }
         .then(
             if (highlight) Modifier.drawBehind {

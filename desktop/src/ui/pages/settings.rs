@@ -44,7 +44,6 @@ pub fn open_tools(window: &mut Window, cx: &mut App) {
 }
 
 const SECTIONS: &[(Section, &str, &str)] = &[
-    (Section::About, "About", "about"),
     (Section::General, "General", "general"),
     (Section::Player, "Player", "player"),
     (Section::Premium, "Premium features", "favorites"),
@@ -57,6 +56,7 @@ const SECTIONS: &[(Section, &str, &str)] = &[
     (Section::Downloads, "Downloads", "downloads"),
     (Section::Notifications, "Notifications", "bells"),
     (Section::Data, "Import / export", "backup"),
+    (Section::About, "About", "about"),
 ];
 
 pub struct SettingsPage {
@@ -827,6 +827,14 @@ impl SettingsPage {
                 self.app_language(s.app_language, cx),
                 cx,
             ))
+            .child(row("Region", "Trending, Explore and search results", self.dropdown("dd-region", crate::locale::REGIONS, s.region.clone(), |s, v| s.region = v, cx), cx))
+            .child(row("YouTube language", "Titles, dates and YouTube's text", self.dropdown("dd-lang", crate::locale::LANGUAGES, s.language.clone(), |s, v| s.language = v, cx), cx))
+            .child(row(
+                "Original video titles",
+                "Use the creator's title when you open a video",
+                switch("original-video-titles", s.original_video_titles, |s, v| s.original_video_titles = v, cx),
+                cx,
+            ))
             .child(row("Theme", "", self.choice("theme", &[("dark".to_string(), "Dark"), ("light".to_string(), "Light"), ("system".to_string(), "System")], s.theme.clone(), |s, v| s.theme = v, cx), cx))
             .child(row("Glass theme", "See-through cards over a soft gradient in the accent colour", switch("glass", s.glass_theme, |s, v| s.glass_theme = v, cx), cx))
             .when(s.glass_theme, |d| d.child(row(
@@ -916,14 +924,6 @@ impl SettingsPage {
             .child(row("Up next thumbnail size", "", self.choice("up-next-thumbnail-size", store::UP_NEXT_THUMBNAIL_SIZES, s.up_next_thumbnail_width, |s, v| s.up_next_thumbnail_width = v, cx), cx))
             .child(row("Grid columns", "", self.choice("cols", &[(0u32, "Auto"), (3, "3"), (4, "4"), (5, "5"), (6, "6")], s.grid_columns, |s, v| s.grid_columns = v, cx), cx))
             .child(row("Play videos on hover", "Muted preview when the pointer rests on a thumbnail", switch("hovp", s.hover_preview, |s, v| s.hover_preview = v, cx), cx))
-            .child(row("Region", "Trending, Explore and search results", self.dropdown("dd-region", crate::locale::REGIONS, s.region.clone(), |s, v| s.region = v, cx), cx))
-            .child(row("YouTube language", "Titles, dates and YouTube's text", self.dropdown("dd-lang", crate::locale::LANGUAGES, s.language.clone(), |s, v| s.language = v, cx), cx))
-            .child(row(
-                "Original video titles",
-                "Use the creator's title when you open a video",
-                switch("original-video-titles", s.original_video_titles, |s, v| s.original_video_titles = v, cx),
-                cx,
-            ))
     }
 
     fn player(&self, cx: &mut Context<Self>) -> Div {
@@ -1804,6 +1804,9 @@ impl Render for SettingsPage {
             .child(div().flex_1().min_w_0().child(Input::new(&self.search).appearance(false).cleanable(true)));
         let mut pages = div().id("settings-pages").flex().map(|d| if narrow { d.flex_wrap().gap_2() } else { d.flex_col().gap(px(3.)) });
         for (sec, name, ic) in SECTIONS {
+            if !narrow && matches!(*sec, Section::Content | Section::Privacy | Section::Data) {
+                pages = pages.child(div().mx_3().my_1().h(px(1.)).bg(p.border));
+            }
             let active = *sec == self.section;
             let sec = *sec;
             pages = pages.child(
@@ -1814,7 +1817,7 @@ impl Render for SettingsPage {
                     .items_center()
                     .gap(rems(if narrow { 0.5 } else { 0.875 }))
                     .px(rems(0.875))
-                    .h(rems(if narrow { 2.25 } else { 2.625 }))
+                    .h(rems(if narrow { 2.25 } else { 2.5 }))
                     .map(|d| if narrow { d.rounded_full() } else { d.rounded(px(liquid::LENS_RADIUS)) })
                     .cursor_pointer()
                     .text_size(rems(if narrow { 0.875 } else { 0.9375 }))
@@ -1831,7 +1834,7 @@ impl Render for SettingsPage {
                     })),
             );
         }
-        let nav = div().flex().flex_col().flex_none().gap_3().map(|d| if narrow { d.w_full() } else { p.pane(d.w(rems(17.25)).p_2p5().rounded(px(liquid::PANE_RADIUS)), true) }).child(find).child(pages);
+        let nav = div().flex().flex_col().flex_none().gap_3().map(|d| if narrow { d.w_full() } else { p.pane(d.w(rems(15.75)).p_2p5().rounded(px(liquid::PANE_RADIUS)), true) }).child(find).child(pages);
         // the two beside each other, or one above the other
         let split = move || div().flex().justify_center().px_6().pt_3().pb_24().map(|d| if narrow { d.flex_col().gap_5() } else { d.items_start().gap_6() });
         let render_section = |this: &Self, sec: Section, cx: &mut Context<Self>| match sec {

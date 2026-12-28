@@ -9,7 +9,7 @@ const GLIDE: SpringConfig = SpringConfig::new(420., 34., 1.);
 /// About 180 ms, without any.
 const SPRING_OUT: SpringConfig = SpringConfig::new(900., 60., 1.);
 /// How long the pointer rests on a row before its list opens, and how long after leaving it closes.
-const REST: Duration = Duration::from_millis(350);
+const REST: Duration = Duration::from_millis(310);
 const LEAVE: Duration = Duration::from_millis(250);
 const FLY_ROWS: usize = 6;
 const FLY_ROW: f32 = 3.25;
@@ -109,6 +109,7 @@ fn want_behind(video: Option<String>, dark: bool, cx: &mut App) {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum FlyKind {
     Subscriptions,
+    History,
     You,
 }
 
@@ -194,7 +195,7 @@ fn mix(from: Hsla, to: Hsla, k: f32) -> Hsla {
 pub(super) fn fly_arrow(kind: FlyKind, y: f32, active: bool, cx: &mut Context<AppView>) -> AnyElement {
     let p = pal(cx);
     div()
-        .id(if kind == FlyKind::You { "fly-you" } else { "fly-subs" })
+        .id(match kind { FlyKind::History => "fly-history", FlyKind::You => "fly-you", FlyKind::Subscriptions => "fly-subs" })
         .flex()
         .flex_none()
         .items_center()
@@ -369,6 +370,15 @@ impl AppView {
                     .collect::<Vec<_>>();
                 (rows, subs.len())
             }
+            FlyKind::History => {
+                // Do not run SQLite queries in the pointer handler. The temporary
+                // row also gives a new account a way to open its empty history.
+                let rows = vec![FlyRow {
+                    title: t("History").into(), detail: t("See all").into(),
+                    picture: None, icon: "history", route: Route::History,
+                }];
+                (rows, 0)
+            }
             FlyKind::You => {
                 let lists = store::playlists();
                 let mut rows = Vec::new();
@@ -395,7 +405,25 @@ impl AppView {
             return;
         }
         self.side.epoch += 1;
-        self.side.fly = Some(Flyout { kind, y, rows, count, chosen: None, closing: false, over: false, epoch: self.side.epoch });
+        let epoch = self.side.epoch;
+        self.side.fly = Some(Flyout { kind, y, rows, count, chosen: None, closing: false, over: false, epoch });
+        if kind == FlyKind::History {
+            cx.spawn(async move |this, cx| {
+                let recent = blocking(|| store::history_list("", 5)).await;
+                let _ = this.update(cx, |this, cx| {
+                    if recent.is_empty() || crate::incognito::active() { return; }
+                    let Some(f) = this.side.fly.as_mut().filter(|f| f.epoch == epoch && !f.closing) else { return };
+                    f.rows = recent.into_iter().map(|item| {
+                        let v = item.video;
+                        FlyRow { title: v.title, detail: v.channel_name, picture: Some(v.thumbnail),
+                            icon: "history", route: Route::Watch { id: v.id, playlist: None, start: None } }
+                    }).collect();
+                    f.count = f.rows.len();
+                    f.chosen = None;
+                    cx.notify();
+                });
+            }).detach();
+        }
         cx.notify();
     }
 
@@ -443,15 +471,18 @@ impl AppView {
         let focus = store::settings_snapshot().focus_mode;
         let f = self.side.fly.as_ref()?;
         let rem = f32::from(window.rem_size());
-        let height = rem * (FLY_HEAD + FLY_ROW * f.rows.len() as f32 + FLY_FOOT) + 2.;
+        let natural = rem * (FLY_HEAD + FLY_ROW * f.rows.len() as f32 + FLY_FOOT) + 2.;
         let room = f32::from(window.viewport_size().height) - 56.;
+        let height = natural.min((room - liquid::GAP).max(1.));
+        let panel_width = (rem * 21.5).min((f32::from(window.viewport_size().width) - left - 16.).max(1.));
         let scrolled = if full { f32::from(self.side.scroll.offset().y) } else { 0. };
         let top = fly_top(f.y + scrolled, height, room);
         let (title, all) = match f.kind {
             FlyKind::Subscriptions => ("Subscriptions", Route::Subscriptions),
+            FlyKind::History => ("History", Route::History),
             FlyKind::You => ("You", Route::Library),
         };
-        let mut list = div().flex().flex_col().px_2();
+        let mut list = div().id("side-fly-list").flex().flex_col().min_h_0().overflow_y_scroll().px_2();
         for (i, r) in f.rows.iter().enumerate() {
             let route = r.route.clone();
             let picture = match (&r.picture, f.kind) {
@@ -502,7 +533,7 @@ impl AppView {
             );
         }
         let panel = p
-            .float(div().id("flyout").relative().occlude().flex().flex_col().w(rems(20.)).h(px(height)).rounded(px(liquid::CARD_RADIUS)))
+            .float(div().id("flyout").relative().occlude().flex().flex_col().w(px(panel_width)).h(px(height)).rounded(px(17.)))
             .overflow_hidden()
             .map(|d| p.denser(d))
             .on_hover(cx.listener(|this, over: &bool, window, cx| {
@@ -528,7 +559,7 @@ impl AppView {
                     .h(rems(FLY_HEAD))
                     .px(rems(1.125))
                     .child(div().font_weight(FontWeight::BOLD).text_color(p.text).child(t(title)))
-                    .when(!focus, |d| d.child(div().text_sm().text_color(p.text2).child(f.count.to_string()))),
+                    .when(!focus && f.count > 0, |d| d.child(div().rounded_full().px_2().bg(p.well()).text_sm().text_color(p.text2).child(f.count.to_string()))),
             )
             .child(list)
             .child(
@@ -571,11 +602,11 @@ impl AppView {
                             .left(px(left))
                             .occlude()
                             .on_click(cx.listener(|this, _, _, cx| this.close_fly(cx)))
-                            .with_spring(SharedString::from(format!("fly-scrim-{}", f.epoch)), shown.clone(), |d, k| d.bg(black().opacity(0.34 * k.clamp(0., 1.)))),
+                            .with_spring(SharedString::from(format!("fly-scrim-{}", f.epoch)), shown.clone(), |d, k| d.bg(black().opacity(0.24 * k.clamp(0., 1.)))),
                     )
                     .child(div().absolute().top(px(top)).child(panel).with_spring(SharedString::from(format!("fly-out-{}", f.epoch)), shown, move |d, k| {
                         // it comes out of its row; GPUI cannot scale an element, so it slides
-                        d.left(px(left + 6. - 14. * (1. - k))).opacity(k.clamp(0., 1.))
+                        d.left(px(left + 8. - 12. * (1. - k))).opacity(k.clamp(0., 1.))
                     })),
             )
             .into_any_element(),
