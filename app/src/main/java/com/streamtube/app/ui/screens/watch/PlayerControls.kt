@@ -795,7 +795,7 @@ private fun GlassStrip(content: @Composable androidx.compose.foundation.layout.R
 @Composable
 private fun Pill(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     Row(
-        Modifier.videoGlass(RoundedCornerShape(20.dp), writing = true).padding(horizontal = 14.dp, vertical = 8.dp),
+        Modifier.videoGlass(RoundedCornerShape(18.dp), writing = true).padding(horizontal = 11.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         content = content,

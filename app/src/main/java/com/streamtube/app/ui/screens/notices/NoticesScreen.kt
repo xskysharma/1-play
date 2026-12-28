@@ -247,7 +247,7 @@ private fun NoticeRow(n: Notice, onOpen: () -> Unit, onRemove: () -> Unit) {
                 fun act(block: suspend () -> Unit) { menu = false; c.scope.launch { block() } }
                 if (n.kind == Notice.VIDEO) {
                     DropdownMenuItem({ Text("Save to Watch later") }, { act { c.library.addToPlaylist(AppDatabase.WATCH_LATER, n.toVideo()); actions.toast("Saved to Watch later") } }, leadingIcon = { Icon(Icons.Outlined.WatchLater, null) })
-                    DropdownMenuItem({ Text("Download") }, { menu = false; actions.download(n.toVideo()) }, leadingIcon = { Icon(Icons.Outlined.Download, null) })
+                    DropdownMenuItem({ Text("Download") }, { menu = false; actions.download(n.toVideo()) }, leadingIcon = { Icon(com.streamtube.app.ui.icons.AppIcons.Download, null) })
                     if (n.channelUrl.isNotBlank()) {
                         DropdownMenuItem({ Text("Open channel") }, { menu = false; actions.openChannel(n.channelUrl, n.text) }, leadingIcon = { Icon(Icons.Outlined.PersonOutline, null) })
                         DropdownMenuItem({ Text("Mute this channel") }, { act { c.bells.set(n.channelUrl, n.text, false); actions.toast("No more notifications from ${n.text}") } }, leadingIcon = { Icon(Icons.Outlined.NotificationsOff, null) })

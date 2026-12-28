@@ -17,12 +17,18 @@ class Shelf(val title: String, val items: List<ContentItem>, val shorts: Boolean
 
 /** Walks any Innertube response and collects recognizable items (port of the desktop's collect_items). */
 internal object Items {
+    private fun durationSeconds(item: JsonElement): Long? =
+        J.long(item["lengthSeconds"])?.takeIf { it > 0 }
+            ?: J.long(item["durationSeconds"])?.takeIf { it > 0 }
+            ?: J.long(item["durationMs"])?.takeIf { it >= 1000 }?.div(1000)
+            ?: J.parseDuration(J.optText(item["lengthText"]) ?: J.s(item, "/lengthText/content"))?.takeIf { it > 0 }
+
     // Read only this item's thumbnail metadata. A shelf may contain other videos.
     private fun thumbnailSeconds(image: JsonElement?): Long? {
         if (image == null) return null
         for (key in listOf("thumbnailBadgeViewModel", "thumbnailOverlayTimeStatusRenderer", "badgeViewModel")) {
             for (entry in J.findAll(image, key)) {
-                for (value in listOf(J.optText(entry["text"]), J.str(entry["badgeText"]), J.s(entry, "/text/content"))) {
+                for (value in listOf(J.optText(entry["text"]), J.str(entry["badgeText"]), J.s(entry, "/badgeText/content"), J.optText(entry["badgeText"]), J.s(entry, "/text/content"))) {
                     if (value != null && ':' in value) J.parseDuration(value)?.takeIf { it > 0 }?.let { return it }
                 }
             }
@@ -91,7 +97,7 @@ internal object Items {
         val live = badges.contains("LIVE_NOW") || badges.contains("\"LIVE\"") || duration.equals("live", true)
             || overlays.any { J.str(it["style"]) == "LIVE" || J.optText(it["text"]).equals("live", true) }
         val seconds = if (live) 0L else J.parseDuration(duration)?.takeIf { it > 0 }
-            ?: J.long(r["lengthSeconds"])?.takeIf { it > 0 }
+            ?: durationSeconds(r)
             ?: overlays.firstNotNullOfOrNull { J.parseDuration(J.optText(it["text"]))?.takeIf { n -> n > 0 } }
             ?: thumbnailSeconds(r["thumbnailOverlays"])
             ?: thumbnailSeconds(r["thumbnail"])
@@ -115,7 +121,7 @@ internal object Items {
     private fun reelItem(r: JsonElement): VideoItem? {
         val id = J.str(r["videoId"]) ?: return null
         return VideoItem(
-            id = id, durationSec = J.long(r["lengthSeconds"])?.takeIf { it > 0 } ?: thumbnailSeconds(r) ?: 0L, title = J.text(r["headline"]), thumbnail = "https://i.ytimg.com/vi/$id/oar2.jpg",
+            id = id, durationSec = durationSeconds(r) ?: thumbnailSeconds(r) ?: 0L, title = J.text(r["headline"]), thumbnail = "https://i.ytimg.com/vi/$id/oar2.jpg",
             viewCount = J.parseCount(J.optText(r["viewCountText"])), isShort = true,
         )
     }
@@ -127,7 +133,7 @@ internal object Items {
             ?: J.str(r["videoId"])
             ?: J.str(r["entityId"])?.removePrefix("shorts-shelf-item-") ?: return null
         return VideoItem(
-            id = id, durationSec = J.long(r["lengthSeconds"])?.takeIf { it > 0 } ?: thumbnailSeconds(r) ?: 0L, title = J.s(r, "/overlayMetadata/primaryText/content").orEmpty(),
+            id = id, durationSec = durationSeconds(r) ?: thumbnailSeconds(r) ?: 0L, title = J.s(r, "/overlayMetadata/primaryText/content").orEmpty(),
             thumbnail = J.bestThumb(r["thumbnail"]) ?: "https://i.ytimg.com/vi/$id/oar2.jpg",
             viewCount = J.parseCount(J.s(r, "/overlayMetadata/secondaryText/content")), isShort = true,
         )
@@ -158,7 +164,7 @@ internal object Items {
         val views = parts.firstOrNull { it.lowercase().let { l -> "view" in l || "watching" in l } }
             ?: parts.drop(1).firstOrNull { it != published && it.firstOrNull()?.isDigit() == true }
         val channel = parts.firstOrNull { it != views && it != published }.orEmpty()
-        val dur = if (live) null else badge ?: thumbnailSeconds(images)
+        val dur = if (live) null else badge ?: durationSeconds(t) ?: durationSeconds(meta) ?: thumbnailSeconds(images)
         return VideoItem(
             id = id, title = oneLine(J.text(meta["title"])), channelName = channel,
             channelUrl = channelId?.let(::channelUrl).orEmpty(),
@@ -211,7 +217,7 @@ internal object Items {
                     id = id, title = oneLine(title), channelName = oneLine(channelName.orEmpty()),
                     channelUrl = channelId?.let(::channelUrl).orEmpty(), channelAvatar = avatar,
                     thumbnail = thumbnail ?: VideoItem.thumbnailFor(id), durationSec = if (live) 0L else J.parseDuration(duration)?.takeIf { it > 0 }
-                        ?: J.long(l["lengthSeconds"])?.takeIf { it > 0 } ?: thumbnailSeconds(thumbVm) ?: 0L,
+                        ?: durationSeconds(l) ?: thumbnailSeconds(thumbVm) ?: 0L,
                     viewCount = J.parseCount(v), uploadedText = pub, uploadedAt = J.parseRelativeTime(pub),
                     isLive = live, isUpcoming = badges.any { it.equals("upcoming", true) },
                     isShort = type == "LOCKUP_CONTENT_TYPE_SHORT",

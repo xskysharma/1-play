@@ -135,7 +135,7 @@ fun PlaylistScreen(url: String) {
                     scope.launch { downloading = vm.all(); gathering = false }
                 },
                 enabled = d != null && state.items.isNotEmpty() && !gathering,
-            ) { if (gathering) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Outlined.Download, "Download playlist") }
+            ) { if (gathering) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Download playlist") }
             IconButton(onClick = { actions.share(title, url) }) { Icon(Icons.Outlined.Share, "Share") }
         }
         when {

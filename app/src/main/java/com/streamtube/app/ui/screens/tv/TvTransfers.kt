@@ -188,7 +188,7 @@ private fun brief(downloads: List<DownloadEntity>, update: UpdateState): Brief {
             busy.isEmpty() -> "Waiting"
             else -> "Queued"
         }
-        return Brief(text, done, if (count > 1) null else if (coming != null) Icons.Rounded.SystemUpdateAlt else Icons.Rounded.Download, count)
+        return Brief(text, done, if (count > 1) null else if (coming != null) Icons.Rounded.SystemUpdateAlt else com.streamtube.app.ui.icons.AppIcons.Download, count)
     }
     if (downloads.any { it.status == DownloadEntity.FAILED }) return Brief("Failed", null, Icons.Rounded.PriorityHigh, 1)
     downloads.filter { it.status == DownloadEntity.PAUSED }.let { l -> if (l.isNotEmpty()) return Brief("Paused", l.singleOrNull()?.progress, Icons.Rounded.Pause, l.size) }
@@ -235,7 +235,7 @@ internal fun TvTransferCapsule(t: TvTransfers, modifier: Modifier, chosen: Boole
             .semantics { contentDescription = if (b == null) "Downloads" else "Downloads, ${b.text}" }.padding(start = if (b == null) 0.dp else 6.dp, end = if (b == null) 0.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
-        if (b == null) Icon(Icons.Rounded.Download, null, Modifier.size(22.dp), tint = ink)
+        if (b == null) Icon(com.streamtube.app.ui.icons.AppIcons.Download, null, Modifier.size(22.dp), tint = ink)
         else {
             Ring(b, ink, 26)
             Text(b.text, Modifier.padding(start = 8.dp), color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, style = androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
@@ -397,7 +397,7 @@ private fun UpdateRow(
         is UpdateState.Ready -> Icons.Rounded.InstallMobile to "Install"
         is UpdateState.Installing -> null to "Installing"
         is UpdateState.Error -> Icons.Rounded.Refresh to "Try again"
-        else -> Icons.Rounded.Download to if (stopped != null) "Go on" else "Download"
+        else -> com.streamtube.app.ui.icons.AppIcons.Download to if (stopped != null) "Go on" else "Download"
     }
     val size = release.apkSize.takeIf { it > 0 }
     val detail = when (state) {

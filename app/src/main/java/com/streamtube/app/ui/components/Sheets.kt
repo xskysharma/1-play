@@ -119,7 +119,7 @@ fun VideoMenuSheet(
                 onDismiss()
             }
             MenuItem(Icons.AutoMirrored.Outlined.PlaylistAdd, "Save to playlist") { onDismiss(); onSave() }
-            if (!video.isLive) MenuItem(Icons.Outlined.Download, "Download") { onDismiss(); onDownload() }
+            if (!video.isLive) MenuItem(com.streamtube.app.ui.icons.AppIcons.Download, "Download") { onDismiss(); onDownload() }
             MenuItem(Icons.Outlined.Share, "Share") { actions.share(video.title, video.url); onDismiss() }
             if (!fromHistory) MenuItem(Icons.Outlined.NotInterested, "Not interested") {
                 val id = video.id

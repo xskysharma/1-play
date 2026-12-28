@@ -1688,7 +1688,7 @@ impl SettingsPage {
                 // observer re-rendering this redrew the window on every frame
                 let status = cx.try_global::<crate::updater::Updates>().map(|u| u.status.clone()).unwrap_or(Status::Idle);
                 let text = match &status {
-                    Status::Idle => t("Updates come from the BBM-Tube repository on GitHub").to_string(),
+                    Status::Idle => t("Updates come from the 1-play repository on GitHub").to_string(),
                     Status::Checking => t("Checking…").to_string(),
                     Status::UpToDate => t("You have the latest version").to_string(),
                     Status::Available(r) => tf!("{0} is available", r.name),
@@ -1715,6 +1715,9 @@ impl SettingsPage {
                     toast(cx, t("Report copied"));
                 }
             }), cx)))
+            .child(row("Changelog", concat!("Changes in 1-play ", env!("CARGO_PKG_VERSION")), pill("installed-notes", Some("external-link"), "View", cx).on_click(|_, _, _| {
+                crate::ui::open_outside(&format!("{}/tag/v{}", crate::updater::RELEASES_PAGE, env!("CARGO_PKG_VERSION")));
+            }), cx))
             .child(row("Releases", "Changelog and downloads on GitHub", pill("upd-page", Some("external-link"), "Open", cx).on_click(|_, _, _| {
                 crate::ui::open_outside(crate::updater::RELEASES_PAGE);
             }), cx))

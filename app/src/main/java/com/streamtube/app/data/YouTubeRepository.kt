@@ -113,7 +113,7 @@ class YouTubeRepository {
     fun cachedDetails(id: String): VideoDetails? = synchronized(detailsCache) {
         // A new upload gets its larger sizes, 4K last, in the hours after it appears: its list is soon out of date.
         detailsCache[id]?.takeIf { (at, d) ->
-            val new = d.uploadedAt?.let { at - it < 48 * 3600_000L } == true
+            val new = d.isLive || d.uploadedAt?.let { at - it < 48 * 3600_000L } == true
             System.currentTimeMillis() - at < if (new) 5 * 60_000L else 4 * 3600_000L
         }?.second
     }
@@ -289,7 +289,13 @@ class YouTubeRepository {
             likeCount = info.likeCount,
             uploadedText = info.textualUploadDate,
             uploadedAt = epoch(info.uploadDate),
-            durationSec = info.duration,
+            durationSec = if (live || info.duration > 0) info.duration else {
+                // Progressive tracks retain a duration even when the watch page omits it.
+                val ms = (info.videoOnlyStreams.asSequence().map { it.itagItem?.approxDurationMs } +
+                    info.audioStreams.asSequence().map { it.itagItem?.approxDurationMs })
+                    .filterNotNull().filter { it > 0 }.maxOrNull()
+                ms?.let { (it - 1) / 1000 + 1 } ?: 0L
+            },
             thumbnail = best(info.thumbnails, 1280) ?: VideoItem.thumbnailFor(id),
             isLive = live,
             isShort = info.isShortFormContent,

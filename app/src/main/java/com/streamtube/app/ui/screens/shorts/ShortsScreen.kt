@@ -492,11 +492,11 @@ private fun ShortPage(video: VideoItem, clean: Boolean, captions: Boolean, toggl
             .build()
     }
     var details by remember(video.id) { mutableStateOf<VideoDetails?>(c.youtube.cachedDetails(video.id)) }
-    var loadError by remember { mutableStateOf<String?>(null) }
+    var loadError by remember(video.id) { mutableStateOf<String?>(null) }
     val playError by shorts.error.collectAsState()
     val failed = if (active) loadError ?: playError else null
     val latestFailed = androidx.compose.runtime.rememberUpdatedState(failed)
-    var attempt by remember { mutableStateOf(0) }
+    var attempt by remember(video.id) { mutableStateOf(0) }
     var holding by remember { mutableStateOf(false) }
     var tapIcon by remember { mutableStateOf<ImageVector?>(null) }
     // Double-tap to like: a thumb bursts out where the finger was.
@@ -531,7 +531,10 @@ private fun ShortPage(video: VideoItem, clean: Boolean, captions: Boolean, toggl
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e // The page was scrolled away or recomposed; not a failure.
         } catch (e: Exception) {
-            loadError = com.streamtube.app.ui.describe(e)
+            if (active && attempt == 0 && e is java.io.IOException) {
+                delay(450)
+                attempt++
+            } else loadError = com.streamtube.app.ui.describe(e)
         }
     }
     LaunchedEffect(active, shorts, attempt, ready, failed) {
@@ -647,7 +650,7 @@ private fun ShortPage(video: VideoItem, clean: Boolean, captions: Boolean, toggl
             if (!settings.hideComments) RailButton(Icons.AutoMirrored.Filled.Comment, "Comments") { onComments(video) }
             // On a TV Share is under More, and the rest fits below the menu.
             if (!television) RailButton(Icons.Filled.Share, "Share") { actions.share(video.title, "https://youtube.com/shorts/${video.id}") }
-            if (settings.dlButtons) RailButton(Icons.Filled.Download, "Download") { actions.download(details?.toVideoItem()?.copy(isShort = true) ?: video) }
+            if (settings.dlButtons) RailButton(com.streamtube.app.ui.icons.AppIcons.Download, "Download") { actions.download(details?.toVideoItem()?.copy(isShort = true) ?: video) }
             // The channel and the title are out of the remote's way; these two lead to the same.
             if (television) {
                 val url = details?.channelUrl?.takeIf { it.isNotBlank() } ?: video.channelUrl

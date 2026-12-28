@@ -35,7 +35,7 @@ object MediaSources {
         .setMediaType(if (d.isLive) MediaMetadata.MEDIA_TYPE_VIDEO else MediaMetadata.MEDIA_TYPE_VIDEO)
         .build()
 
-    fun build(d: VideoDetails, audioOnly: Boolean, preferHls: Boolean = false): MediaSource {
+    fun build(d: VideoDetails, audioOnly: Boolean, preferHls: Boolean = false, alternate: Boolean = false): MediaSource {
         val base = MediaItem.Builder().setMediaId(d.id).setMediaMetadata(metadata(d))
 
         if (d.isLive) {
@@ -52,6 +52,15 @@ object MediaSources {
         }
 
         MediaCache.register(d)
+        // A fresh URL alone cannot fix an unsupported adaptive track or a bad byte index.
+        if (alternate && !audioOnly) {
+            d.muxedStreams.filter { it.url.isNotBlank() }.maxByOrNull { it.height }?.let {
+                return ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(base.setUri(it.url).build())
+            }
+            d.hlsUrl?.takeIf { it.isNotBlank() }?.let {
+                return HlsMediaSource.Factory(dataSourceFactory).createMediaSource(base.setUri(it).build())
+            }
+        }
         val video = if (audioOnly) emptyList() else d.videoStreams.filter { it.hasIndex }
         val audio = d.audioStreams.filter { it.hasIndex }
         if (audio.isNotEmpty() && (audioOnly || video.isNotEmpty())) {

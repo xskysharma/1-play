@@ -127,7 +127,8 @@ class ShortsDeck(private val c: AppContainer) {
 
 /** One Short and the player that belongs to it for as long as its page exists. */
 class ShortPlayer(private val c: AppContainer, val id: String, private val onChange: (ShortPlayer, Int) -> Unit) {
-    val player: ExoPlayer = ExoPlayer.Builder(c.context)
+    val player: ExoPlayer = ExoPlayer.Builder(c.context,
+        androidx.media3.exoplayer.DefaultRenderersFactory(c.context).setEnableDecoderFallback(true))
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true)
         // A Short that is swiped away must not hold up the next one.
@@ -210,8 +211,8 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
                 val retrySession = sessionId
                 val at = player.currentPosition
                 c.scope.launch(Dispatchers.Main) {
-                    runCatching { c.youtube.video(id, forceRefresh = true) }
-                        .mapCatching { if (!released && open && sessionId == retrySession) { load(it, at) } }
+                    runCatching { lookup(fresh = true) }
+                        .mapCatching { if (!released && open && sessionId == retrySession) { load(it, at, alternate = true) } }
                         .onFailure { if (!released && open && sessionId == retrySession) _error.value = com.streamtube.app.ui.describe(it) }
                 }
             }
@@ -221,15 +222,15 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
     fun repeats(on: Boolean) { player.repeatMode = if (on) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
 
     // ExoPlayer may only be touched on the main thread, whatever thread a fetch resumed on.
-    private suspend fun load(d: VideoDetails, atMs: Long) {
+    private suspend fun load(d: VideoDetails, atMs: Long, alternate: Boolean = false) {
         // Writing and reading the list of streams takes a few frames' time.
         val expected = sessionId
-        val source = withContext(Dispatchers.Default) { MediaSources.build(d, audioOnly = false) }
-        if (expected == sessionId) place(d, source, atMs)
+        val source = withContext(Dispatchers.Default) { MediaSources.build(d, audioOnly = false, alternate = alternate) }
+        place(d, source, atMs, expected)
     }
 
-    private suspend fun place(d: VideoDetails, source: androidx.media3.exoplayer.source.MediaSource, atMs: Long) = withContext(Dispatchers.Main.immediate) {
-        if (released) return@withContext
+    private suspend fun place(d: VideoDetails, source: androidx.media3.exoplayer.source.MediaSource, atMs: Long, expected: Long) = withContext(Dispatchers.Main.immediate) {
+        if (released || expected != sessionId) return@withContext
         details = d
         player.setMediaSource(source, atMs)
         player.prepare()
@@ -250,16 +251,45 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
         player.stop()
     }
 
+    // Only the visible page may start the heavier fallback. Neighbours use the shared cache.
+    private suspend fun lookup(fresh: Boolean): VideoDetails {
+        val failure = try {
+            val details = kotlinx.coroutines.withTimeoutOrNull(12_000L) {
+                c.youtube.video(id, forceRefresh = fresh)
+            }
+            if (details != null && MediaSources.playable(details)) return details
+            java.io.IOException("No playable stream for this Short")
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            e
+        }
+        if (!c.settings.current.ytdlpFallback || !open || released ||
+            failure is java.net.UnknownHostException || failure is java.net.ConnectException ||
+            failure.javaClass.simpleName.contains("Private")) throw failure
+        return kotlinx.coroutines.withTimeoutOrNull(12_000L) {
+            com.streamtube.app.data.ytdlp.YtDlpDetails.load(c.ytdlp, id)
+        }?.takeIf(MediaSources::playable) ?: throw failure
+    }
+
     suspend fun enter(v: VideoItem, fresh: Boolean, mayPlay: () -> Boolean): VideoDetails {
-        sessionId++
+        val session = ++sessionId
         open = true
         if (fresh || !loaded) _ready.value = false
         _error.value = null
         retried = false
         player.setPlaybackSpeed(1f)
-        if (wasOpen && loaded) player.seekTo(0)
+        if (fresh) {
+            player.pause()
+            player.stop()
+            loaded = false
+        } else if (wasOpen && loaded) player.seekTo(0)
         wasOpen = true
-        val d = if (loaded && !fresh) details ?: c.youtube.video(id) else c.youtube.video(id, forceRefresh = fresh).also { load(it, 0) }
+        val d = details?.takeIf { loaded } ?: lookup(fresh).also {
+            if (session != sessionId || released || !open) return it
+            load(it, 0, alternate = fresh)
+        }
+        if (session != sessionId || released || !open) return d
         withContext(Dispatchers.Main.immediate) {
             if (released || !open) return@withContext
             if (mayPlay()) player.play()

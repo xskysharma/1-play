@@ -289,7 +289,7 @@ private fun DownloadHead(video: VideoItem, count: String?, from: String, tall: B
     val picture = @Composable { m: Modifier ->
         Box(m.aspectRatio(16f / 9f).clip(RoundedCornerShape(if (tall) 18.dp else 12.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))) {
             if (video.thumbnail.isNotEmpty()) AsyncImage(video.thumbnail, null, Modifier.fillMaxWidth().aspectRatio(16f / 9f), contentScale = ContentScale.Crop)
-            else Icon(Icons.Rounded.Download, null, Modifier.align(Alignment.Center).size(26.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            else Icon(com.streamtube.app.ui.icons.AppIcons.Download, null, Modifier.align(Alignment.Center).size(26.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             if (video.durationSec > 0) Text(Format.duration(video.durationSec), Modifier.align(Alignment.BottomEnd).padding(5.dp).clip(RoundedCornerShape(6.dp)).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.78f)).padding(horizontal = 5.dp, vertical = 1.dp),
                 color = androidx.compose.ui.graphics.Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         }
@@ -452,7 +452,7 @@ private fun MainPill(label: String, chosen: String, enabled: Boolean, onClick: (
             .background(primary.copy(alpha = if (enabled) 1f else 0.35f)).faceted(CircleShape).padding(start = 14.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Rounded.Download, null, Modifier.size(22.dp), tint = ink)
+        Icon(com.streamtube.app.ui.icons.AppIcons.Download, null, Modifier.size(22.dp), tint = ink)
         Text(label, Modifier.weight(1f).padding(start = 10.dp), color = ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(chosen, Modifier.widthIn(max = 126.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.30f)).padding(horizontal = 12.dp, vertical = 7.dp), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

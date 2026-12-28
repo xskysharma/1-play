@@ -251,7 +251,7 @@ fun WatchDetails(
                 // Next to the thumbs, so it is in reach without moving the row.
                 if (onPip != null) item { ActionPill(Icons.Rounded.PictureInPictureAlt, null, says = "Small window over other apps", onClick = onPip) }
                 item { ActionPill(Icons.AutoMirrored.Outlined.Reply, "Share", mirrorIcon = true) { actions.shareVideo(v, manager.sharePositionMs(v)) } }
-                if (!v.isLive) item { ActionPill(Icons.Outlined.Download, "Download", onClick = onDownload) }
+                if (!v.isLive) item { ActionPill(com.streamtube.app.ui.icons.AppIcons.Download, "Download", onClick = onDownload) }
                 item { ActionPill(Icons.AutoMirrored.Filled.PlaylistAdd, "Save", onClick = onSave) }
                 item {
                     ActionPill(if (watchLater) Icons.Filled.WatchLater else Icons.Outlined.WatchLater, if (watchLater) "Saved" else "Watch later") {

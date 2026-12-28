@@ -136,7 +136,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val CardShape = RoundedCornerShape(22.dp)
+private val CardShape = RoundedCornerShape(24.dp)
 
 /**
  * The download manager: room on the device, downloads under way with their speed, then what is
@@ -243,7 +243,7 @@ fun DownloadsScreen() {
         val television = com.streamtube.app.ui.LocalTelevision.current
         @Composable fun Empty() {
             Box(Modifier.fillMaxWidth().padding(top = if (com.streamtube.app.ui.LocalTelevision.current) 0.dp else 18.dp), contentAlignment = Alignment.Center) {
-                if (all.isEmpty()) StateMessage(Icons.Outlined.Download, "Nothing downloaded yet", if (television) "Hold OK on any video and choose Download, or paste a link from another site with the button at the top." else "Tap the arrow on any video, or paste a link from another site with the button at the top.", woven = com.streamtube.app.R.drawable.woven_downloads)
+                if (all.isEmpty()) StateMessage(com.streamtube.app.ui.icons.AppIcons.Download, "Nothing downloaded yet", if (television) "Hold OK on any video and choose Download, or paste a link from another site with the button at the top." else "Tap the arrow on any video, or paste a link from another site with the button at the top.", woven = com.streamtube.app.R.drawable.woven_downloads)
                 else StateMessage(Icons.Rounded.Search, "No downloads match", "Try other words, or choose All.")
             }
         }
@@ -467,18 +467,21 @@ private fun Legend(color: Color, label: String, value: String) = Row(verticalAli
 /** All, videos or audio, each with how many there are; the light glides to the chosen one. */
 @Composable
 private fun FilterStrip(chosen: DownloadFilter, counts: List<Int>, pick: (DownloadFilter) -> Unit) {
-    val glow = StreamTubeTheme.extra.glow
+    val selectedSurface = MaterialTheme.colorScheme.surfaceContainerHighest
     val ink = MaterialTheme.colorScheme.onSurface
     val at = animateFloatAsState(chosen.ordinal.toFloat(), spring(dampingRatio = 0.8f, stiffness = 480f), label = "filter")
     Row(
         Modifier.fillMaxWidth().widthIn(max = 500.dp).height(48.dp).clip(CircleShape).background(ink.copy(alpha = 0.07f)).faceted(CircleShape).drawBehind {
             val m = 4.dp.toPx(); val w = size.width / counts.size
             val left = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) w * (counts.size - 1 - at.value) else w * at.value
-            drawRoundRect(Brush.linearGradient(glow, Offset(left, 0f), Offset(left + w, size.height)), Offset(left + m, m), Size(w - 2 * m, size.height - 2 * m), CornerRadius(size.height / 2))
+            val pill = Size(w - 2 * m, size.height - 2 * m)
+            val radius = CornerRadius(pill.height / 2)
+            drawRoundRect(Color.Black.copy(alpha = 0.12f), Offset(left + m, m + 1.dp.toPx()), pill, radius)
+            drawRoundRect(selectedSurface, Offset(left + m, m), pill, radius)
         },
     ) {
         DownloadFilter.entries.forEachIndexed { i, f ->
-            val colour by animateColorAsState(if (f == chosen) MaterialTheme.colorScheme.onPrimary else ink, label = "filterText")
+            val colour by animateColorAsState(if (f == chosen) ink else MaterialTheme.colorScheme.onSurfaceVariant, label = "filterText")
             Row(
                 Modifier.weight(1f).height(48.dp).pressable(onClick = { pick(f) }, corner = 23.dp, highlight = false, role = androidx.compose.ui.semantics.Role.Tab).semantics { selected = f == chosen },
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,

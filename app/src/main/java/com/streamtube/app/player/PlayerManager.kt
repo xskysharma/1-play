@@ -696,10 +696,10 @@ class PlayerManager(
     )
 
     /** The list of streams takes a few frames' time to write and read: not on the thread that draws. */
-    private suspend fun sourceOf(details: VideoDetails): Pair<Boolean, androidx.media3.exoplayer.source.MediaSource> {
+    private suspend fun sourceOf(details: VideoDetails, alternate: Boolean = false): Pair<Boolean, androidx.media3.exoplayer.source.MediaSource> {
         val soundOnly = _state.value.audioOnly
         val hls = liveHls
-        return soundOnly to kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { MediaSources.build(details, soundOnly, hls) }
+        return soundOnly to kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { MediaSources.build(details, soundOnly, hls, alternate) }
     }
 
     private fun prepare(details: VideoDetails, startMs: Long, play: Boolean = true, ready: Pair<Boolean, androidx.media3.exoplayer.source.MediaSource>? = null) {
@@ -831,7 +831,7 @@ class PlayerManager(
                     if (engineFirst) fromEngine(d.id)?.copy(storyboards = d.storyboards, related = d.related, chapters = d.chapters) else fetch(d.id, forceRefresh = true)
                 } ?: throw why
                 if (loadId != id) return@launch
-                val source = sourceOf(fresh)
+                val source = sourceOf(fresh, alternate = !engineFirst && !fresh.isLive)
                 if (loadId != id) return@launch
                 _state.update { it.copy(details = fresh) }
                 // Someone who paused doesn't want it to start by itself once the stream is back.
@@ -863,7 +863,12 @@ class PlayerManager(
         lastRecovery = now
         val onDash = d != null && d.isLive && !liveHls && d.dashUrl != null && d.hlsUrl != null
         // Refused outright, before a single frame: play HLS at once. The addresses in hand are still good.
-        if (d != null && onDash && !liveDashPlayed && error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
+        if (d != null && onDash && !liveDashPlayed && error.errorCode in setOf(
+                PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+                PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
+                PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+            )) {
             if ((error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode == 403) dashRefused = true
             liveHls = true
             prepare(d, 0, player.playWhenReady)

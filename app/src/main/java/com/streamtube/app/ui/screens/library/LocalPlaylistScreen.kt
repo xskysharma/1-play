@@ -144,7 +144,7 @@ fun LocalPlaylistScreen(id: Long) {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
                 GlassMenu(menu, { menu = false }) {
                     if (!system) DropdownMenuItem({ Text("Rename") }, { menu = false; renaming = true }, leadingIcon = { Icon(Icons.Outlined.Edit, null) })
-                    if (items.isNotEmpty()) DropdownMenuItem({ Text("Download all") }, { menu = false; downloading = true }, leadingIcon = { Icon(Icons.Outlined.Download, null) })
+                    if (items.isNotEmpty()) DropdownMenuItem({ Text("Download all") }, { menu = false; downloading = true }, leadingIcon = { Icon(com.streamtube.app.ui.icons.AppIcons.Download, null) })
                     DropdownMenuItem({ Text("Share as YouTube link") }, {
                         menu = false
                         if (items.isNotEmpty()) actions.share(name, "https://www.youtube.com/watch_videos?video_ids=" + items.take(50).joinToString(",") { it.id })

@@ -172,7 +172,7 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
             } else {
                 TvHeader("Results for $submitted", "Hold OK on a video for more") {
                     TvPill("Edit", Modifier.focusRequester(editButton), icon = Icons.Outlined.Keyboard) { typing = true; edits++ }
-                    TvPill("Speak", icon = Icons.Outlined.Mic) { actions.listen { go(it) } }
+                    TvPill("Speak", icon = com.streamtube.app.ui.icons.AppIcons.Voice) { actions.listen { go(it) } }
                 }
                 TvPills(SearchFilter.entries.map { it.label }, filter.ordinal) { last = 0; vm.setFilter(SearchFilter.entries[it]) }
                 val error = state.error

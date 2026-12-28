@@ -182,7 +182,7 @@ private fun wovenFor(icon: ImageVector): Int? = when (icon) {
     Icons.Outlined.Subscriptions -> com.streamtube.app.R.drawable.woven_subscriptions
     Icons.Outlined.VideoLibrary -> com.streamtube.app.R.drawable.woven_library
     Icons.Outlined.History -> com.streamtube.app.R.drawable.woven_history
-    Icons.Outlined.Download -> com.streamtube.app.R.drawable.woven_downloads
+    com.streamtube.app.ui.icons.AppIcons.Download -> com.streamtube.app.R.drawable.woven_downloads
     Icons.Outlined.Explore -> com.streamtube.app.R.drawable.woven_trending
     Icons.Outlined.VideocamOff -> com.streamtube.app.R.drawable.woven_shorts
     Icons.Outlined.Tune -> com.streamtube.app.R.drawable.woven_settings

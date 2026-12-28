@@ -202,11 +202,11 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
             }) { Icon(Icons.Outlined.VisibilityOff, "Incognito is on. Turn it off", tint = MaterialTheme.colorScheme.primary) }
         }
         // Search and the microphone are in the bar at the foot of the screen.
-        Row(Modifier.height(46.dp).capsule().padding(horizontal = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { actions.openDownloads() }, Modifier.size(44.dp)) { Icon(Icons.Outlined.Download, "Downloads", Modifier.size(22.dp)) }
-            IconButton(onClick = { actions.moveChannels() }, Modifier.size(44.dp)) { Icon(Icons.Outlined.QrCodeScanner, "Move channels by QR code", Modifier.size(22.dp)) }
+        Row(Modifier.height(50.dp).capsule().padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { actions.openDownloads() }, Modifier.size(48.dp)) { Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Downloads", Modifier.size(22.dp)) }
+            IconButton(onClick = { actions.moveChannels() }, Modifier.size(48.dp)) { Icon(Icons.Outlined.QrCodeScanner, "Move channels by QR code", Modifier.size(22.dp)) }
             NoticeBell()
-            IconButton(onClick = { actions.openSettings() }, Modifier.size(44.dp)) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings), Modifier.size(22.dp)) }
+            IconButton(onClick = { actions.openSettings() }, Modifier.size(48.dp)) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings), Modifier.size(22.dp)) }
         }
     }
 }
@@ -218,10 +218,12 @@ private fun NoticeBell() {
     val actions = LocalActions.current
     val news by androidx.compose.runtime.remember { c.notices.unread }.collectAsState(0)
     val update by c.updater.state.collectAsState()
+    val available = update is com.streamtube.app.data.update.UpdateState.Available ||
+        update is com.streamtube.app.data.update.UpdateState.Ready
     val getting = update as? com.streamtube.app.data.update.UpdateState.Downloading
     val accent = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
-    IconButton(onClick = { actions.openNotices() }, Modifier.size(44.dp)) {
+    IconButton(onClick = { actions.openNotices() }, Modifier.size(48.dp)) {
         Box(
             Modifier.size(34.dp).drawBehind {
                 if (getting == null) return@drawBehind
@@ -232,7 +234,9 @@ private fun NoticeBell() {
             },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(if (news > 0) Icons.Filled.Notifications else Icons.Outlined.Notifications, if (news > 0) "Notifications, $news new" else "Notifications", Modifier.size(if (getting != null) 18.dp else 22.dp))
+            Icon(if (news > 0) Icons.Filled.Notifications else Icons.Outlined.Notifications, if (news > 0) "Notifications, $news new" else if (available) "Notifications, update available" else "Notifications", Modifier.size(if (getting != null) 18.dp else 22.dp))
+            if (available && news == 0) Box(Modifier.align(Alignment.TopEnd).size(10.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape).background(accent))
             if (news > 0) Box(
                 Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-1).dp).defaultMinSize(16.dp, 16.dp).clip(androidx.compose.foundation.shape.CircleShape)
                     .background(accent).padding(horizontal = 4.dp).clearAndSetSemantics { },

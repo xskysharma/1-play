@@ -24,7 +24,7 @@ static SHARP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new
 /// Tells the cache how many pixels the screen has per unit: from 125% on, pictures
 /// are kept at YouTube's full 1280x720.
 pub fn set_scale(scale: f32) {
-    SHARP.store(scale >= 1.25, std::sync::atomic::Ordering::Relaxed);
+    SHARP.store(scale >= 1.25 && !crate::memory::compact(), std::sync::atomic::Ordering::Relaxed);
 }
 
 fn sharp() -> bool {
@@ -37,7 +37,7 @@ fn max_pixels() -> u64 {
 
 /// Room for about as many pictures at either size.
 fn budget() -> usize {
-    if sharp() { BUDGET_BYTES * 2 } else { BUDGET_BYTES }
+    if crate::memory::compact() { 32 * 1024 * 1024 } else if sharp() { BUDGET_BYTES * 2 } else { BUDGET_BYTES }
 }
 
 type LoadResult = Result<Arc<RenderImage>, ImageCacheError>;
@@ -119,7 +119,8 @@ async fn fetch_in_background(url: String) -> anyhow::Result<Arc<RenderImage>> {
     let queue = QUEUE.get_or_init(|| {
         let (sender, receiver) = mpsc::channel::<ImageRequest>();
         let receiver = Arc::new(Mutex::new(receiver));
-        for _ in 0..8 {
+        let workers = if crate::memory::compact() { 3 } else { 8 };
+        for _ in 0..workers {
             let receiver = receiver.clone();
             std::thread::spawn(move || loop {
                 let job = receiver.lock().unwrap().recv();

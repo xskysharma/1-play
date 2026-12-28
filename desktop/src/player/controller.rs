@@ -54,7 +54,12 @@ const BACK_CACHE_SIZE: &str = "12MiB";
 
 /// Forward cache: "Read further ahead" keeps about 20 minutes of a 1080p video.
 fn cache_bytes(s: &store::Settings) -> &'static str {
-    if s.read_ahead { "400MiB" } else { "48MiB" }
+    match (s.read_ahead, crate::memory::compact()) {
+        (true, true) => "128MiB",
+        (true, false) => "400MiB",
+        (false, true) => "32MiB",
+        (false, false) => "48MiB",
+    }
 }
 
 fn cache_secs(s: &store::Settings) -> &'static str {
