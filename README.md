@@ -12,23 +12,20 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 
 **1-play is an independent YouTube player for Android, Android TV, Windows and Linux.** Follow channels without a Google account, rewind live streams when DVR is available, listen in the background and keep a video above other windows while you work. Your subscriptions can move between devices by QR code over your own Wi-Fi, without a cloud account.
 
-### 1-play 3.0.6 on Android
+### 1-play 3.0.7 on Android
 
 <table>
 <tr>
-<td width="50%" valign="top" align="center"><strong>Home</strong><br><br><img src="docs/images/android-home-305.jpg" width="100%" alt="1-play 3.0.6 Android Home with Continue watching"></td>
-<td width="50%" valign="top" align="center"><strong>Shorts</strong><br><br><img src="docs/images/android-shorts-305.jpg" width="100%" alt="1-play 3.0.6 Android Shorts player"></td>
+<td width="50%" valign="top" align="center"><strong>Home</strong><br><br><img src="docs/images/android-home-307.jpg" width="100%" alt="1-play 3.0.7 Android Home with Continue watching"></td>
+<td width="50%" valign="top" align="center"><strong>Links</strong><br><br><img src="docs/images/android-links-307.jpg" width="100%" alt="1-play 3.0.7 Android Links"></td>
 </tr>
 <tr>
-<td width="50%" valign="top" align="center"><strong>Floating search</strong><br><br><img src="docs/images/android-search-305.jpg" width="100%" alt="1-play 3.0.6 Android floating search with Continue watching and recent searches"></td>
-<td width="50%" valign="top" align="center"><strong>Settings</strong><br><br><img src="docs/images/android-settings-305.jpg" width="100%" alt="1-play 3.0.6 Android grouped settings, Made by Aakash Sharma"></td>
-</tr>
-<tr>
-<td colspan="2" align="center"><strong>About</strong><br><br><img src="docs/images/android-about-305.jpg" width="50%" alt="1-play Premium Android About page version 3.0.5 shown, designed and developed by Aakash Sharma"></td>
+<td width="50%" valign="top" align="center"><strong>Search</strong><br><br><img src="docs/images/android-search-307.jpg" width="100%" alt="1-play 3.0.7 Android Search"></td>
+<td width="50%" valign="top" align="center"><strong>Downloads</strong><br><br><img src="docs/images/android-downloads-307.jpg" width="100%" alt="1-play 3.0.7 Android Downloads"></td>
 </tr>
 </table>
 
-### 1-play 3.0.6 on Windows and Linux
+### 1-play 3.0.7 on Windows and Linux
 
 <table>
 <tr>
@@ -44,12 +41,14 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 </tr>
 </table>
 
-## What’s new in 3.0.7
+## What's new in 3.0.7
 
-- **Navigation and downloads.** On Android, a rounded selection moves between tabs. Search, microphone and download controls have updated icons. The You menu puts Downloads near the top and shows active transfers.
+- **YouTube links open here.** YouTube links open in 1-play, so a shared video starts here instead of in a browser.
+- **Rounded navigation and downloads.** On Android, a rounded selection moves between tabs. Search, microphone and download controls have updated icons. The You menu puts Downloads near the top and shows active transfers.
 - **Video cards.** Rounded corners and subtle shading separate videos. Android checks for missing durations after scrolling settles.
+- **Background updates.** Updates download in the background, so the next version is ready to install sooner.
 - **Playback.** Shorts and live streams retry more stalled connections. Live playback uses the available rewind window when reconnecting. Quality and HDR depend on the source, decoder and display.
-- **Settings.** Browse grouped settings and read the installed version’s changelog offline in About.
+- **Settings.** Browse grouped settings and read the installed version's changelog offline in About.
 - **Android TV.** Time to spare can use saved videos when Home fails to load.
 - **Windows and Linux.** Updated window controls and sidebar. On PCs with 8 GB of RAM or less, 1-play uses fewer image workers, smaller caches and a smaller playback buffer.
 
