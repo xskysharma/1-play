@@ -2,33 +2,33 @@
   <img src="desktop/assets/logo.png" width="108" alt="1-play Premium logo">
 </p>
 <h1 align="center">1-play Premium</h1>
-<p align="center"><strong>Version 3.0.5</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
+<p align="center"><strong>Version 3.0.6</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
 A new home for YouTube. BBM-Tube is now 1-play; subscriptions, playlists and history stay when you install over your existing app.<br>
 Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</strong></a></p>
 
-<p align="center"><a href="https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play-3.0.5.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play-Android-TV-3.0.5.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play-Setup-3.0.5.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play_3.0.5_amd64.deb"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
+<p align="center"><a href="https://github.com/xskysharma/1-play/releases/download/v3.0.6/1-play-3.0.6.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.6/1-play-Android-TV-3.0.6.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.6/1-play-Setup-3.0.6.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.6/1-play_3.0.6_amd64.deb"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
 
 ## About 1-play
 
 **1-play is an independent YouTube player for Android, Android TV, Windows and Linux.** Follow channels without a Google account, rewind live streams when DVR is available, listen in the background and keep a video above other windows while you work. Your subscriptions can move between devices by QR code over your own Wi-Fi, without a cloud account.
 
-### 1-play 3.0.5 on Android
+### 1-play 3.0.6 on Android
 
 <table>
 <tr>
-<td width="50%" valign="top" align="center"><strong>Home</strong><br><br><img src="docs/images/android-home-305.jpg" width="100%" alt="1-play 3.0.5 Android Home with Continue watching"></td>
-<td width="50%" valign="top" align="center"><strong>Shorts</strong><br><br><img src="docs/images/android-shorts-305.jpg" width="100%" alt="1-play 3.0.5 Android Shorts player"></td>
+<td width="50%" valign="top" align="center"><strong>Home</strong><br><br><img src="docs/images/android-home-305.jpg" width="100%" alt="1-play 3.0.6 Android Home with Continue watching"></td>
+<td width="50%" valign="top" align="center"><strong>Shorts</strong><br><br><img src="docs/images/android-shorts-305.jpg" width="100%" alt="1-play 3.0.6 Android Shorts player"></td>
 </tr>
 <tr>
-<td width="50%" valign="top" align="center"><strong>Floating search</strong><br><br><img src="docs/images/android-search-305.jpg" width="100%" alt="1-play 3.0.5 Android floating search with Continue watching and recent searches"></td>
-<td width="50%" valign="top" align="center"><strong>Settings</strong><br><br><img src="docs/images/android-settings-305.jpg" width="100%" alt="1-play 3.0.5 Android grouped settings, Made by Aakash Sharma"></td>
+<td width="50%" valign="top" align="center"><strong>Floating search</strong><br><br><img src="docs/images/android-search-305.jpg" width="100%" alt="1-play 3.0.6 Android floating search with Continue watching and recent searches"></td>
+<td width="50%" valign="top" align="center"><strong>Settings</strong><br><br><img src="docs/images/android-settings-305.jpg" width="100%" alt="1-play 3.0.6 Android grouped settings, Made by Aakash Sharma"></td>
 </tr>
 <tr>
-<td colspan="2" align="center"><strong>About</strong><br><br><img src="docs/images/android-about-305.jpg" width="50%" alt="1-play Premium Android About page version 3.0.5, designed and developed by Aakash Sharma"></td>
+<td colspan="2" align="center"><strong>About</strong><br><br><img src="docs/images/android-about-305.jpg" width="50%" alt="1-play Premium Android About page version 3.0.5 shown, designed and developed by Aakash Sharma"></td>
 </tr>
 </table>
 
-### 1-play 3.0.5 on Windows and Linux
+### 1-play 3.0.6 on Windows and Linux
 
 <table>
 <tr>
@@ -44,30 +44,29 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 </tr>
 </table>
 
-## What's new in 3.0.5
+## What's new in 3.0.6
 
-Search without losing your place. Install the matching Android package over 3.0.3 to keep your library.
-
-- **Android search:** the keyboard steps aside after you search. Tap your query to edit it; Back cancels edits and keeps your results.
-- **Windows and Linux:** press **Ctrl+K** for floating search, suggestions and shortcuts. Press **Esc** to close it.
-- **Floating navigation:** scroll down to shrink it, scroll up or tap the current tab to expand it.
-- **Playback and layout:** independent App volume including Shorts, tighter thumbnails, slimmer fullscreen controls and a solid-panel option with Glass theme off.
-- **Region and language:** choose both in Settings; Home and Search refresh when they change.
+- **Shorts recovery:** more feed errors recover automatically; Android retries stalled playback and desktop offers Retry.
+- **Night and volume:** a 5% Night preset and a fine volume slider that leaves system volume unchanged.
+- **Fonts and captions:** choose an interface font in Settings; captions keep their own style.
+- **Navigation and search:** updated glass controls, player spacing and desktop search. Hold Search on Android for the microphone.
+- **Downloads:** download from a link on desktop, or share a link to 1-play on Android, with clearer progress.
+- **TV:** improved navigation and update prompts.
 
 ## Move your subscriptions
 
 Connect both devices to the same trusted Wi-Fi. Open the QR button, show the code on one device and scan it with the other. Choose which way to copy channels, or merge both lists. Existing subscriptions stay in place. Keep the pairing code private.
 
-## Get 1-play 3.0.5
+## Get 1-play 3.0.6
 
 | Download | Best for |
 | --- | --- |
-| [Android APK](https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play-3.0.5.apk) | Phones, foldables and tablets with Android 8 or later |
-| [Android TV APK](https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play-Android-TV-3.0.5.apk) | Android TV and Google TV with Android 8 or later |
-| [Windows installer](https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play-Setup-3.0.5.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
-| [Windows portable, x64](https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play-3.0.5-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play-3.0.5-Windows-ARM64-portable.zip) | Running without installing |
-| [Linux DEB](https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play_3.0.5_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
-| [Linux AppImage](https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play-3.0.5-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
+| [Android APK](https://github.com/xskysharma/1-play/releases/download/v3.0.6/1-play-3.0.6.apk) | Phones, foldables and tablets with Android 8 or later |
+| [Android TV APK](https://github.com/xskysharma/1-play/releases/download/v3.0.6/1-play-Android-TV-3.0.6.apk) | Android TV and Google TV with Android 8 or later |
+| [Windows installer](https://github.com/xskysharma/1-play/releases/download/v3.0.6/1-play-Setup-3.0.6.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
+| [Windows portable, x64](https://github.com/xskysharma/1-play/releases/download/v3.0.6/1-play-3.0.6-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/1-play/releases/download/v3.0.6/1-play-3.0.6-Windows-ARM64-portable.zip) | Running without installing |
+| [Linux DEB](https://github.com/xskysharma/1-play/releases/download/v3.0.6/1-play_3.0.6_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
+| [Linux AppImage](https://github.com/xskysharma/1-play/releases/download/v3.0.6/1-play-3.0.6-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
 
 Install the matching package over your current version to keep your library.
 
@@ -88,7 +87,7 @@ Install the matching package over your current version to keep your library.
 
 ## Trust and compatibility
 
-Compare your file's SHA-256 hash with [the published checksums](https://github.com/xskysharma/1-play/releases/download/v3.0.5/SHA256SUMS.txt). [SECURITY.md](SECURITY.md) shows how. The Windows installer has no paid publisher certificate, so SmartScreen may warn about an unknown publisher. Only save media you have permission to download. Which streams and qualities are available depends on YouTube, your connection and your device.
+Compare your file's SHA-256 hash with [the published checksums](https://github.com/xskysharma/1-play/releases/download/v3.0.6/SHA256SUMS.txt). [SECURITY.md](SECURITY.md) shows how. The Windows installer has no paid publisher certificate, so SmartScreen may warn about an unknown publisher. Only save media you have permission to download. Which streams and qualities are available depends on YouTube, your connection and your device.
 
 ## Credits
 
