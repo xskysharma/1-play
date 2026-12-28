@@ -29,7 +29,7 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 
 <table>
 <tr>
-<td width="50%" valign="top" align="center"><strong>Welcome</strong><br><br><img src="docs/images/desktop-welcome.png" width="100%" alt="1-play Premium welcome, BBM-Tube is now 1-play"></td>
+<td width="50%" valign="top" align="center"><strong>1-play 3.0.7 desktop update</strong><br><br><img src="docs/images/desktop-update-307.png" width="100%" alt="1-play 3.0.7 desktop update"></td>
 <td width="50%" valign="top" align="center"><strong>Player</strong><br><br><img src="docs/images/desktop-player.png" width="100%" alt="1-play desktop player with download and save controls"></td>
 </tr>
 <tr>
