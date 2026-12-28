@@ -47,6 +47,7 @@ import com.streamtube.app.ui.components.GlassSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,6 +60,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
 import com.streamtube.app.player.PlayerManager
 import com.streamtube.app.player.PlayerState
@@ -113,6 +118,7 @@ fun PlayerSettingsSheet(
             Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(top = if (isLandscape) 6.dp else 0.dp, bottom = if (isLandscape) 6.dp else 12.dp)) {
                 when (p) {
                     Page.Main -> {
+                        AppVolume(manager, settings.appVolume) { set(K.appVolume, it) }
                         if (!state.audioOnly && state.qualities.isNotEmpty()) MenuRow(Icons.Outlined.Tune, "Quality", state.qualitySummary, isLandscape) { page = Page.Quality }
                         if (state.current?.isLive != true) MenuRow(Icons.Outlined.Speed, "Playback speed", if (state.speed == 1f) "Normal" else Format.speed(state.speed), isLandscape) { page = Page.Speed }
                         MenuRow(Icons.Outlined.ClosedCaption, "Captions", state.captions.firstOrNull { it.id == state.selectedCaption }?.label ?: if (state.captions.isEmpty()) "Unavailable" else "Off", isLandscape) {
@@ -216,6 +222,46 @@ fun PlayerSettingsSheet(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AppVolume(manager: PlayerManager, saved: Int, onSave: (Int) -> Unit) {
+    var percent by remember(manager, saved) { mutableStateOf((manager.player.volume * 100).roundToInt()) }
+    val label = if (percent == 0) "Muted" else "$percent%"
+    fun preview(value: Int) {
+        percent = value.coerceIn(0, 100)
+        manager.player.volume = percent / 100f
+    }
+    fun choose(value: Int) {
+        preview(value)
+        onSave(percent)
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Outlined.VolumeUp, null, Modifier.size(22.dp))
+            Spacer(Modifier.width(12.dp))
+            Text("App volume", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text(label, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+        }
+        Text("Only affects 1-play, including Shorts. Bluetooth and device volume stay unchanged.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Slider(
+            value = percent.toFloat(),
+            onValueChange = { preview(it.roundToInt()) },
+            onValueChangeFinished = { onSave(percent) },
+            valueRange = 0f..100f,
+            steps = 99,
+            modifier = Modifier.fillMaxWidth().semantics {
+                contentDescription = "App volume"
+                stateDescription = label
+            },
+        )
+        Row(Modifier.fillMaxWidth()) {
+            TextButton(onClick = { choose(0) }, modifier = Modifier.weight(1f)) { Text("Mute") }
+            TextButton(onClick = { choose(5) }, modifier = Modifier.weight(1f)) { Text("Night 5%") }
+            TextButton(onClick = { choose(100) }, modifier = Modifier.weight(1f)) { Text("100%") }
         }
     }
 }

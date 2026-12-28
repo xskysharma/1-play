@@ -2,7 +2,6 @@ package com.streamtube.app.ui.screens.watch
 
 import android.app.Activity
 import android.content.Context
-import android.media.AudioManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -331,8 +330,10 @@ fun PlayerControls(
                         var mode = 0 // 1 brightness, 2 volume, 3 dismiss / more videos
                         var startY = 0f
                         var value = 0f
-                        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                        val maxVol = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat()
+                        fun saveVolume() {
+                            val level = (value * 100).roundToInt().coerceIn(0, 100)
+                            container.scope.launch { container.settings.set(com.streamtube.app.data.prefs.K.appVolume, level) }
+                        }
                         detectVerticalDragGestures(
                             onDragStart = { o ->
                                 val w = size.width.toFloat()
@@ -346,11 +347,12 @@ fun PlayerControls(
                                 }
                                 value = when (mode) {
                                     1 -> currentBrightness(context)
-                                    2 -> audio.getStreamVolume(AudioManager.STREAM_MUSIC) / maxVol
+                                    2 -> manager.player.volume
                                     else -> 0f
                                 }
                             },
                             onDragEnd = {
+                                if (mode == 2) saveVolume()
                                 if (mode == 3) {
                                     if (value < -0.06f) latestSwipeUp()
                                     else if (value > 0.10f) latestSwipeDown()
@@ -358,7 +360,11 @@ fun PlayerControls(
                                 }
                                 swipe = null; mode = 0
                             },
-                            onDragCancel = { if (mode == 3) latestSwipeRelease(); swipe = null; mode = 0 },
+                            onDragCancel = {
+                                if (mode == 2) saveVolume()
+                                if (mode == 3) latestSwipeRelease()
+                                swipe = null; mode = 0
+                            },
                             onVerticalDrag = { change, dy ->
                                 change.consume()
                                 val h = size.height.toFloat().coerceAtLeast(1f)
@@ -370,8 +376,9 @@ fun PlayerControls(
                                     }
                                     2 -> {
                                         value = (value - dy / (h * 0.8f)).coerceIn(0f, 1f)
-                                        audio.setStreamVolume(AudioManager.STREAM_MUSIC, (value * maxVol).roundToInt(), 0)
-                                        swipe = Icons.AutoMirrored.Filled.VolumeUp to value
+                                        val gain = (value * 100).roundToInt() / 100f
+                                        manager.player.volume = gain
+                                        swipe = Icons.AutoMirrored.Filled.VolumeUp to gain
                                     }
                                     3 -> { value += dy / h; latestSwipeDrag(value) }
                                 }
