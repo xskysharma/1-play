@@ -1803,6 +1803,9 @@ pub(crate) fn expand_button(player: Entity<Player>) -> impl IntoElement {
 /// Clear dark glass over the picture: neutral, a little lighter at the top, with a fine
 /// white rim. Dark enough that white stays readable over a white picture.
 pub(crate) fn glass<E: Styled>(pane: E) -> E {
+    if !crate::store::settings_snapshot().glass_theme {
+        return pane.bg(hsla(0., 0., 0.09, 1.));
+    }
     pane.border_1().border_color(hsla(0., 0., 1., 0.2)).bg(linear_gradient(
         180.,
         linear_color_stop(hsla(0., 0., 0.2, GLASS), 0.),

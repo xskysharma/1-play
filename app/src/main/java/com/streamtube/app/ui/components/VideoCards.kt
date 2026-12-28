@@ -138,7 +138,7 @@ private fun Modifier.posterDivider(fullCard: Boolean): Modifier {
         val line = Brush.horizontalGradient(
             0f to Color.Transparent, 0.12f to ink, 0.88f to ink, 1f to Color.Transparent
         )
-        val y = size.height - if (fullCard) 17.dp.toPx() else 0.5f
+        val y = size.height - if (fullCard) 10.dp.toPx() else 0.5f
         onDrawBehind { drawLine(line, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f) }
     }
 }
@@ -232,17 +232,17 @@ fun VideoCard(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val branding = rememberBranding(video)
     val rounded = s.roundedThumbnails && !edgeToEdge
-    val side = if (rounded) 16.dp else 0.dp
+    val side = if (rounded) 12.dp else 0.dp
     val light = remember { PosterLight() }
     Column(
-        modifier.fillMaxWidth().posterDivider(fullCard = true).padding(start = side, end = side, bottom = 34.dp).pressable(
+        modifier.fillMaxWidth().posterDivider(fullCard = true).padding(start = side, end = side, bottom = 20.dp).pressable(
             onClick = { if (video.isShort && !s.shortsInRegularPlayer) actions.openShort(video) else actions.playVideo(video, queue) },
             onLongClick = { actions.showVideoMenu(video) },
             sink = 0.98f, corner = 22.dp, posterLight = light,
         ),
     ) {
-        VideoThumbnail(video, light = light, shape = if (rounded) RoundedCornerShape(22.dp) else RectangleShape, thumbnailOverride = branding.thumbnail, progress = progress)
-        Row(Modifier.padding(start = if (rounded) 0.dp else 12.dp, top = 11.dp)) {
+        VideoThumbnail(video, light = light, shape = if (rounded) RoundedCornerShape(16.dp) else RectangleShape, thumbnailOverride = branding.thumbnail, progress = progress)
+        Row(Modifier.padding(start = if (rounded) 0.dp else 12.dp, top = 7.dp)) {
             if (!s.hideChannelAvatars) {
                 val openChannel: () -> Unit = when {
                     video.channelUrl.isNotBlank() -> ({ actions.openChannel(video.channelUrl, video.channelName) })
@@ -517,8 +517,8 @@ fun ContentItemRow(item: ContentItem, progress: Map<String, Float>, videos: List
 
 @Composable
 fun VideoCardSkeleton(rounded: Boolean = LocalSettings.current.roundedThumbnails) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 34.dp)) {
-        Box(Modifier.padding(horizontal = if (rounded) 16.dp else 0.dp).fillMaxWidth().aspectRatio(16f / 9f).shimmer(if (rounded) RoundedCornerShape(22.dp) else RectangleShape))
+    Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
+        Box(Modifier.padding(horizontal = if (rounded) 12.dp else 0.dp).fillMaxWidth().aspectRatio(16f / 9f).shimmer(if (rounded) RoundedCornerShape(16.dp) else RectangleShape))
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Box(Modifier.size(36.dp).shimmer(RoundedCornerShape(50)))
             Spacer(Modifier.width(12.dp))

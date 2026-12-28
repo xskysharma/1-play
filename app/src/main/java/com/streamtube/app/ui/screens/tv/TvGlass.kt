@@ -71,8 +71,7 @@ private class Light(val x: Float, val y: Float, val reach: Float, val colour: In
 fun rememberTvWallpaper(): ImageBitmap? {
     val s = LocalSettings.current
     val extra = StreamTubeTheme.extra
-    // Off only for those who chose the app's own theme here and plain surfaces there.
-    if (s.tvBack == "app" && !s.glassTheme) return null
+    if (!s.glassTheme) return null
     return remember(extra.glow, extra.isDark) { wallpaper(extra.isDark, extra.glow.first()) }
 }
 

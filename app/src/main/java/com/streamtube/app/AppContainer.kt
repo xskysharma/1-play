@@ -23,6 +23,8 @@ import kotlinx.coroutines.launch
 /** Hand-wired dependencies shared by the whole app. */
 class AppContainer(val context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val appliedLocale = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, String>?>(null)
+    val contentLocale: kotlinx.coroutines.flow.StateFlow<Pair<String, String>?> = appliedLocale
     val settings = SettingsRepository(context, scope)
     val db = AppDatabase.build(context)
     val youtube = YouTubeRepository()
@@ -52,6 +54,11 @@ class AppContainer(val context: Context) {
         com.streamtube.app.player.MediaCache.init(context, settings.current.mediaCacheMb)
         // The other pages' icons are read once the first page is up and still.
         scope.launch(Dispatchers.Default) { settled(); com.streamtube.app.ui.components.WovenPictures.warm(context.resources) }
+        scope.launch {
+            settings.settings.map { it.appVolume }.distinctUntilChanged().collect {
+                player.player.volume = it / 100f
+            }
+        }
         scope.launch { settings.settings.map { Triple(it.skipSilence, it.volumeBoost, it.equaliser) }.distinctUntilChanged().collect { player.applySound() } }
         scope.launch { settled(); settings.settings.map { listOf(it.noticeEvery, it.checkUpdates, it.noticeUpdates, it.updateFetch) }.distinctUntilChanged().collect { runCatching { bells.schedule() } } }
         scope.launch { settled(); settings.settings.map { it.autoBackupDays }.distinctUntilChanged().collect { com.streamtube.app.data.backup.AutoBackup.schedule(context, it) } }
@@ -104,6 +111,7 @@ class AppContainer(val context: Context) {
                 youtube.setLocale(lang, region)
                 com.streamtube.app.data.innertube.InnerTube.language = lang.ifBlank { java.util.Locale.getDefault().language }
                 com.streamtube.app.data.innertube.InnerTube.region = region.ifBlank { java.util.Locale.getDefault().country.ifBlank { "US" } }
+                appliedLocale.value = lang to region
             }
         }
         scope.launch {

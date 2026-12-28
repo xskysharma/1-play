@@ -403,6 +403,17 @@ fn woven_for(icon: &str) -> Option<&'static str> {
 
 // ───────────────────────── background work ─────────────────────────
 
+/// Feed requests must settle even if a parser panics or Windows cannot create a worker.
+pub(super) async fn feed_request<T: Send + 'static>(
+    work: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
+) -> anyhow::Result<T> {
+    let (tx, rx) = futures::channel::oneshot::channel();
+    std::thread::Builder::new().name("feed-request".into()).spawn(move || {
+        let _ = tx.send(work());
+    })?;
+    rx.await.map_err(|_| anyhow::anyhow!("Feed unavailable. Please try again."))?
+}
+
 /// Runs blocking work on a dedicated OS thread and returns a future for its result.
 pub fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> impl std::future::Future<Output = T> {
     let (tx, rx) = futures::channel::oneshot::channel();
@@ -826,6 +837,12 @@ pub fn premium_badge(cx: &App) -> Div {
 mod tests {
     use super::rem_size_for_scale;
     use gpui_kit::px;
+
+    #[test]
+    fn failed_feed_workers_return_an_error() {
+        let request = super::feed_request::<()>(|| panic!("feed worker failure"));
+        assert!(futures::executor::block_on(request).is_err());
+    }
 
     #[test]
     fn neighbouring_hues_stay_soft() {

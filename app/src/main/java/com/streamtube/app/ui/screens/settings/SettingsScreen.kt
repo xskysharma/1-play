@@ -217,9 +217,13 @@ private val LANGUAGES = listOf(
     "pt" to "Português", "ru" to "Русский", "uk" to "Українська", "pl" to "Polski", "nl" to "Nederlands", "tr" to "Türkçe",
     "ar" to "العربية", "hi" to "हिन्दी", "ja" to "日本語", "ko" to "한국어", "zh-CN" to "中文 (简体)", "zh-TW" to "中文 (繁體)",
     "id" to "Bahasa Indonesia", "vi" to "Tiếng Việt", "th" to "ไทย",
-)
+    "bn" to "বাংলা", "ur" to "اردو", "pa" to "ਪੰਜਾਬੀ", "ta" to "தமிழ்", "te" to "తెలుగు", "mr" to "मराठी",
+).sortedBy { (code, _) ->
+    listOf("", "en", "hi", "es", "zh-CN", "ar", "bn", "pt", "ru", "ur", "id", "fr", "de", "ja", "ko", "pa")
+        .indexOf(code).takeIf { it >= 0 } ?: Int.MAX_VALUE
+}
 private val REGION_CODES = listOf(
-    "", "US", "GB", "IN", "CA", "AU", "DE", "FR", "ES", "IT", "NL", "PL", "SE", "BR", "MX",
+    "", "US", "GB", "IN", "PK", "BD", "NP", "LK", "AE", "CA", "AU", "DE", "FR", "ES", "IT", "NL", "PL", "SE", "BR", "MX",
     "AR", "JP", "KR", "TW", "RU", "UA", "TR", "ID", "PH", "VN", "TH", "EG", "SA", "ZA", "NG",
 )
 
@@ -456,6 +460,7 @@ private val WINDOW_SIZES = listOf("system" to "Android's own") + com.streamtube.
 private fun playerItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
     val codecs = listOf("auto" to "Automatic", "av1" to "AV1", "vp9" to "VP9", "h264" to "H.264 (AVC)")
     val timeouts = listOf(2, 3, 4, 5, 8)
+    val levels = listOf(0, 1, 2, 3, 4, 5, 7, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100)
     val boosts = listOf(0, 3, 6, 9, 12, 15)
     val caches = listOf(0, 256, 512, 1024, 2048, 4096)
     val miniPlayers = listOf("classic" to "Docked bar (Classic)", "youtube" to "Floating window (YouTube)")
@@ -481,6 +486,7 @@ private fun playerItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Toggle("Skip silence", "Silent gaps are skipped", "Silent gaps play", s.skipSilence) { e.set(K.skipSilence, it) },
         PrefItem.Choice("Equaliser", SoundPreset.entries.map { it.label }, SoundPreset.entries.indexOf(SoundPreset.of(s.equaliser)), description = "Shapes the sound on speakers and headphones.",
             optionDescriptions = SoundPreset.entries.map { it.detail ?: "The sound as it was made" }) { e.set(K.equaliser, SoundPreset.entries[it].key) },
+        PrefItem.Choice("App volume", levels.map { "$it%" }, levels.indexOf(s.appVolume).let { if (it < 0) levels.lastIndex else it }, description = "Turn down 1-play without changing the volume on your device or headphones.") { e.set(K.appVolume, levels[it]) },
         PrefItem.Choice("Volume boost", boosts.map { if (it == 0) "Off" else "+$it dB" }, boosts.indexOf(s.volumeBoost).coerceAtLeast(0), description = "Makes quiet videos louder. High values can distort.") { e.set(K.volumeBoost, boosts[it]) },
         PrefItem.Choice("Keep watched video", caches.map { if (it == 0) "Off" else if (it < 1024) "$it MB" else "${it / 1024} GB" }, caches.indexOf(s.mediaCacheMb).coerceAtLeast(0), description = "Rewinding and rewatching use no data. A new size counts from the next start.") { e.set(K.mediaCacheMb, caches[it]) },
         PrefItem.Group(e.context.getString(R.string.settings_group_background_pip)),

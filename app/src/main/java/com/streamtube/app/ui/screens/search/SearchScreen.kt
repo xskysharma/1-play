@@ -152,12 +152,22 @@ class SearchViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val progress = c.library.progress.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
-    fun submit(query: String, filter: SearchFilter = _filter.value) {
+    init {
+        viewModelScope.launch {
+            var previous = c.contentLocale.value
+            c.contentLocale.collect { locale ->
+                if (locale != null && locale != previous) _submitted.value?.let { submit(it, record = false) }
+                previous = locale
+            }
+        }
+    }
+
+    fun submit(query: String, filter: SearchFilter = _filter.value, record: Boolean = true) {
         val q = query.trim()
         if (q.isEmpty()) return
         _submitted.value = q
         _filter.value = filter
-        viewModelScope.launch { c.library.addSearch(q) }
+        if (record) viewModelScope.launch { c.library.addSearch(q) }
         val adv = _filters.value
         val p = if (adv.isDefault) {
             Pager(viewModelScope, { c.youtube.search(q, filter) }, { page -> c.youtube.searchMore(q, filter, page) }, { it.key })
@@ -207,8 +217,25 @@ fun SearchScreen(initial: String?) {
     val submitted by vm.submitted.collectAsState()
 
     LaunchedEffect(Unit) {
-        if (!initial.isNullOrBlank() && submitted == null) vm.submit(initial)
-        if (editing) focus.requestFocus()
+        if (submitted == null) {
+            val restored = if (editing) initial else field.text.ifBlank { initial.orEmpty() }
+            if (!restored.isNullOrBlank()) vm.submit(restored, record = editing || restored == initial)
+        }
+    }
+    LaunchedEffect(editing) { if (editing) focus.requestFocus() }
+
+    fun closeEditor() {
+        val saved = submitted ?: return actions.back()
+        focusManager.clearFocus()
+        editing = false
+        field = TextFieldValue(saved, TextRange(saved.length))
+        vm.input.value = saved
+    }
+    androidx.activity.compose.BackHandler(enabled = editing && submitted != null) { closeEditor() }
+    val filter by vm.filter.collectAsState()
+    val filters by vm.filters.collectAsState()
+    val grid = androidx.compose.runtime.key(submitted, filter, filters) {
+        rememberLazyGridState()
     }
 
     fun go(q: String) {
@@ -223,15 +250,29 @@ fun SearchScreen(initial: String?) {
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        AnimatedContent(editing || submitted == null, modifier = Modifier.weight(1f).fillMaxWidth(), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "search") { showSuggestions ->
+        val entering = editing || submitted == null
+        if (!entering) {
+            Row(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { actions.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Leave search results") }
+                Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .focusClickable(CircleShape, onClick = { vm.input.value = field.text; editing = true })
+                    .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Search, "Edit search", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(submitted.orEmpty(), Modifier.padding(start = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                }
+                IconButton(onClick = { actions.listen { go(it) } }) { Icon(Icons.Outlined.Mic, "Search by voice") }
+            }
+        }
+        AnimatedContent(entering, modifier = Modifier.weight(1f).fillMaxWidth(), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "search") { showSuggestions ->
             if (showSuggestions) {
                 Suggestions(vm, field.text, onPick = { go(it) }, onFill = { field = TextFieldValue("$it ", TextRange(it.length + 1)); vm.input.value = it; focus.requestFocus() }, onDelete = { confirmDelete = it })
             } else {
-                Results(vm)
+                Results(vm, grid)
             }
         }
-        Row(Modifier.widthIn(max = 660.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).heightIn(min = 60.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)).faceted(CircleShape).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { actions.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+        if (entering) Row(Modifier.widthIn(max = 660.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).heightIn(min = 50.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).faceted(CircleShape).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { closeEditor() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close search editor") }
             Row(
                 Modifier.weight(1f).heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -282,11 +323,11 @@ private fun Suggestions(vm: SearchViewModel, text: String, onPick: (String) -> U
         .filter { text.isBlank() || it.contains(text.trim(), ignoreCase = true) }
         .distinct().take(if (text.isBlank()) 20 else 4).toList()
     val rest = suggestions.filter { s -> matchingHistory.none { it.equals(s, true) } }
-    val shape = RoundedCornerShape(32.dp)
+    val shape = RoundedCornerShape(22.dp)
     Box(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 10.dp), contentAlignment = Alignment.BottomCenter) {
-      LazyColumn(Modifier.widthIn(max = 636.dp).fillMaxWidth().shadow(8.dp, shape).clip(shape)
-          .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.91f)).faceted(shape),
-          contentPadding = PaddingValues(vertical = 14.dp)) {
+      LazyColumn(Modifier.widthIn(max = 660.dp).fillMaxWidth().shadow(3.dp, shape).clip(shape)
+          .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (settings.glassTheme) 0.94f else 1f)).faceted(shape),
+          contentPadding = PaddingValues(vertical = 8.dp)) {
         if (text.isBlank()) {
             item("shortcuts") { SearchStart(vm) }
             if (matchingHistory.isNotEmpty()) item("recent") { SearchHeading("Recent searches") }
@@ -330,7 +371,7 @@ private fun SearchStart(vm: SearchViewModel) {
             SearchHeading("Continue watching")
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(visible, key = { it.id }) { v ->
-                    Column(Modifier.width(148.dp).pressable(onClick = { actions.playVideo(v) }, corner = 16.dp)) {
+                    Column(Modifier.width(126.dp).pressable(onClick = { actions.playVideo(v) }, corner = 16.dp)) {
                         VideoThumbnail(v, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), progress = progress[v.id] ?: 0f)
                         Text(v.title, Modifier.padding(vertical = 5.dp), style = MaterialTheme.typography.labelLarge,
                             color = colours.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -346,13 +387,13 @@ private fun SearchStart(vm: SearchViewModel) {
         Triple(Icons.Outlined.Subscriptions, "Channels", { actions.openSubscriptionsManager() }),
         Triple(Icons.Outlined.Settings, "Settings", { actions.openSettings() }),
     )
-    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(shortcuts) { (icon, label, open) ->
-            Column(Modifier.widthIn(min = 78.dp).pressable(onClick = open, corner = 18.dp).padding(horizontal = 7.dp, vertical = 4.dp),
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        shortcuts.forEach { (icon, label, open) ->
+            Column(Modifier.weight(1f).pressable(onClick = open, corner = 14.dp).padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Box(Modifier.size(52.dp).clip(CircleShape).background(colours.onSurface.copy(alpha = 0.065f)),
+                Box(Modifier.size(40.dp).clip(CircleShape).background(colours.onSurface.copy(alpha = 0.065f)),
                     contentAlignment = Alignment.Center) { Icon(icon, null, tint = colours.onSurface) }
-                Text(label, style = MaterialTheme.typography.labelLarge, color = colours.onSurface)
+                Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = colours.onSurface)
             }
         }
     }
@@ -381,7 +422,7 @@ private fun SuggestionRow(icon: androidx.compose.ui.graphics.vector.ImageVector,
 }
 
 @Composable
-private fun Results(vm: SearchViewModel) {
+private fun Results(vm: SearchViewModel, gridState: LazyGridState) {
     val state by vm.results.collectAsState()
     val filter by vm.filter.collectAsState()
     val filters by vm.filters.collectAsState()
@@ -389,9 +430,6 @@ private fun Results(vm: SearchViewModel) {
     val cf by vm.contentFilter.collectAsState()
     val progress by vm.progress.collectAsState()
     val settings = LocalSettings.current
-    val submitted by vm.submitted.collectAsState()
-    // Other results start at their top.
-    val gridState = androidx.compose.runtime.key(submitted, filter, filters) { rememberLazyGridState() }
     val items = remember(state.items, cf) { cf?.apply(state.items, allowShorts = true) ?: state.items }
     // A full-width phone card becomes a screen-sized thumbnail on a TV. The grid keeps cards at a
     // readable size and shows several per row on tablets and TVs (#547), like Home and Subscriptions.

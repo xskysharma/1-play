@@ -98,6 +98,18 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
     private val pagers = HashMap<HomeTab, Pager<ContentItem>>()
 
+    init {
+        viewModelScope.launch {
+            var previous = c.contentLocale.value
+            c.contentLocale.collect { locale ->
+                if (locale != previous && locale != null) {
+                    pagers.values.toList().forEach { it.load(refresh = true) }
+                }
+                previous = locale
+            }
+        }
+    }
+
     /** Kept here so each chip keeps its scroll position while other tabs are open. */
     val gridStates = HashMap<HomeTab, androidx.compose.foundation.lazy.grid.LazyGridState>()
 
@@ -261,7 +273,7 @@ fun HomeScreen() {
     HideOnScrollScaffold(header = {
         Column {
             MainTopBar()
-            ChipRow(tabs.map { stringResource(it.label) }, selected, { selected = it }, Modifier.padding(top = 6.dp, bottom = 16.dp), icons = tabs.map { it.icon }, before = { com.streamtube.app.ui.components.SparePill { sparing = true } })
+            ChipRow(tabs.map { stringResource(it.label) }, selected, { selected = it }, Modifier.padding(top = 3.dp, bottom = 8.dp), icons = tabs.map { it.icon }, before = { com.streamtube.app.ui.components.SparePill { sparing = true } })
         }
     }) { padding ->
         AnimatedContent(
@@ -369,14 +381,14 @@ private fun LazyGridScope.videoItems(items: List<ContentItem>, progress: Map<Str
 
 /** Continue watching: a row of the videos left part of the way, each going on where it stopped. */
 @Composable
-private fun ContinueShelf(videos: List<VideoItem>, progress: Map<String, Float>) = Column(Modifier.padding(bottom = 30.dp)) {
+private fun ContinueShelf(videos: List<VideoItem>, progress: Map<String, Float>) = Column(Modifier.padding(bottom = 16.dp)) {
     val actions = com.streamtube.app.ui.LocalActions.current
     com.streamtube.app.ui.components.SectionHeader(stringResource(R.string.home_continue))
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items(videos.size, key = { videos[it].id }) { i ->
             val v = videos[i]
-            val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
-            Column(Modifier.width(214.dp).pressable(onClick = { actions.playVideo(v) }, onLongClick = { actions.showVideoMenu(v) }, sink = 0.97f, corner = 18.dp)) {
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+            Column(Modifier.width(184.dp).pressable(onClick = { actions.playVideo(v) }, onLongClick = { actions.showVideoMenu(v) }, sink = 0.97f, corner = 14.dp)) {
                 com.streamtube.app.ui.components.VideoThumbnail(v, Modifier.fillMaxWidth(), shape = shape, progress = progress[v.id] ?: 0f)
                 Text(v.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp))
                 Text(v.channelName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
@@ -387,7 +399,7 @@ private fun ContinueShelf(videos: List<VideoItem>, progress: Map<String, Float>)
 
 @Composable
 fun ShortsShelf(shorts: List<VideoItem>) {
-    Column(Modifier.padding(top = 6.dp, bottom = 34.dp)) {
+    Column(Modifier.padding(top = 6.dp, bottom = 18.dp)) {
         ShortsShelfHeader()
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(shorts, key = { it.id }) { ShortCard(it, shorts, Modifier.width(168.dp)) }

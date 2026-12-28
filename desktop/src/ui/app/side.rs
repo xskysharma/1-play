@@ -611,14 +611,13 @@ impl AppView {
                     refresh_all_pages(cx);
                 })
         };
-        let clear = s.glass_theme && s.glass_look == "clear";
+        let clear = s.glass_theme;
         div()
             .flex()
             .flex_col()
             .flex_none()
-            .child(line("q-clear", "droplet", "Clear glass", clear, |s, on| {
-                s.glass_look = if on { "clear" } else { "balanced" }.into();
-                s.glass_theme |= on;
+            .child(line("q-clear", "droplet", "Glass theme", clear, |s, on| {
+                s.glass_theme = on;
             }))
             .child(line("q-focus", "moon", "Focus mode", s.focus_mode, |s, on| s.focus_mode = on))
             .into_any_element()

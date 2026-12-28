@@ -122,6 +122,15 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
 
     // Enter searches right after a letter was typed. Once the remote has moved, it is OK for what the remote is on.
     var typed by remember { mutableStateOf(false) }
+    val grid = androidx.compose.runtime.key(submitted, filter) { rememberLazyGridState() }
+    androidx.activity.compose.BackHandler(enabled = typing && !system && submitted != null) {
+        val saved = submitted.orEmpty()
+        line = Typing(saved)
+        vm.input.value = saved
+        typed = false
+        typing = false
+        landed = null
+    }
     Row(
         // A keyboard, or a phone used as the remote, can simply type.
         Modifier.fillMaxSize().onFocusChanged { onPage = it.hasFocus }.onPreviewKeyEvent { e ->
@@ -172,7 +181,6 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
                     error != null && found.isEmpty() -> ErrorState(error, onRetry = { vm.retry() })
                     state.loaded && found.isEmpty() -> TvEmpty(R.drawable.woven_search, "No results", "Try other words, or another filter above.")
                     else -> {
-                        val grid = rememberLazyGridState()
                         grid.OnNearEnd { vm.loadMore() }
                         val more = rememberTvMore(submitted to filter, found.size, state.loadingMore, state.moreError, state.endReached, { vm.loadMore() }, { vm.retryMore() })
                         TvMoreBox(more, Modifier.fillMaxSize()) { LazyVerticalGrid(videoColumns(s), Modifier.fillMaxSize().focusRestorer(results).focusGroup(), grid, contentPadding = PaddingValues(bottom = 48.dp)) {

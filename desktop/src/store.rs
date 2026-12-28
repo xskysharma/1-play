@@ -1242,11 +1242,10 @@ pub fn follows_any() -> bool {
 
 fn read_subscriptions() -> Vec<Subscription> {
     let conn = reader();
-    let mut st = conn
-        .prepare("SELECT channel_id, name, avatar, added_at FROM subscriptions ORDER BY name COLLATE NOCASE")
-        .unwrap();
-    st.query_map([], |r| Ok(Subscription { channel_id: r.get(0)?, name: r.get(1)?, avatar: r.get(2)?, added_at: r.get(3)? }))
-        .unwrap()
+    let Ok(mut st) = conn
+        .prepare("SELECT channel_id, name, avatar, added_at FROM subscriptions ORDER BY name COLLATE NOCASE") else { return Default::default() };
+    let Ok(rows) = st.query_map([], |r| Ok(Subscription { channel_id: r.get(0)?, name: r.get(1)?, avatar: r.get(2)?, added_at: r.get(3)? })) else { return Default::default() };
+    rows
         .filter_map(Result::ok)
         .collect()
 }
@@ -1598,14 +1597,13 @@ pub fn history_progress_queued(video_id: &str, progress: f64, duration: f64, wai
 
 pub fn history_list(query: &str, limit: usize) -> Vec<HistoryEntry> {
     let conn = reader();
-    let mut st = conn
-        .prepare("SELECT json, watched_at, progress, duration FROM history ORDER BY watched_at DESC")
-        .unwrap();
+    let Ok(mut st) = conn
+        .prepare("SELECT json, watched_at, progress, duration FROM history ORDER BY watched_at DESC") else { return Default::default() };
     let q = query.to_lowercase();
-    st.query_map([], |r| {
+    let Ok(rows) = st.query_map([], |r| {
         Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, f64>(2)?, r.get::<_, f64>(3)?))
-    })
-    .unwrap()
+    }) else { return Default::default() };
+    rows
     .filter_map(Result::ok)
     .filter_map(|(j, t, p, d)| {
         let mut v: VideoItem = serde_json::from_str(&j).ok()?;
@@ -1631,9 +1629,9 @@ pub fn history_short_ids() -> std::collections::HashSet<String> {
 /// video_id -> (progress, duration)
 pub fn progress_map() -> HashMap<String, (f64, f64)> {
     let conn = reader();
-    let mut st = conn.prepare("SELECT video_id, progress, duration FROM history").unwrap();
-    st.query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get::<_, f64>(1)?, r.get::<_, f64>(2)?))))
-        .unwrap()
+    let Ok(mut st) = conn.prepare("SELECT video_id, progress, duration FROM history") else { return Default::default() };
+    let Ok(rows) = st.query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get::<_, f64>(1)?, r.get::<_, f64>(2)?)))) else { return Default::default() };
+    rows
         .filter_map(Result::ok)
         .collect()
 }
@@ -1657,10 +1655,10 @@ pub fn is_watched(progress: f64, duration: f64) -> bool {
 /// history table can take a moment, so callers do this off the UI thread.
 pub fn watched_ids() -> HashSet<String> {
     let conn = reader();
-    let mut st = conn
-        .prepare("SELECT video_id FROM history WHERE duration > 0 AND progress >= duration * 0.9")
-        .unwrap();
-    st.query_map([], |r| r.get::<_, String>(0)).unwrap().filter_map(Result::ok).collect()
+    let Ok(mut st) = conn
+        .prepare("SELECT video_id FROM history WHERE duration > 0 AND progress >= duration * 0.9") else { return Default::default() };
+    let Ok(rows) = st.query_map([], |r| r.get::<_, String>(0)) else { return Default::default() };
+    rows.filter_map(Result::ok).collect()
 }
 
 pub fn playback_position(video_id: &str) -> Option<(f64, f64)> {
@@ -2079,11 +2077,10 @@ pub fn search_history_add(q: &str) {
 
 pub fn search_history(prefix: &str, limit: usize) -> Vec<String> {
     let conn = reader();
-    let mut st = conn
-        .prepare("SELECT query FROM search_history WHERE query LIKE ?1 ORDER BY at DESC LIMIT ?2")
-        .unwrap();
-    st.query_map(params![format!("{}%", prefix.replace('%', "")), limit as i64], |r| r.get(0))
-        .unwrap()
+    let Ok(mut st) = conn
+        .prepare("SELECT query FROM search_history WHERE query LIKE ?1 ORDER BY at DESC LIMIT ?2") else { return Default::default() };
+    let Ok(rows) = st.query_map(params![format!("{}%", prefix.replace('%', "")), limit as i64], |r| r.get(0)) else { return Default::default() };
+    rows
         .filter_map(Result::ok)
         .collect()
 }

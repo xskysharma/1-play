@@ -117,6 +117,7 @@ object GlassLook {
  */
 @Composable
 fun Modifier.glass(state: HazeState, shape: Shape, base: Color = MaterialTheme.colorScheme.surfaceContainer): Modifier {
+    if (!LocalSettings.current.glassTheme) return clip(shape).background(base.copy(alpha = 1f))
     val look = LocalSettings.current.glassLook
     // A TV's chip has its hands full with the video: there the glass is drawn without the blur.
     val blurs = !LocalTelevision.current
@@ -175,6 +176,7 @@ fun glassRim(dark: Boolean, accent: Color): Brush = Brush.linearGradient(
 /** Text colours for things written on glass. */
 @Composable
 internal fun OnGlass(content: @Composable () -> Unit) {
+    if (!LocalSettings.current.glassTheme) return content()
     val scheme = MaterialTheme.colorScheme
     val look = LocalSettings.current.glassLook
     val dark = scheme.background.luminance() < 0.5f

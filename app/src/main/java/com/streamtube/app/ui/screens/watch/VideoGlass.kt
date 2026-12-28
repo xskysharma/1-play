@@ -48,6 +48,7 @@ internal val VideoGlassBase = Color(0xFF0C0C0C)
 /** Neutral glass with a fine highlight. Avoid blurring the moving picture on every frame. */
 @Composable
 internal fun Modifier.videoGlass(shape: Shape, writing: Boolean = false): Modifier {
+    if (!com.streamtube.app.ui.LocalSettings.current.glassTheme) return clip(shape).background(VideoGlassBase)
     val look = com.streamtube.app.ui.LocalSettings.current.glassLook
     val body = remember(look, writing) { VideoGlassBase.copy(alpha = videoTint(look, writing)) }
     return clip(shape).background(body).background(Sheen).border(0.6.dp, Rim, shape)

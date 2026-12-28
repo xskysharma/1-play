@@ -69,6 +69,7 @@ jobs:
         run: |
           mkdir -p "app/BBM-Tube"
           cp desktop/target/${{ matrix.target }}/release/bbm-tube.exe engine/libmpv-2.dll app/BBM-Tube/
+          mv app/BBM-Tube/bbm-tube.exe app/BBM-Tube/1-play.exe
           cp -r engine/vulkan app/BBM-Tube/
           cp desktop/LICENSE app/BBM-Tube/LICENSE.txt
           cp desktop/packaging/windows/licences.txt app/BBM-Tube/
@@ -151,5 +152,5 @@ jobs:
           if (-not (Test-Path 'HKCU:\Software\Classes\bbm-tube\shell\open\command')) { throw 'links are not registered' }
           $p = Start-Process "$dir\unins000.exe" '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait -PassThru
           Start-Sleep 3
-          if (Test-Path "$dir\bbm-tube.exe") { throw 'the app is still there after uninstalling' }
+          if (Test-Path "$dir\1-play.exe") { throw 'the app is still there after uninstalling' }
           'installed, updated and removed'
