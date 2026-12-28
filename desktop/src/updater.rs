@@ -139,7 +139,7 @@ impl Install {
 
 /// The AppImage this copy runs from. The variable is inherited by programs an
 /// AppImage starts, so it only counts when the app really runs from its mount.
-fn appimage() -> Option<std::path::PathBuf> {
+pub(crate) fn appimage() -> Option<std::path::PathBuf> {
     let file = std::path::PathBuf::from(std::env::var_os("APPIMAGE")?);
     let mount = std::env::var_os("APPDIR")?;
     (std::env::current_exe().ok()?.starts_with(mount) && file.is_file()).then_some(file)

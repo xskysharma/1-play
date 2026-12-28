@@ -44,6 +44,7 @@ object InnerTube {
     }
 
     @Volatile var language: String = "en"
+    @Volatile var restricted = false
     @Volatile var region: String = "US"
 
     val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -62,6 +63,10 @@ object InnerTube {
     ): JsonObject = withContext(Dispatchers.IO) {
         val payload = buildJsonObject {
             putJsonObject("context") {
+                if (restricted) putJsonObject("user") {
+                    put("enableSafetyMode", true)
+                    put("lockedSafetyMode", true)
+                }
                 putJsonObject("client") {
                     put("clientName", client.clientName)
                     put("clientVersion", client.version)

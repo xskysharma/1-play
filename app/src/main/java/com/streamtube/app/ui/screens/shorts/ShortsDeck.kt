@@ -264,7 +264,7 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
         } catch (e: Exception) {
             e
         }
-        if (!c.settings.current.ytdlpFallback || !open || released ||
+        if (c.settings.current.restrictedMode || !c.settings.current.ytdlpFallback || !open || released ||
             failure is java.net.UnknownHostException || failure is java.net.ConnectException ||
             failure.javaClass.simpleName.contains("Private")) throw failure
         return kotlinx.coroutines.withTimeoutOrNull(12_000L) {

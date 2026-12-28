@@ -646,7 +646,7 @@ class PlayerManager(
                 _state.update { if (it.current?.id == id) it.copy(note = null) else it }
             }
         }
-        if (!worthAskingEngine(failure)) throw failure
+        if (settings.current.restrictedMode || !worthAskingEngine(failure)) throw failure
         return fromEngine(id) ?: throw failure
     }
 
@@ -657,6 +657,7 @@ class PlayerManager(
     }
 
     private suspend fun fromEngine(id: String): VideoDetails? {
+        if (settings.current.restrictedMode) return null
         val e = engine ?: return null
         engineTried = true
         val generation = loadId
@@ -910,6 +911,7 @@ class PlayerManager(
         val name = e::class.java.simpleName
         val msg = e.message.orEmpty()
         return when {
+            e is com.streamtube.app.data.innertube.RestrictedMode.Blocked -> "Restricted mode could not verify this video."
             e is PlaybackDeadline -> "The video took too long to load. Press Play to retry."
             name.contains("AgeRestricted") -> NO_PUBLIC_STREAM
             name.contains("Private") -> "This video is private."

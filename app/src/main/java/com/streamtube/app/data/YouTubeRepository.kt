@@ -119,6 +119,8 @@ class YouTubeRepository {
     }
 
     suspend fun video(id: String, forceRefresh: Boolean = false): VideoDetails {
+        // Check before the shared cache, including preloaded Shorts and signed-in playback.
+        com.streamtube.app.data.innertube.RestrictedMode.check(id)
         if (forceRefresh) return read(id)
         cachedDetails(id)?.let { return it }
         // Whoever asks for a video that is already being read, waits for that answer instead of asking again.
@@ -134,6 +136,8 @@ class YouTubeRepository {
     private suspend fun read(id: String): VideoDetails {
         return io {
             val info = StreamInfo.getInfo(yt, "https://www.youtube.com/watch?v=$id")
+            if (com.streamtube.app.data.innertube.InnerTube.restricted && info.ageLimit >= 18)
+                throw com.streamtube.app.data.innertube.RestrictedMode.Blocked()
             val mapped = mapDetails(id, info)
             val dash = if (mapped.isLive && mapped.dashUrl == null) {
                 // Worth a moment, not a wait: without it the stream still plays, with an hour to go back in.

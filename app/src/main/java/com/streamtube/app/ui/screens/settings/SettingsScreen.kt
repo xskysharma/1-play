@@ -415,6 +415,7 @@ private fun generalItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
 private fun contentItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
     val feeds = listOf("foryou" to "For you", "subscriptions" to "Subscriptions only")
     return listOf(
+        PrefItem.Toggle("Restricted mode", "Filter YouTube results and block unverified or mature streams. Some content may still appear", "Reduce mature content. This filter is optional and not a parental lock", s.restrictedMode, icon = Icons.Outlined.Visibility) { e.set(K.restrictedMode, it) },
         PrefItem.Group(e.context.getString(R.string.nav_home)),
         PrefItem.Choice(
             "Home feed", feeds.map { it.second }, idx(feeds, s.homeFeed),

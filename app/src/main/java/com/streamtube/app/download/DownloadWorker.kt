@@ -108,6 +108,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 
     private suspend fun withEngine(entity: DownloadEntity, plan: DownloadPlan, work: File): Made {
+        if (container.settings.current.restrictedMode) throw com.streamtube.app.data.innertube.RestrictedMode.Blocked()
         val url = if (entity.videoId.contains("://")) entity.videoId else "https://www.youtube.com/watch?v=" + entity.videoId
         val template = File(work, "%(title).150B [%(id).40B].%(ext)s").absolutePath
         suspend fun attempt(p: DownloadPlan) {

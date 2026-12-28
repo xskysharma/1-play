@@ -64,6 +64,7 @@ data class AppSettings(
     val homeFeed: String = "foryou",
     /** How much of Home comes from followed channels, see [com.streamtube.app.data.HomeShare]. */
     val homeShare: String = "many",
+    val restrictedMode: Boolean = false,
     val hideShorts: Boolean = false,
     val hideLive: Boolean = false,
     val hideUpcoming: Boolean = false,
@@ -266,6 +267,7 @@ object K {
     val contentLanguage = stringPreferencesKey("content_language")
     val homeFeed = stringPreferencesKey("home_feed")
     val homeShare = stringPreferencesKey("home_share")
+    val restrictedMode = booleanPreferencesKey("restricted_mode")
     val hideShorts = booleanPreferencesKey("hide_shorts")
     val hideLive = booleanPreferencesKey("hide_live")
     val hideUpcoming = booleanPreferencesKey("hide_upcoming")
@@ -434,6 +436,7 @@ fun Preferences.toSettings(): AppSettings {
         contentLanguage = this[K.contentLanguage] ?: d.contentLanguage,
         homeFeed = this[K.homeFeed] ?: d.homeFeed,
         homeShare = this[K.homeShare] ?: d.homeShare,
+        restrictedMode = this[K.restrictedMode] ?: d.restrictedMode,
         hideShorts = this[K.hideShorts] ?: d.hideShorts,
         hideLive = this[K.hideLive] ?: d.hideLive,
         hideUpcoming = this[K.hideUpcoming] ?: d.hideUpcoming,

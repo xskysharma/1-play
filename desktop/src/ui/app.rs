@@ -6388,7 +6388,7 @@ impl Render for AppView {
                     // a Short is drawn above the page, so it ends where the bar begins
                     .when(has_bar && is_shorts, |d| d.pb(px(BAR_ROOM)))
                     .child(page_area.flex_1().min_w_0().h_full())
-                    .when(has_bar && !is_shorts, |d| d.on_scroll_wheel(cx.listener(|this, ev: &ScrollWheelEvent, _, cx| {
+                    .when(has_bar && !is_shorts, |d| d.on_scroll(cx.listener(|this, ev: &ScrollEvent, _, cx| {
                         let dy: f32 = ev.delta.pixel_delta(px(20.)).y.into();
                         if dy * this.bar_scroll < 0. { this.bar_scroll = 0.; }
                         this.bar_scroll = (this.bar_scroll + dy).clamp(-100., 100.);

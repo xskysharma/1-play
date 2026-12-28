@@ -168,7 +168,7 @@ object YouTubeWeb {
         repeat(2) {
             val visitor = guest ?: J.s(InnerTube.call("visitor_id", InnerTube.Client.VR) {}, "/responseContext/visitorData").also { guest = it }
             val r = InnerTube.call("player", InnerTube.Client.VR, visitor = visitor) {
-                put("videoId", videoId); put("contentCheckOk", true); put("racyCheckOk", true)
+                put("videoId", videoId); if (!InnerTube.restricted) { put("contentCheckOk", true); put("racyCheckOk", true) }
             }
             if (J.s(r, "/playabilityStatus/status") == "OK") return J.s(r, "/streamingData/dashManifestUrl")?.takeIf { it.startsWith("https://") }
             guest = null

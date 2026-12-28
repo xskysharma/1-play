@@ -120,7 +120,7 @@ fn worker_count(cores: usize, low_memory: bool) -> usize {
     (cores / 2).clamp(1, if low_memory { 3 } else { 6 })
 }
 
-#[test]
+#[::core::prelude::v1::test]
 fn thumbnail_workers_leave_capacity_for_playback() {
     assert_eq!(worker_count(1, true), 1);
     assert_eq!(worker_count(4, false), 2);

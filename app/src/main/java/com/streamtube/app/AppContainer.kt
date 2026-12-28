@@ -50,6 +50,16 @@ class AppContainer(val context: Context) {
     init {
         // Before anything is requested, so that nothing goes around a proxy at start.
         NetworkOptions.use(settings.current)
+        com.streamtube.app.data.innertube.InnerTube.restricted = settings.current.restrictedMode
+        scope.launch {
+            settings.settings.map { it.restrictedMode }.distinctUntilChanged().collect { enabled ->
+                val api = com.streamtube.app.data.innertube.InnerTube
+                if (enabled != api.restricted) {
+                    api.restricted = enabled
+                    if (enabled && player.state.value.current != null) player.stop()
+                }
+            }
+        }
         proxyLogin
         com.streamtube.app.player.MediaCache.init(context, settings.current.mediaCacheMb)
         // The other pages' icons are read once the first page is up and still.

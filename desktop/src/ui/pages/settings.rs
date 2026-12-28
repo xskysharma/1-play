@@ -228,6 +228,9 @@ impl SettingsPage {
 /// Applies a changed setting to the running app (theme, palette, current playback).
 fn after_change(id: &str, window: &mut Window, cx: &mut App) {
     crate::perf::doing(format!("changed the setting {id}"));
+    if matches!(id, "dd-region" | "dd-lang" | "restricted-mode") {
+        crate::api::streams::clear_cache();
+    }
     if id == "autostart" {
         store::sync_autostart();
     }
@@ -832,6 +835,19 @@ impl SettingsPage {
             .child(row("Region", "Trending, Explore and search results", self.dropdown("dd-region", crate::locale::REGIONS, s.region.clone(), |s, v| s.region = v, cx), cx))
             .child(row("YouTube language", "Titles, dates and YouTube's text", self.dropdown("dd-lang", crate::locale::LANGUAGES, s.language.clone(), |s, v| s.language = v, cx), cx))
             .child(row(
+                "Apply and restart",
+                "Save the selected region and YouTube language, then reopen 1-play. Playback will stop.",
+                pill("restart-locale", Some("refresh-cw"), "Restart 1-play", cx).on_click(|_, _, cx| {
+                    for player in crate::player::controller::tab_players(cx) {
+                        player.update(cx, |p, _| p.save_progress(true));
+                    }
+                    store::flush_all();
+                    if let Some(path) = crate::updater::appimage() { cx.set_restart_path(path); }
+                    cx.restart();
+                }),
+                cx,
+            ))
+            .child(row(
                 "Original video titles",
                 "Use the creator's title when you open a video",
                 switch("original-video-titles", s.original_video_titles, |s, v| s.original_video_titles = v, cx),
@@ -1306,6 +1322,7 @@ impl SettingsPage {
                     .child(row("Your channels on Home", "How much of Home comes from channels you subscribe to",
                         segmented("home-share", &[("few".to_string(), "A little"), ("some".to_string(), "Balanced"), ("many".to_string(), "A lot")], s.home_share.clone(), |s, v| s.home_share = v, cx), cx))
                     .child(row("Hide Home feed", "Keep recommendations off Home until you select a category", switch("hhf", s.hide_home_feed, |s, v| s.hide_home_feed = v, cx), cx))
+                    .child(row("Restricted mode", "Reduce mature YouTube results and block streams without a family-safe rating. Some results may still appear. This is not a parental lock.", switch("restricted-mode", s.restricted_mode, |s, v| s.restricted_mode = v, cx), cx))
                     .child(row("Hide Shorts", "", switch("hs", s.hide_shorts, |s, v| s.hide_shorts = v, cx), cx))
                     .child(row("Hide live streams", "", switch("hl", s.hide_live, |s, v| s.hide_live = v, cx), cx))
                     .child(row("Hide upcoming / premieres", "", switch("hu", s.hide_upcoming, |s, v| s.hide_upcoming = v, cx), cx))
