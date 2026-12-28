@@ -510,7 +510,7 @@ pub(crate) fn public_video_link(input: &str) -> Option<String> {
 }
 
 #[cfg(test)]
-#[test]
+#[::core::prelude::v1::test]
 fn links_require_https_without_credentials() {
     assert!(public_video_link("https://example.com/video").is_some());
     for invalid in ["file:///tmp/a", "https://127.0.0.1/a", "https://localhost", "https://name@example.com", "http://example.com"] {

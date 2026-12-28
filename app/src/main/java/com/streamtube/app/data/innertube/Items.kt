@@ -121,7 +121,10 @@ internal object Items {
     }
 
     fun shortsLockup(r: JsonElement): VideoItem? {
-        val id = J.s(r, "/onTap/innertubeCommand/reelWatchEndpoint/videoId")
+        val id = J.s(r, "/onTap/innertubeCommand/reelWatchEndpoint/videoId")?.takeIf { it.isNotBlank() }
+            ?: J.s(r, "/onTap/innertubeCommand/watchEndpoint/videoId")
+            ?: J.s(r, "/navigationEndpoint/reelWatchEndpoint/videoId")
+            ?: J.str(r["videoId"])
             ?: J.str(r["entityId"])?.removePrefix("shorts-shelf-item-") ?: return null
         return VideoItem(
             id = id, durationSec = J.long(r["lengthSeconds"])?.takeIf { it > 0 } ?: thumbnailSeconds(r) ?: 0L, title = J.s(r, "/overlayMetadata/primaryText/content").orEmpty(),

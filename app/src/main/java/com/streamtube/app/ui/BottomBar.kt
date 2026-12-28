@@ -205,21 +205,21 @@ internal fun SeekButtons(away: Boolean, onSearch: () -> Unit, onVoice: () -> Uni
         if (!away) Lens("Search by voice", true, onVoice) {
             Icon(androidx.compose.material.icons.Icons.Rounded.Mic, null, Modifier.size(27.dp), tint = palette.onSurface)
         }
-        Lens("Search", true, onSearch) {
+        Lens("Search", true, onSearch, onVoice) {
             Icon(AppIcons.SearchBold, null, Modifier.size(26.dp), tint = palette.onSurface)
         }
     }
 }
 
 @Composable
-private fun Lens(label: String, enabled: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun Lens(label: String, enabled: Boolean, onClick: () -> Unit, onHold: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Box(
         Modifier.size(SeekSize).pressScale(source, 0.93f).shadow(5.dp, CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (LocalSettings.current.glassTheme) 0.94f else 1f), CircleShape)
             .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f), CircleShape)
             .then(if (LocalSettings.current.glassTheme) Modifier.faceted(CircleShape) else Modifier).focusRing()
-            .combinedClickable(interactionSource = source, indication = androidx.compose.material3.ripple(), role = Role.Button, enabled = enabled, onClick = onClick)
+            .combinedClickable(interactionSource = source, indication = androidx.compose.material3.ripple(), role = Role.Button, enabled = enabled, onLongClick = onHold, onLongClickLabel = if (onHold != null) "Search by voice" else null, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { content() }

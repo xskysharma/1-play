@@ -370,7 +370,11 @@ fn parse_reel_item(r: &Value) -> Option<VideoItem> {
 fn parse_shorts_lockup(r: &Value) -> Option<VideoItem> {
     let id = r
         .pointer("/onTap/innertubeCommand/reelWatchEndpoint/videoId")
+        .or_else(|| r.pointer("/onTap/innertubeCommand/watchEndpoint/videoId"))
+        .or_else(|| r.pointer("/navigationEndpoint/reelWatchEndpoint/videoId"))
+        .or_else(|| r.get("videoId"))
         .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
         .map(str::to_string)
         .or_else(|| {
             r.get("entityId")
@@ -1795,6 +1799,20 @@ pub fn explore(channel_id: &str) -> Result<Page> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shorts_watch_endpoint_and_duration_badges() {
+        let r = json!({
+            "onTap": {"innertubeCommand": {"watchEndpoint": {"videoId": "abcdefghijk"}}},
+            "thumbnail": {"badges": [{"thumbnailBadgeViewModel": {"text": "1:03"}}]}
+        });
+        let v = parse_shorts_lockup(&r).unwrap();
+        assert!(v.is_short);
+        assert_eq!(v.id, "abcdefghijk");
+        assert_eq!(v.duration_secs, Some(63));
+        assert_eq!(metadata_seconds(&json!({"lengthSeconds": "481"})), Some(481));
+        assert_eq!(metadata_seconds(&json!({"lengthSeconds": 0})), None);
+    }
 
     #[test]
     fn comment_controls_use_the_commands_youtube_returns() {
