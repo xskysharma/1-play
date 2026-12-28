@@ -248,6 +248,7 @@ fun PlayerSheet(
             sheet.locked -> sheet.lockTouches++
             sheet.panel != null -> sheet.panel = null
             sheet.fullscreen && !television -> sheet.fullscreen = false
+            television && !settings.tvKeepPlayingOnBack -> { manager.stop(); onClosed() }
             else -> scope.launch { sheet.collapse() }
         }
     }

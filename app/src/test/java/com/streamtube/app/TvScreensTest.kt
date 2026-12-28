@@ -591,6 +591,24 @@ class TvScreensTest {
         }
     }
 
+    @Test fun backStopsVideoWhenSmallWindowDisabled() {
+        val key = com.streamtube.app.data.prefs.K.tvKeepPlayingOnBack
+        val original = c.settings.current.tvKeepPlayingOnBack
+        try {
+            runBlocking { c.settings.set(key, false) }
+            playing()
+            show()
+            // The first Back dismisses the transport controls if still visible.
+            back(400)
+            if (flow<PlayerState>("_state").value.current != null) back()
+            assertEquals(null, flow<PlayerState>("_state").value.current)
+            assertFalse(compose.activity.isFinishing)
+            assertTrue(compose.onAllNodes(hasContentDescription("Full screen")).fetchSemanticsNodes().isEmpty())
+        } finally {
+            runBlocking { c.settings.set(key, original) }
+        }
+    }
+
     @Test fun backLeavesTheVideoInTheDock() {
         playing()
         show()

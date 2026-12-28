@@ -195,6 +195,7 @@ data class AppSettings(
     /** The TV changes its own rate to the video's, so films move evenly. */
     val tvMatchRate: Boolean = false,
     val tvMenuOpen: Boolean = false,
+    val tvKeepPlayingOnBack: Boolean = true,
     val tvMini: String = "small",
     /** Where the places are: "top" or "side". */
     val tvMenu: String = "top",
@@ -365,6 +366,7 @@ object K {
     val tvHero = booleanPreferencesKey("tv_hero")
     val tvMatchRate = booleanPreferencesKey("tv_match_rate")
     val tvMenuOpen = booleanPreferencesKey("tv_menu_open")
+    val tvKeepPlayingOnBack = booleanPreferencesKey("tv_keep_playing_on_back")
     val tvMini = stringPreferencesKey("tv_mini")
     val tvMenu = stringPreferencesKey("tv_menu")
     val tvBack = stringPreferencesKey("tv_back")
@@ -531,6 +533,7 @@ fun Preferences.toSettings(): AppSettings {
         tvHero = this[K.tvHero] ?: d.tvHero,
         tvMatchRate = this[K.tvMatchRate] ?: d.tvMatchRate,
         tvMenuOpen = this[K.tvMenuOpen] ?: d.tvMenuOpen,
+        tvKeepPlayingOnBack = this[K.tvKeepPlayingOnBack] ?: d.tvKeepPlayingOnBack,
         tvMini = this[K.tvMini] ?: d.tvMini,
         tvMenu = this[K.tvMenu] ?: d.tvMenu,
         tvBack = this[K.tvBack] ?: d.tvBack,

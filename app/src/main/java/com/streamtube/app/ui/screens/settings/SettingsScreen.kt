@@ -305,7 +305,8 @@ private fun tvItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Group("Picture"),
         PrefItem.Toggle("Match the video's frame rate", "The TV changes to a rate that suits each video. The screen may go dark for a second as it does", "Films at 24 or 25 pictures a second may judder a little on a 60 Hz TV", s.tvMatchRate, icon = Icons.Outlined.Speed) { e.set(K.tvMatchRate, it) },
         PrefItem.Group("Small window"),
-        PrefItem.Choice("Size in the app", cards.map { it.second }, idx(cards, s.tvMini), description = "Back leaves the video playing at the bottom of the page, with Pause, Full screen and Stop beside it", icon = Icons.Outlined.PictureInPictureAlt) { e.set(K.tvMini, cards[it].first) },
+        PrefItem.Toggle("Keep playing on Back", "Back moves the video to the small window", "Back stops playback and returns to browsing", s.tvKeepPlayingOnBack, icon = Icons.Outlined.PictureInPictureAlt) { e.set(K.tvKeepPlayingOnBack, it) },
+        if (!s.tvKeepPlayingOnBack) null else PrefItem.Choice("Size in the app", cards.map { it.second }, idx(cards, s.tvMini), description = "Choose the size of the video while browsing", icon = Icons.Outlined.PictureInPictureAlt) { e.set(K.tvMini, cards[it].first) },
         PrefItem.Action("When you leave the app or the TV goes off", "The video pauses and keeps its place. No window stays behind", icon = Icons.Outlined.PowerSettingsNew) { e.actions.toast("Nothing to set: 1-play always pauses when you leave it") },
     )
 }
@@ -748,7 +749,7 @@ private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
                 Text(if (expanded) "Hide release notes" else "Changelog for " + BuildConfig.VERSION_NAME)
             }
             if (expanded) {
-                Text("• Dark floating navigation in both light and dark themes.\n• Monochrome Settings and Downloads icons.\n• The phone bar shrinks on scroll even with Glass turned off.",
+                Text("• Dark floating navigation in both light and dark themes.\n• Monochrome Settings and Downloads icons.\n• The phone bar shrinks on scroll even with Glass turned off.\n• TV screen settings let you stop playback on Back.",
                     style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { e.actions.openUrl("https://github.com/xskysharma/1-play/releases") }) {
                     Text("All releases")
