@@ -31,13 +31,36 @@ fn sharp() -> bool {
     SHARP.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Decide once per process. Integrated graphics also uses system memory.
+pub(crate) fn compact() -> bool {
+    static SMALL: OnceLock<bool> = OnceLock::new();
+    *SMALL.get_or_init(|| {
+        #[cfg(windows)]
+        {
+            use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+            let mut m = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+            // SAFETY: the size is initialised and m lives for the entire call.
+            if unsafe { GlobalMemoryStatusEx(&mut m) }.is_ok() {
+                return m.ullTotalPhys <= 8 * 1024 * 1024 * 1024u64;
+            }
+        }
+        #[cfg(target_os = "linux")]
+        if let Some(kib) = std::fs::read_to_string("/proc/meminfo").ok()
+            .and_then(|s| s.strip_prefix("MemTotal:")?.split_whitespace().next()?.parse::<u64>().ok()) {
+            return kib <= 8 * 1024 * 1024;
+        }
+        std::thread::available_parallelism().is_ok_and(|n| n.get() <= 4)
+    })
+}
+
 fn max_pixels() -> u64 {
+    if compact() { return if sharp() { MAX_PIXELS } else { 640 * 360 }; }
     if sharp() { 1280 * 720 } else { MAX_PIXELS }
 }
 
 /// Room for about as many pictures at either size.
 fn budget() -> usize {
-    if sharp() { BUDGET_BYTES * 2 } else { BUDGET_BYTES }
+    if compact() { 32 * 1024 * 1024 } else if sharp() { BUDGET_BYTES * 2 } else { BUDGET_BYTES }
 }
 
 type LoadResult = Result<Arc<RenderImage>, ImageCacheError>;
@@ -119,7 +142,8 @@ async fn fetch_in_background(url: String) -> anyhow::Result<Arc<RenderImage>> {
     let queue = QUEUE.get_or_init(|| {
         let (sender, receiver) = mpsc::channel::<ImageRequest>();
         let receiver = Arc::new(Mutex::new(receiver));
-        for _ in 0..8 {
+        let workers = if compact() { 3 } else { 8 };
+        for _ in 0..workers {
             let receiver = receiver.clone();
             std::thread::spawn(move || loop {
                 let job = receiver.lock().unwrap().recv();
@@ -147,7 +171,7 @@ fn fetch_decode(url: &str) -> anyhow::Result<Arc<RenderImage>> {
     let mut rgba = if w as u64 * h as u64 > max_pixels() {
         let k = (max_pixels() as f64 / (w as f64 * h as f64)).sqrt() as f32;
         let (nw, nh) = (((w as f32 * k).round() as u32).max(1), ((h as f32 * k).round() as u32).max(1));
-        image::imageops::resize(&img.into_rgba8(), nw, nh, image::imageops::FilterType::CatmullRom)
+        image::imageops::resize(&img.into_rgba8(), nw, nh, if compact() { image::imageops::FilterType::Triangle } else { image::imageops::FilterType::CatmullRom })
     } else {
         img.into_rgba8()
     };

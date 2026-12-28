@@ -210,7 +210,10 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
                 val retrySession = sessionId
                 val at = player.currentPosition
                 c.scope.launch(Dispatchers.Main) {
-                    runCatching { c.youtube.video(id, forceRefresh = true) }
+                    runCatching {
+                        withTimeoutOrNull(20_000L) { c.youtube.video(id, forceRefresh = true) }
+                            ?: throw java.io.IOException("Short took too long to reload")
+                    }
                         .mapCatching { if (!released && open && sessionId == retrySession) { load(it, at) } }
                         .onFailure { if (!released && open && sessionId == retrySession) _error.value = com.streamtube.app.ui.describe(it) }
                 }
@@ -257,9 +260,10 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
         _error.value = null
         retried = false
         player.setPlaybackSpeed(1f)
-        if (wasOpen && loaded) player.seekTo(0)
+        val resumeAt = if (fresh && loaded && player.playWhenReady) player.currentPosition.coerceAtLeast(0L) else 0L
+        if (wasOpen && loaded && !fresh) player.seekTo(0)
         wasOpen = true
-        val d = if (loaded && !fresh) details ?: c.youtube.video(id) else c.youtube.video(id, forceRefresh = fresh).also { load(it, 0) }
+        val d = if (loaded && !fresh) details ?: c.youtube.video(id) else c.youtube.video(id, forceRefresh = fresh).also { load(it, resumeAt) }
         withContext(Dispatchers.Main.immediate) {
             if (released || !open) return@withContext
             if (mayPlay()) player.play()

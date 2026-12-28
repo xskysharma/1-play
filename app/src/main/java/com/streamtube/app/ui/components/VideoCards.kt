@@ -232,17 +232,24 @@ fun VideoCard(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val branding = rememberBranding(video)
     val rounded = s.roundedThumbnails && !edgeToEdge
-    val side = if (rounded) 12.dp else 0.dp
+    val side = if (rounded) 10.dp else 0.dp
+    val shell = RoundedCornerShape(22.dp)
+    val palette = MaterialTheme.colorScheme
+    val frame = if (rounded) Modifier.padding(horizontal = side, vertical = 6.dp)
+        .background(palette.surfaceContainerLow, shell)
+        .border(0.75.dp, palette.onSurface.copy(alpha = 0.10f), shell)
+        .padding(4.dp, 4.dp, 4.dp, 10.dp)
+    else Modifier.posterDivider(fullCard = true).padding(bottom = 16.dp)
     val light = remember { PosterLight() }
     Column(
-        modifier.fillMaxWidth().posterDivider(fullCard = true).padding(start = side, end = side, bottom = 16.dp).pressable(
+        modifier.fillMaxWidth().then(frame).pressable(
             onClick = { if (video.isShort && !s.shortsInRegularPlayer) actions.openShort(video) else actions.playVideo(video, queue) },
             onLongClick = { actions.showVideoMenu(video) },
             sink = 0.98f, corner = 22.dp, posterLight = light,
         ),
     ) {
         VideoThumbnail(video, light = light, shape = if (rounded) RoundedCornerShape(20.dp) else RectangleShape, thumbnailOverride = branding.thumbnail, progress = progress)
-        Row(Modifier.padding(start = if (rounded) 0.dp else 12.dp, top = 7.dp)) {
+        Row(Modifier.padding(start = if (rounded) 6.dp else 12.dp, top = 7.dp)) {
             if (!s.hideChannelAvatars) {
                 val openChannel: () -> Unit = when {
                     video.channelUrl.isNotBlank() -> ({ actions.openChannel(video.channelUrl, video.channelName) })

@@ -100,10 +100,10 @@ private val Round = RoundedCornerShape(BarHeight / 2)
 
 @Composable
 private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    val inset = 5.dp
+    val inset = 4.dp
     val each = (maxWidth - inset * 2) / places.size
     // The lens glides to the chosen place, stretched a little by its own speed. Both are read while drawing only.
-    val spot = remember { Animatable(chosen.toFloat()) }
+    val spot = remember(places.size) { Animatable(chosen.toFloat()) }
     val scope = rememberCoroutineScope()
     var sliding by remember { mutableStateOf(false) }
     LaunchedEffect(chosen, sliding) { if (!sliding) spot.animateTo(chosen.toFloat(), spring(dampingRatio = 0.9f, stiffness = 510f)) }
@@ -121,7 +121,7 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
         Brush.verticalGradient(listOf(accent.copy(alpha = beadAccent(dark)), Color.Transparent))
     }
     val rim = remember(ink) {
-        Brush.linearGradient(listOf(ink.copy(alpha = 0.34f), ink.copy(alpha = 0.05f), ink.copy(alpha = 0.20f)))
+        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.56f), ink.copy(alpha = 0.10f), ink.copy(alpha = 0.24f)))
     }
     Row(
         Modifier.fillMaxSize().padding(horizontal = inset).pointerInput(places.size, rtl) {
@@ -134,7 +134,7 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
             fun follow() {
                 val raw = x / size.width * places.size - 0.5f
                 val to = (if (rtl) places.size - 1 - raw else raw).coerceIn(0f, places.size - 1f)
-                scope.launch { spot.animateTo(to, spring(dampingRatio = 0.9f, stiffness = 1400f)) }
+                scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { spot.snapTo(to) }
                 if (under() != over) { over = under(); haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick) }
             }
             detectHorizontalDragGestures(
@@ -148,7 +148,7 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
             val place = if (layoutDirection == LayoutDirection.Rtl) places.size - 1 - spot.value else spot.value
             val grow = 1f + 0.10f * lift.value
             val width = (w - 2.dp.toPx()).coerceIn(0f, 104.dp.toPx()) * (1f + stretch) * grow
-            val lens = Size(width.coerceAtMost(size.width), (size.height - 10.dp.toPx()).coerceAtLeast(0f) * (1f - stretch * 0.36f) * grow)
+            val lens = Size(width.coerceAtMost(size.width), (size.height - 8.dp.toPx()).coerceAtLeast(0f) * (1f - stretch * 0.36f) * grow)
             val left = (w * (place + 0.5f) - lens.width / 2).coerceIn(0f, size.width - lens.width)
             val from = Offset(left, (size.height - lens.height) / 2)
             val r = CornerRadius(lens.height / 2)
@@ -191,7 +191,7 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
         val mark = Modifier.pressScale(source, 0.90f).graphicsLayer { scaleX = pop.value; scaleY = pop.value }
         if (place.picture != null) Box(mark.size(if (names) 26.dp else 30.dp).then(if (on) Modifier.border(1.5.dp, ink, CircleShape) else Modifier).padding(if (on) 3.dp else 1.dp)) {
             com.streamtube.app.ui.components.Avatar(place.picture, if (names) 20.dp else 24.dp, name = place.label)
-        } else Icon(if (on) place.iconSelected else place.icon, null, mark.size(if (names) 24.dp else 26.dp), tint = ink)
+        } else Icon(if (on) place.iconSelected else place.icon, null, mark.size(if (names) 24.dp else 28.dp), tint = ink)
         // The whole word where there is room for it.
         if (names) Text(if (room.value >= 98f * density.fontScale) place.label else place.short, Modifier.padding(top = 1.dp), color = ink, fontSize = if (room >= 68.dp) 13.sp else 12.sp, lineHeight = 16.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, letterSpacing = 0.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }

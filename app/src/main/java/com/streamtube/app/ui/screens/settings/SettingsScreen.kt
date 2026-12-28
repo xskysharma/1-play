@@ -741,6 +741,21 @@ private fun ConnectionRow(s: AppSettings) {
 
 private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
     PrefItem.Custom("1-play", "version") { AboutHeader() },
+    PrefItem.Custom("What’s new", "changelog release notes updates") {
+        var expanded by rememberSaveable(BuildConfig.VERSION_NAME) { mutableStateOf(false) }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "Hide release notes" else "What’s new in " + BuildConfig.VERSION_NAME)
+            }
+            if (expanded) {
+                Text("• Refreshed navigation, video cards and download controls.\n• Grouped settings with colour-coded icons.\n• Playback recovery for buffering videos, live streams and Shorts.",
+                    style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { e.actions.openUrl("https://github.com/xskysharma/1-play/releases") }) {
+                    Text("All releases")
+                }
+            }
+        }
+    },
     PrefItem.Custom("Follow on X", "github twitter xskysharma contact developer Aakash Sharma") { FollowRow(e) },
     PrefItem.Custom("App updates", "version new check") { UpdateRow(e) },
     PrefItem.Toggle("Check for app updates", "Looks when you open the app and twice a day, and asks before installing", "Only when you check by hand", s.checkUpdates) { e.set(K.checkUpdates, it) },
@@ -1262,17 +1277,31 @@ private fun CategoryPage(cat: SettingsCategory, s: AppSettings, env: SettingsEnv
 
 /** Which categories share a card in the list. */
 private val CATEGORY_CARDS = listOf(
-    listOf("general", "content", "player", "gestures", "captions", "shorts"),
+    listOf("general", "content"),
+    listOf("player", "gestures", "captions", "shorts"),
     listOf("downloads", "engine", "bells"),
     listOf("sponsorblock", "ryd", "dearrow"),
     listOf("privacy", "backup", "network"),
 )
 
-/** A category's icon, stitched like the app's badge. */
+private fun sectionTitle(key: String) = when (key) {
+    "general" -> "Appearance and content"
+    "player" -> "Watching"
+    "downloads" -> "Downloads and alerts"
+    "sponsorblock" -> "Video tools"
+    else -> "Privacy and data"
+}
 @Composable
 private fun IconTile(cat: SettingsCategory) {
-    Box(Modifier.size(40.dp).capsule(CircleShape), contentAlignment = Alignment.Center) {
-        Icon(cat.icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface)
+    val tint = when (cat.key) {
+        "downloads", "backup" -> Color(0xFF06785C)
+        "player", "shorts", "bells" -> Color(0xFFBE3154)
+        "privacy", "network", "engine" -> Color(0xFF515E76)
+        "gestures", "captions", "content" -> Color(0xFF7046C4)
+        else -> Color(0xFF1464C8)
+    }
+    Box(Modifier.size(36.dp).background(tint, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+        Icon(cat.icon, null, Modifier.size(21.dp), tint = Color.White)
     }
 }
 
@@ -1315,7 +1344,10 @@ private fun RootSettings(s: AppSettings, env: SettingsEnv, categories: List<Sett
             item(key = "account") { Spacer(Modifier.height(16.dp)); CardRow(first = true, last = true) { AccountEntry(env) } }
             CATEGORY_CARDS.forEach { keys ->
                 val cards = keys.mapNotNull { k -> categories.firstOrNull { it.key == k } }
-                item(key = "gap:${keys.first()}") { Spacer(Modifier.height(16.dp)) }
+                if (cards.isNotEmpty()) item(key = "gap:${keys.first()}") {
+                    Text(sectionTitle(keys.first()), Modifier.padding(start = 20.dp, top = 18.dp, bottom = 6.dp),
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 items(cards, key = { it.key }) { cat ->
                     CardRow(first = cat == cards.first(), last = cat == cards.last(), picked = cat.key == open, inset = 74.dp) {
                         BaseRow(cat.title, cat.summary, onClick = { onOpen(cat.key) }, leading = { IconTile(cat) })

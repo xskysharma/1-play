@@ -163,6 +163,7 @@ pub struct Player {
     pub duration: f64,
     pub paused: bool,
     pub buffering: bool,
+    buffer_epoch: u64,
     pub seeking: bool,
     cache_time: f64,
     /// the live stream's rewind window (see live.rs)
@@ -443,6 +444,7 @@ impl Player {
             duration: 0.0,
             paused: true,
             buffering: false,
+            buffer_epoch: 0,
             seeking: false,
             cache_time: 0.0,
             live_session: None,
@@ -698,7 +700,7 @@ impl Player {
             ("volume-max", "150"),
             ("hr-seek", "yes"),
             ("force-seekable", "yes"),
-            ("audio-client-name", "BBM-Tube"),
+            ("audio-client-name", "1-play"),
             ("sub-font-size", "42"),
             ("sub-border-size", "2.5"),
             ("sub-auto", "no"),
@@ -765,8 +767,8 @@ impl Player {
                     let mut rx = rx;
                     // A busy engine can keep rx ready indefinitely. Give the window
                     // a turn between bursts without reordering or dropping events.
-                    const MAX_BURST: usize = 64;
-                    let mut remaining = MAX_BURST;
+                    let burst = if crate::ui::image_cache::compact() { 12 } else { 32 };
+                    let mut remaining = burst;
                     while let Some(ev) = rx.next().await {
                         let mut batch = vec![ev];
                         while batch.len() < remaining {
@@ -788,7 +790,7 @@ impl Player {
                         }
                         if remaining == 0 {
                             cx.background_executor().timer(std::time::Duration::from_millis(1)).await;
-                            remaining = MAX_BURST;
+                            remaining = burst;
                         }
                     }
                 })
@@ -888,6 +890,8 @@ impl Player {
                 self.loading = false;
                 self.eof = false;
                 self.apply_caption();
+                // A cache pause can arrive before FileLoaded and never change again.
+                if self.buffering { self.schedule_buffering_watchdog(cx); }
                 cx.emit(PlayerEvent::Loaded);
                 cx.notify();
             }
@@ -958,6 +962,7 @@ impl Player {
                         }
                     }
                     ("paused-for-cache", PropValue::Flag(b)) => {
+                        self.buffer_epoch = self.buffer_epoch.wrapping_add(1);
                         self.buffering = b;
                         if b {
                             self.frame_progress = None;
@@ -1898,7 +1903,8 @@ impl Player {
         // others may hold lower qualities only: what this video has is asked of them too
         let want = self.streams.as_deref().map_or(self.quality, |i| streams::missing_class(i, self.quality).unwrap_or_else(|| streams::best_class(i, self.quality)));
         let serial = self.load_serial;
-        let resume = (self.time > 1.0).then_some(self.time);
+        let resume = if self.streams.as_ref().is_some_and(|s| s.is_live) { self.live_resume() }
+            else { (self.time > 1.0).then_some(self.time) };
         cx.spawn(async move |this, cx| {
             let res = blocking(move || streams::other_streams(&id, &tried, want)).await;
             let _ = this.update(cx, |p, cx| {
@@ -2838,7 +2844,9 @@ impl Player {
         let serial = self.load_serial;
         let at_time = self.time;
         let long_pause = self.paused_since.is_some_and(|t| t.elapsed() >= Duration::from_secs(10 * 60));
-        let delay = if long_pause { Duration::from_secs(6) } else { Duration::from_secs(14) };
+        let epoch = self.buffer_epoch;
+        let fast = self.video.as_ref().is_some_and(|v| v.is_short) || self.streams.as_ref().is_some_and(|s| s.is_live);
+        let delay = Duration::from_secs(if long_pause { 6 } else if fast { 10 } else { 14 });
         cx.spawn(async move |this, cx| {
             let mut at_time = at_time;
             // looked at again while it still waits: a pause in between or a second or two that
@@ -2846,7 +2854,7 @@ impl Player {
             loop {
                 cx.background_executor().timer(delay).await;
                 let go_on = this.update(cx, |p, cx| {
-                    if p.load_serial != serial || !p.buffering || p.loading || p.error.is_some() || p.video.is_none() {
+                    if p.load_serial != serial || p.buffer_epoch != epoch || !p.buffering || p.loading || p.error.is_some() || p.video.is_none() {
                         return false;
                     }
                     let stuck = !p.paused && (p.time - at_time).abs() < 0.25;
@@ -2924,7 +2932,7 @@ impl Player {
                         p.streams_fetched_at = Some(Instant::now());
                         p.load_current(resume, false, cx);
                     }
-                    Err(_) if !p.fallback_tried && !is_live => {
+                    Err(_) if !p.fallback_tried => {
                         p.fallback_to_ytdlp(cx);
                     }
                     Err(e) => {

@@ -64,6 +64,7 @@ pub struct SettingsPage {
     scroll: ScrollHandle,
     inputs: Vec<(&'static str, &'static str, Entity<InputState>)>,
     keyword: Entity<InputState>,
+    show_changes: bool,
     ytdlp_version: Option<String>,
     /// whether there is a report of a freeze to copy
     froze: bool,
@@ -155,6 +156,7 @@ impl SettingsPage {
             scroll: ScrollHandle::new(),
             inputs,
             keyword,
+            show_changes: false,
             ytdlp_version: None,
             froze: crate::perf::frozen().is_some(),
             ffmpeg_found: None,
@@ -1648,6 +1650,13 @@ impl SettingsPage {
                 .child(crate::ui::wordmark(cx).text_2xl())
                 .child(crate::ui::premium_badge(cx))
                 .child(div().text_sm().text_color(pal(cx).text2).child(tf!("Version {0}", env!("CARGO_PKG_VERSION")))))
+            .child(row("What’s new", "Changelog for the installed version", pill("show-notes", None, if self.show_changes { "Hide" } else { "View" }, cx)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.show_changes = !this.show_changes;
+                    cx.notify();
+                })), cx))
+            .when(self.show_changes, |d| d.child(div().p_3().rounded_xl().bg(pal(cx).well()).text_sm()
+                .child("Updated sidebar, window controls, Downloads and Settings. Smaller thumbnail caches on low-memory PCs. Improved recovery for stalled playback and live streams.")))
             .child(row("A new home for YouTube", "BBM-Tube is now 1-play",
                 pill("welcome-again", None, "Welcome", cx).on_click(|_, window, cx| {
                     window.defer(cx, |window, cx| crate::ui::app::open_dialog(crate::ui::app::Dialog::Welcome, window, cx));
@@ -1807,8 +1816,18 @@ impl Render for SettingsPage {
             .child(div().flex_1().min_w_0().child(Input::new(&self.search).appearance(false).cleanable(true)));
         let mut pages = div().id("settings-pages").flex().map(|d| if narrow { d.flex_wrap().gap_2() } else { d.flex_col().gap(px(3.)) });
         for (sec, name, ic) in SECTIONS {
-            if !narrow && matches!(*sec, Section::Content | Section::Privacy | Section::Data) {
-                pages = pages.child(div().mx_3().my_1().h(px(1.)).bg(p.border));
+            if !narrow {
+                let group = match sec {
+                    Section::General => Some("App and playback"),
+                    Section::Content => Some("Your feed"),
+                    Section::Privacy => Some("Privacy and services"),
+                    Section::Data => Some("Data and updates"),
+                    _ => None,
+                };
+                if let Some(label) = group {
+                    pages = pages.child(div().px_3().pt_3().pb_1().text_xs().font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.text2).child(label));
+                }
             }
             let active = *sec == self.section;
             let sec = *sec;
@@ -1829,7 +1848,14 @@ impl Render for SettingsPage {
                     .when(narrow && !active, |d| p.cut(d))
                     .when(active, |d| p.lens(d).font_weight(FontWeight::BOLD))
                     .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
-                    .child(icon(liquid::line_icon(ic)).size(rems(if narrow { 1. } else { 1.25 })).text_color(if active { p.tint } else { p.text }))
+                    .child(div().flex().items_center().justify_center().flex_none().rounded(px(7.)).size(rems(1.625))
+                        .bg(match sec {
+                            Section::Player | Section::Notifications => rgb(0xbf3351),
+                            Section::Downloads | Section::Data => rgb(0x0a785d),
+                            Section::Privacy | Section::Network => rgb(0x525d74),
+                            Section::Premium | Section::Tweaks => rgb(0x7247bd),
+                            _ => rgb(0x1861c4),
+                        }).child(icon(liquid::line_icon(ic)).size_4().text_color(white())))
                     .child(div().min_w_0().truncate().child(t(name).to_string()))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.section = sec;
