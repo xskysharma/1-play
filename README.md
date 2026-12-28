@@ -16,12 +16,15 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 
 <table>
 <tr>
-<td width="50%" valign="top" align="center"><strong>Home</strong><br><br><img src="docs/images/android-home.png" width="100%" alt="1-play Android Home with Continue watching"></td>
-<td width="50%" valign="top" align="center"><strong>Floating search</strong><br><br><img src="docs/images/android-search.png" width="100%" alt="1-play Android floating search suggestions"></td>
+<td width="50%" valign="top" align="center"><strong>Home</strong><br><br><img src="docs/images/android-home-305.jpg" width="100%" alt="1-play 3.0.5 Android Home with Continue watching"></td>
+<td width="50%" valign="top" align="center"><strong>Shorts</strong><br><br><img src="docs/images/android-shorts-305.jpg" width="100%" alt="1-play 3.0.5 Android Shorts player"></td>
 </tr>
 <tr>
-<td width="50%" valign="top" align="center"><strong>Settings</strong><br><br><img src="docs/images/android-settings.png" width="100%" alt="1-play Android grouped settings"></td>
-<td width="50%" valign="top" align="center"><strong>About</strong><br><br><img src="docs/images/android-about.png" width="100%" alt="1-play Premium Android About page version 3.0.0 shown, designed and developed by Aakash Sharma"></td>
+<td width="50%" valign="top" align="center"><strong>Floating search</strong><br><br><img src="docs/images/android-search-305.jpg" width="100%" alt="1-play 3.0.5 Android floating search with Continue watching and recent searches"></td>
+<td width="50%" valign="top" align="center"><strong>Settings</strong><br><br><img src="docs/images/android-settings-305.jpg" width="100%" alt="1-play 3.0.5 Android grouped settings, Made by Aakash Sharma"></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><strong>About</strong><br><br><img src="docs/images/android-about-305.jpg" width="50%" alt="1-play Premium Android About page version 3.0.5, designed and developed by Aakash Sharma"></td>
 </tr>
 </table>
 
