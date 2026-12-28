@@ -460,20 +460,20 @@ internal fun DownloadActivity(modifier: Modifier) {
     if (rows.isEmpty() && update == null && state !is UpdateState.Ready) return
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
     val colours = MaterialTheme.colorScheme
-    Column(modifier.widthIn(max = 230.dp).shadow(4.dp, shape)
+    Column(modifier.widthIn(max = 256.dp).shadow(7.dp, shape)
         .background(colours.surface.copy(alpha = 0.97f)).faceted(shape)) {
         if (rows.isNotEmpty()) {
             val first = rows.first()
             val saving = first.status == com.streamtube.app.data.db.DownloadEntity.MERGING
             val progress = first.progress.takeIf { !saving && it > 0f }
             val label = when {
-                rows.size > 1 -> "Downloads"
+                rows.size > 1 -> "Downloads · ${rows.size}"
                 saving -> "Saving file"
                 progress == null -> "Downloading"
                 else -> "Download · " + (progress.coerceIn(0f, 1f) * 100).toInt() + "%"
             }
             TransferLens(androidx.compose.material.icons.Icons.Rounded.Download, label, { actions.openDownloads() }) {
-                for (row in rows) androidx.compose.runtime.key(row.id) {
+                for (row in rows.take(4)) androidx.compose.runtime.key(row.id) {
                     val merging = row.status == com.streamtube.app.data.db.DownloadEntity.MERGING
                     DownloadTrack(row.progress.takeIf { !merging && it > 0f },
                         Modifier.weight(1f).height(4.dp).semantics { contentDescription = row.title })
@@ -484,7 +484,7 @@ internal fun DownloadActivity(modifier: Modifier) {
             val label = when {
                 update == null -> "Install update"
                 update.waiting -> "Waiting for network"
-                else -> "App update"
+                else -> "App update · ${(update.progress.coerceIn(0f, 1f) * 100).toInt()}%"
             }
             TransferLens(androidx.compose.material.icons.Icons.Rounded.SystemUpdate, label, { c.updater.showDialog(true) }) {
                 DownloadTrack(if (update == null) 1f else update.progress.takeIf { update.waiting || it > 0f },
@@ -499,7 +499,7 @@ private fun TransferLens(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String, open: () -> Unit, tracks: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).pressable(onClick = open, corner = 24.dp)
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).pressable(onClick = open, corner = 24.dp)
         .padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         androidx.compose.material3.Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))

@@ -285,11 +285,11 @@ internal fun UpdateBanner(updater: AppUpdater, later: String, modifier: Modifier
     val title = when (state) {
         is UpdateState.Ready -> "Ready to install"
         is UpdateState.Error -> "Download paused"
-        is UpdateState.Downloading -> if (transfer?.waiting == true) "Waiting for connection" else "Downloading · ${((transfer?.progress ?: 0f) * 100).toInt()}%"
+        is UpdateState.Downloading -> if (transfer?.waiting == true) "Waiting for connection" else "Downloading · ${((transfer?.progress?.coerceIn(0f, 1f) ?: 0f) * 100).toInt()}%"
         else -> "Update available"
     }
     val colours = MaterialTheme.colorScheme
-    Row(modifier.statusBarsPadding().padding(12.dp).widthIn(max = 460.dp).fillMaxWidth()
+    Row(modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 480.dp).fillMaxWidth()
         .clip(RoundedCornerShape(24.dp)).background(colours.inverseSurface)
         .clickable { updater.showDialog(true) }.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

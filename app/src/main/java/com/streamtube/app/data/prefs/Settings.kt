@@ -183,6 +183,7 @@ data class AppSettings(
     /** How much shows through the glass: clear, balanced or solid. */
     val glassLook: String = "balanced",
     /** The size of the whole interface, in percent of the usual one. */
+    val interfaceFont: String = "inter",
     val uiScale: Int = 100,
     /** Takes a lower quality for a video the device or connection can't keep up with. */
     val smooth: Boolean = true,
@@ -357,6 +358,7 @@ object K {
     val glassBar = booleanPreferencesKey("glass_bar")
     val glassTheme = booleanPreferencesKey("glass_theme")
     val glassLook = stringPreferencesKey("glass_look")
+    val interfaceFont = stringPreferencesKey("interface_font")
     val uiScale = intPreferencesKey("ui_scale")
     val tvEdge = intPreferencesKey("tv_edge")
     val tvCards = stringPreferencesKey("tv_cards")
@@ -522,6 +524,7 @@ fun Preferences.toSettings(): AppSettings {
         glassBar = this[K.glassBar] ?: d.glassBar,
         glassTheme = this[K.glassTheme] ?: d.glassTheme,
         glassLook = this[K.glassLook] ?: d.glassLook,
+        interfaceFont = this[K.interfaceFont] ?: d.interfaceFont,
         uiScale = (this[K.uiScale] ?: d.uiScale).coerceIn(70, 160),
         tvEdge = (this[K.tvEdge] ?: d.tvEdge).coerceIn(0, 8),
         tvCards = this[K.tvCards] ?: d.tvCards,

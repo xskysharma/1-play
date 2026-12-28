@@ -265,6 +265,24 @@ pub(crate) fn parse_tile(t: &Value) -> Option<VideoItem> {
     })
 }
 
+fn metadata_seconds(r: &Value) -> Option<u64> {
+    if let Some(n) = r.get("lengthSeconds").and_then(|v| v.as_u64().or_else(|| v.as_str()?.parse().ok())).filter(|n| *n > 0) {
+        return Some(n);
+    }
+    for key in ["thumbnailOverlayTimeStatusRenderer", "thumbnailBadgeViewModel", "badgeViewModel"] {
+        let mut entries = Vec::new();
+        find_all(r, key, &mut entries);
+        for item in entries {
+            for label in [opt_text(item.get("text")), s(item, "/text/content"), s(item, "/badgeText")].into_iter().flatten() {
+                if label.contains(':') {
+                    if let Some(n) = parse_duration(&label).filter(|n| *n > 0) { return Some(n); }
+                }
+            }
+        }
+    }
+    None
+}
+
 fn parse_video_renderer(r: &Value) -> Option<VideoItem> {
     if is_ad(r) {
         return None;
@@ -292,7 +310,10 @@ fn parse_video_renderer(r: &Value) -> Option<VideoItem> {
         || badges.contains("\"LIVE\"")
         || duration_text.as_deref().map(|d| d.eq_ignore_ascii_case("live")).unwrap_or(false);
     let is_upcoming = r.get("upcomingEventData").is_some();
-    let duration_secs = duration_text.as_deref().and_then(parse_duration);
+    let duration_secs = if is_live { None } else {
+        duration_text.as_deref().and_then(parse_duration).filter(|n| *n > 0)
+            .or_else(|| metadata_seconds(r))
+    };
     let published_text = opt_text(r.get("publishedTimeText"));
     let views_text = opt_text(r.get("shortViewCountText")).or_else(|| opt_text(r.get("viewCountText")));
     let snippet = r
@@ -341,6 +362,7 @@ fn parse_reel_item(r: &Value) -> Option<VideoItem> {
         views_text: opt_text(r.get("viewCountText")),
         id,
         is_short: true,
+        duration_secs: metadata_seconds(r),
         ..Default::default()
     })
 }
@@ -348,7 +370,11 @@ fn parse_reel_item(r: &Value) -> Option<VideoItem> {
 fn parse_shorts_lockup(r: &Value) -> Option<VideoItem> {
     let id = r
         .pointer("/onTap/innertubeCommand/reelWatchEndpoint/videoId")
+        .or_else(|| r.pointer("/onTap/innertubeCommand/watchEndpoint/videoId"))
+        .or_else(|| r.pointer("/navigationEndpoint/reelWatchEndpoint/videoId"))
+        .or_else(|| r.get("videoId"))
         .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
         .map(str::to_string)
         .or_else(|| {
             r.get("entityId")
@@ -370,6 +396,7 @@ fn parse_shorts_lockup(r: &Value) -> Option<VideoItem> {
         title,
         views_text: views,
         is_short: true,
+        duration_secs: metadata_seconds(r),
         ..Default::default()
     })
 }
@@ -512,7 +539,7 @@ fn parse_lockup(l: &Value) -> Option<Item> {
             Some(Item::Video(VideoItem {
                 thumbnail: thumbnail.unwrap_or_else(|| default_thumb(&id)),
                 compact_thumbnail: images.and_then(compact_thumb),
-                duration_secs: duration_text.as_deref().and_then(parse_duration),
+                duration_secs: if is_live || is_upcoming { None } else { duration_text.as_deref().and_then(parse_duration).or_else(|| metadata_seconds(l)) },
                 duration_text,
                 published_ts: published.as_deref().and_then(parse_relative_time),
                 published_text: published,
@@ -710,7 +737,9 @@ fn search_continuation_page(response: &Value) -> Page {
 /// history) so YouTube follows on from what was watched, or from nothing.
 pub fn shorts_feed(token: Option<&str>, seed: Option<&str>) -> Result<(Vec<VideoItem>, Option<String>)> {
     let personal = crate::api::web::connected();
-    let call = |ep: &str, body: Value| if personal { crate::api::web::web_call(ep, body) } else { call(ep, body) };
+    let call = |ep: &str, body: Value| if personal {
+        crate::api::web::web_call(ep, body.clone()).or_else(|_| call(ep, body))
+    } else { call(ep, body) };
     let mut ids: Vec<String> = Vec::new();
     let seq = match token {
         Some(t) => t.to_string(),
@@ -725,18 +754,21 @@ pub fn shorts_feed(token: Option<&str>, seed: Option<&str>) -> Result<(Vec<Video
         None => {
             let body = json!({ "params": "CA8%3D", "disablePlayerResponse": true, "inputType": "REEL_WATCH_INPUT_TYPE_SEEDLESS" });
             let r = call("reel/reel_item_watch", body)?;
-            let token = r.get("sequenceContinuation").and_then(Value::as_str).ok_or_else(|| anyhow!("no shorts sequence"))?.to_owned();
+            let token = r.get("sequenceContinuation").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned);
             if let Some(id) = r.pointer("/replacementEndpoint/reelWatchEndpoint/videoId").and_then(Value::as_str).filter(|id| !id.is_empty()) {
                 // The seed is already playable. The page can request the sequence after showing it.
                 let first = VideoItem { id: id.to_owned(), thumbnail: default_thumb(id), is_short: true, ..Default::default() };
-                return Ok((vec![first], Some(token)));
+                return Ok((vec![first], token));
             }
-            token
+            token.ok_or_else(|| anyhow!("no shorts sequence"))?
         }
     };
     let s = call("reel/reel_watch_sequence", json!({ "sequenceParams": seq }))?;
     for e in s.get("entries").and_then(Value::as_array).into_iter().flatten() {
-        if let Some(id) = e.pointer("/command/reelWatchEndpoint/videoId").and_then(Value::as_str) {
+        if let Some(id) = e.pointer("/command/reelWatchEndpoint/videoId")
+            .or_else(|| e.pointer("/reelWatchEndpoint/videoId"))
+            .or_else(|| e.pointer("/command/watchEndpoint/videoId"))
+            .and_then(Value::as_str).filter(|id| !id.is_empty()) {
             if !ids.iter().any(|x| x == id) {
                 ids.push(id.to_string());
             }
@@ -1767,6 +1799,20 @@ pub fn explore(channel_id: &str) -> Result<Page> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shorts_watch_endpoint_and_duration_badges() {
+        let r = json!({
+            "onTap": {"innertubeCommand": {"watchEndpoint": {"videoId": "abcdefghijk"}}},
+            "thumbnail": {"badges": [{"thumbnailBadgeViewModel": {"text": "1:03"}}]}
+        });
+        let v = parse_shorts_lockup(&r).unwrap();
+        assert!(v.is_short);
+        assert_eq!(v.id, "abcdefghijk");
+        assert_eq!(v.duration_secs, Some(63));
+        assert_eq!(metadata_seconds(&json!({"lengthSeconds": "481"})), Some(481));
+        assert_eq!(metadata_seconds(&json!({"lengthSeconds": 0})), None);
+    }
 
     #[test]
     fn comment_controls_use_the_commands_youtube_returns() {

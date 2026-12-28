@@ -876,6 +876,9 @@ impl SettingsPage {
                 },
                 cx,
             ))
+            .child(row("Interface font", "Menus, titles and lists", self.choice("interface-font",
+                &[("system".to_string(), "System"), ("sans".to_string(), "Sans"), ("serif".to_string(), "Serif"), ("mono".to_string(), "Mono")],
+                s.interface_font.clone(), |s, v| s.interface_font = v, cx), cx))
             .child(row("Interface size", "", self.choice("scale", &scale_refs, s.ui_scale, |s, v| s.ui_scale = v, cx), cx))
             .child(row(
                 "Always show scrollbars",
