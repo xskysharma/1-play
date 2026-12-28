@@ -700,7 +700,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                             before = buildList {
                                 if (inDock) add(place("playing", "Now playing", Icons.Rounded.PlayCircle) { runCatching { dockFocus.requestFocus() } })
                                 add(place("search", "Search", Icons.Rounded.Search) { go(SearchRoute(null)) })
-                                add(place("voice", "Voice", Icons.Rounded.Mic) { actions.listen() })
+                                add(place("voice", "Voice", com.streamtube.app.ui.icons.AppIcons.Voice) { actions.listen() })
                                 add(place("move", "Move channels by QR code", Icons.Rounded.QrCode2) { actions.moveChannels() })
                                 add(place("spare", "Time to spare", Icons.Rounded.HourglassTop) { go(HomeRoute); spare++ })
                             },
@@ -710,7 +710,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                                 add(place("subs", "Subscriptions", Icons.Rounded.Subscriptions) { go(SubscriptionsRoute) })
                                 add(place("library", "Library", Icons.Rounded.VideoLibrary) { go(LibraryRoute) })
                                 add(place("history", "History", Icons.Rounded.History) { go(HistoryRoute) })
-                                add(place("downloads", "Downloads", Icons.Rounded.Download) { go(DownloadsRoute) })
+                                add(place("downloads", "Downloads", com.streamtube.app.ui.icons.AppIcons.Download) { go(DownloadsRoute) })
                             },
                             after = listOf(place("notices", if (news > 0) "Notifications, $news new" else "Notifications", if (news > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications) { go(NoticesRoute) }, place("settings", "Settings", Icons.Rounded.Settings) { go(SettingsRoute(null)) }),
                             current = when {

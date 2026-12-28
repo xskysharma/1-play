@@ -25,7 +25,10 @@ object DashManifest {
         var setId = 0
 
         // One adaptation set per container/codec family, so the track selector can prefer one.
-        video.filter { it.hasIndex }.groupBy { it.mimeType to it.codecFamily }.forEach { (key, streams) ->
+        video.filter { it.hasIndex }.groupBy {
+            // Avoid automatic switches between SDR and HDR profiles within one adaptation set.
+            Triple(it.mimeType, it.codecFamily, it.qualityLabel.contains("HDR", ignoreCase = true))
+        }.forEach { (key, streams) ->
             sb.append("""<AdaptationSet id="${setId++}" contentType="video" mimeType="${key.first}" subsegmentAlignment="true" startWithSAP="1">""")
             streams.sortedByDescending { it.height * 1000 + it.fps }.forEach { s ->
                 sb.append("""<Representation id="v${s.itag}" codecs="${esc(s.codec)}" bandwidth="${s.bitrate.coerceAtLeast(1)}" width="${s.width}" height="${s.height}"""")

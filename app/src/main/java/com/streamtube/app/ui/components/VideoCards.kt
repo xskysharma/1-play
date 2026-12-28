@@ -160,7 +160,7 @@ fun VideoThumbnail(
         if (showBadges) {
             val youtube = LocalContainer.current.youtube
             val cached = remember(video.id, video.durationSec) { youtube.cachedDetails(video.id) }
-            val seconds = video.durationSec.takeIf { it > 0 } ?: cached?.durationSec ?: 0L
+            val seconds = cardSeconds(video, cached?.durationSec)
             if (!LocalTelevision.current && !video.isLive && !video.isUpcoming) {
                 val height = remember(video.id, cached) {
                     cached?.let(com.streamtube.app.data.innertube.QualityBadges::note)
@@ -231,18 +231,24 @@ fun VideoCard(
     val s = LocalSettings.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val branding = rememberBranding(video)
-    val rounded = s.roundedThumbnails && !edgeToEdge
-    val side = if (rounded) 12.dp else 0.dp
+    val rounded = s.roundedThumbnails
+    val side = if (!rounded) 0.dp else if (edgeToEdge) 4.dp else 12.dp
     val light = remember { PosterLight() }
     Column(
-        modifier.fillMaxWidth().posterDivider(fullCard = true).padding(start = side, end = side, bottom = 16.dp).pressable(
+        modifier.fillMaxWidth().posterDivider(fullCard = true).padding(start = side, end = side, bottom = 14.dp)
+            .then(if (rounded) Modifier.clip(RoundedCornerShape(22.dp))
+                .background(Brush.verticalGradient(listOf(
+                    MaterialTheme.colorScheme.surfaceContainerLow,
+                    MaterialTheme.colorScheme.surfaceContainerHigh,
+                ))).padding(bottom = 10.dp) else Modifier)
+            .pressable(
             onClick = { if (video.isShort && !s.shortsInRegularPlayer) actions.openShort(video) else actions.playVideo(video, queue) },
             onLongClick = { actions.showVideoMenu(video) },
             sink = 0.98f, corner = 22.dp, posterLight = light,
         ),
     ) {
         VideoThumbnail(video, light = light, shape = if (rounded) RoundedCornerShape(20.dp) else RectangleShape, thumbnailOverride = branding.thumbnail, progress = progress)
-        Row(Modifier.padding(start = if (rounded) 0.dp else 12.dp, top = 7.dp)) {
+        Row(Modifier.padding(start = 12.dp, top = 10.dp)) {
             if (!s.hideChannelAvatars) {
                 val openChannel: () -> Unit = when {
                     video.channelUrl.isNotBlank() -> ({ actions.openChannel(video.channelUrl, video.channelName) })
@@ -281,7 +287,7 @@ fun VideoCard(
                 if (rest.isNotBlank()) Text(rest, style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.86f), maxLines = 1)
             }
             if (s.dlButtons && !video.isLive) IconButton(onClick = { actions.download(video) }, modifier = Modifier.offset(x = 12.dp, y = (-6).dp).size(40.dp, 48.dp)) {
-                Icon(Icons.Outlined.Download, "Download", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Download", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = { actions.showVideoMenu(video) }, modifier = Modifier.offset(x = 12.dp, y = (-6).dp).size(40.dp, 48.dp)) {
                 Icon(Icons.Filled.MoreVert, "More", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -346,7 +352,7 @@ fun VideoRow(
                 Icon(Icons.Filled.MoreVert, "More", Modifier.size(20.dp))
             }
             if (s.dlButtons && !video.isLive) IconButton(onClick = { actions.download(video) }, modifier = Modifier.offset(y = (-6).dp)) {
-                Icon(Icons.Outlined.Download, "Download", Modifier.size(20.dp))
+                Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Download", Modifier.size(20.dp))
             }
         }
     }
@@ -379,7 +385,7 @@ fun ShortCard(video: VideoItem, list: List<VideoItem>, modifier: Modifier = Modi
         )
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
         val repo = com.streamtube.app.ui.LocalContainer.current.youtube
-        val seconds = video.durationSec.takeIf { it > 0 } ?: repo.cachedDetails(video.id)?.durationSec ?: 0L
+        val seconds = cardSeconds(video, repo.cachedDetails(video.id)?.durationSec)
         if (seconds > 0 && !video.isLive && !video.isUpcoming) {
             Text(Format.duration(seconds), Modifier.align(Alignment.TopEnd).padding(10.dp)
                 .background(Color.Black.copy(alpha = 0.82f), RoundedCornerShape(8.dp))
@@ -571,4 +577,18 @@ fun Hairline(modifier: Modifier = Modifier) {
 @Composable
 fun OutlinedPill(text: String, onClick: () -> Unit) {
     OutlinedButton(onClick = onClick, shape = RoundedCornerShape(18.dp)) { Text(text) }
+}
+
+@Composable
+private fun cardSeconds(video: VideoItem, cached: Long?): Long {
+    if (video.isLive || video.isUpcoming) return 0L
+    if (video.durationSec > 0) return video.durationSec
+    if (cached != null && cached > 0) return cached
+    if (LocalSettings.current.incognito || androidx.compose.ui.platform.LocalInspectionMode.current) return 0L
+    return androidx.compose.runtime.key(video.id) {
+        androidx.compose.runtime.produceState(0L, video.id) {
+            kotlinx.coroutines.delay(850)
+            value = com.streamtube.app.data.innertube.VideoLengths.lookup(video.id)
+        }.value
+    }
 }

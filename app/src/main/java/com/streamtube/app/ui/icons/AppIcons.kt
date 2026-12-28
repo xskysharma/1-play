@@ -21,6 +21,27 @@ object AppIcons {
     val SubsOutlined: ImageVector by lazy { subs(filled = false) }
     val Library: ImageVector by lazy { you(filled = true) }
     val LibraryOutlined: ImageVector by lazy { you(filled = false) }
+    val Download by lazy {
+        icon("DownloadTray") { ink ->
+            line(ink) {
+                moveTo(12f, 3f); verticalLineTo(14.5f)
+                moveTo(7.5f, 10f); lineTo(12f, 14.5f); lineTo(16.5f, 10f)
+                moveTo(3f, 14f); verticalLineTo(17f)
+                curveTo(3f, 19f, 4f, 20f, 6f, 20f); horizontalLineTo(18f)
+                curveTo(20f, 20f, 21f, 19f, 21f, 17f); verticalLineTo(14f)
+            }
+        }
+    }
+    val Voice by lazy {
+        icon("Voice") { ink ->
+            line(ink, true) { roundRect(9.5f, 2.5f, 5f, 11f, 2.5f) }
+            line(ink) {
+                moveTo(5.5f, 10.5f); curveTo(5.5f, 19.5f, 18.5f, 19.5f, 18.5f, 10.5f)
+                moveTo(12f, 17.5f); verticalLineTo(21.5f)
+                moveTo(9f, 21.5f); horizontalLineTo(15f)
+            }
+        }
+    }
     val SearchBold: ImageVector by lazy { search() }
 }
 

@@ -472,7 +472,7 @@ internal fun DownloadActivity(modifier: Modifier) {
                 progress == null -> "Downloading"
                 else -> "Download · " + (progress.coerceIn(0f, 1f) * 100).toInt() + "%"
             }
-            TransferLens(androidx.compose.material.icons.Icons.Rounded.Download, label, { actions.openDownloads() }) {
+            TransferLens(com.streamtube.app.ui.icons.AppIcons.Download, label, { actions.openDownloads() }) {
                 for (row in rows.take(4)) androidx.compose.runtime.key(row.id) {
                     val merging = row.status == com.streamtube.app.data.db.DownloadEntity.MERGING
                     DownloadTrack(row.progress.takeIf { !merging && it > 0f },

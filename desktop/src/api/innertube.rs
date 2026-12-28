@@ -266,14 +266,20 @@ pub(crate) fn parse_tile(t: &Value) -> Option<VideoItem> {
 }
 
 fn metadata_seconds(r: &Value) -> Option<u64> {
-    if let Some(n) = r.get("lengthSeconds").and_then(|v| v.as_u64().or_else(|| v.as_str()?.parse().ok())).filter(|n| *n > 0) {
+    for (key, unit) in [("lengthSeconds", 1), ("durationSeconds", 1), ("durationMs", 1000)] {
+        let value = r.get(key).and_then(|v| v.as_u64().or_else(|| v.as_str()?.parse().ok()));
+        if let Some(n) = value.map(|v| v / unit).filter(|n| *n > 0) {
+            return Some(n);
+        }
+    }
+    if let Some(n) = s(r, "/lengthText/content").and_then(|v| parse_duration(&v)).filter(|n| *n > 0) {
         return Some(n);
     }
     for key in ["thumbnailOverlayTimeStatusRenderer", "thumbnailBadgeViewModel", "badgeViewModel"] {
         let mut entries = Vec::new();
         find_all(r, key, &mut entries);
         for item in entries {
-            for label in [opt_text(item.get("text")), s(item, "/text/content"), s(item, "/badgeText")].into_iter().flatten() {
+            for label in [opt_text(item.get("text")), s(item, "/text/content"), s(item, "/badgeText"), s(item, "/badgeText/content"), opt_text(item.get("badgeText"))].into_iter().flatten() {
                 if label.contains(':') {
                     if let Some(n) = parse_duration(&label).filter(|n| *n > 0) { return Some(n); }
                 }
@@ -1812,6 +1818,9 @@ mod tests {
         assert_eq!(v.duration_secs, Some(63));
         assert_eq!(metadata_seconds(&json!({"lengthSeconds": "481"})), Some(481));
         assert_eq!(metadata_seconds(&json!({"lengthSeconds": 0})), None);
+        assert_eq!(metadata_seconds(&json!({"durationMs": "71299"})), Some(71));
+        assert_eq!(metadata_seconds(&json!({"durationSeconds": 96})), Some(96));
+        assert_eq!(metadata_seconds(&json!({"badgeViewModel":{"badgeText":{"content":"1:09"}}})), Some(69));
     }
 
     #[test]

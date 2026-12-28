@@ -162,7 +162,7 @@ internal fun TvKeyboard(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 TvKey(if (signs) "ABC" else "?123", null, Modifier.weight(1.5f).end(4, 0, 6), tall, Kind.Tool) { closeAccents(); signs = !signs }
                 TvKey("Full keyboard, for every language", Icons.Outlined.Language, Modifier.weight(1f), tall, Kind.Tool, onClick = system)
-                TvKey("Speak", Icons.Outlined.Mic, Modifier.weight(1f), tall, Kind.Tool, onClick = speak)
+                TvKey("Speak", com.streamtube.app.ui.icons.AppIcons.Voice, Modifier.weight(1f), tall, Kind.Tool, onClick = speak)
                 TvKey("Space", Icons.Outlined.SpaceBar, Modifier.weight(3.5f), tall, Kind.Letter) { write(" ") }
                 TvKey("Move left", Icons.AutoMirrored.Rounded.KeyboardArrowLeft, Modifier.weight(1f), tall, Kind.Tool, repeats = true) { step(-1) }
                 TvKey("Move right", Icons.AutoMirrored.Rounded.KeyboardArrowRight, Modifier.weight(1f), tall, Kind.Tool, repeats = true) { step(1) }

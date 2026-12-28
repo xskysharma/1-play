@@ -180,6 +180,6 @@ private fun Orb(hearing: Hearing, level: () -> Float, press: () -> Unit, modifie
             Modifier.size(72.dp).remoteLands().pressable(onClick = press, corner = 36.dp).clip(CircleShape).background(Brush.linearGradient(glow))
                 .semantics { contentDescription = if (hearing == Hearing.Listening) "Done speaking" else "Speak again" },
             contentAlignment = Alignment.Center,
-        ) { Icon(if (hearing == Hearing.Thinking) Icons.Rounded.Check else Icons.Rounded.Mic, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onPrimary) }
+        ) { Icon(if (hearing == Hearing.Thinking) Icons.Rounded.Check else com.streamtube.app.ui.icons.AppIcons.Voice, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onPrimary) }
     }
 }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,7 +71,7 @@ internal class TvPace {
     companion object { const val STEP = 95L }
 }
 
-private val Corner = 19.dp
+private val Corner = 20.dp
 private val PosterShape = RoundedCornerShape(Corner)
 
 /**
@@ -95,6 +96,7 @@ fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, wid
 
             }
             .lifted(rise::value)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (focused) 0.42f else 0.20f), PosterShape)
             // Menu and Info do what holding OK does.
             .onPreviewKeyEvent {
                 val code = it.nativeKeyEvent.keyCode

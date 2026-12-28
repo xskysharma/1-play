@@ -167,7 +167,7 @@ private fun pictureFor(words: String): ImageVector? {
         has("android tv", "tv\\b", "remote") -> Icons.Rounded.Tv
         has("subscri", "channel") -> Icons.Rounded.Subscriptions
         has("secur", "privat", "encrypt", "safe") -> Icons.Rounded.Shield
-        has("download") -> Icons.Rounded.Download
+        has("download") -> com.streamtube.app.ui.icons.AppIcons.Download
         has("subtitle", "caption") -> Icons.Rounded.ClosedCaption
         has("fast", "smooth", "lag", "stutter", "performance", "quick") -> Icons.Rounded.Bolt
         has("fix", "bug", "error", "repair") -> Icons.Rounded.Build
@@ -239,7 +239,7 @@ private fun Foot(state: UpdateState, onUpdate: () -> Unit, onLater: () -> Unit) 
         Pill("Later", null, Modifier.weight(0.38f), main = false, onClick = onLater)
         val failed = state is UpdateState.Error
         val ready = state is UpdateState.Ready
-        Pill(if (failed) "Try again" else if (ready) "Install now" else "Update now", if (failed) Icons.Rounded.Refresh else if (ready) Icons.Rounded.InstallMobile else Icons.Rounded.Download, Modifier.weight(0.62f).remoteLands(), main = true, onClick = onUpdate)
+        Pill(if (failed) "Try again" else if (ready) "Install now" else "Update now", if (failed) Icons.Rounded.Refresh else if (ready) Icons.Rounded.InstallMobile else com.streamtube.app.ui.icons.AppIcons.Download, Modifier.weight(0.62f).remoteLands(), main = true, onClick = onUpdate)
     }
 }
 
@@ -293,7 +293,7 @@ internal fun UpdateBanner(updater: AppUpdater, later: String, modifier: Modifier
         .clip(RoundedCornerShape(24.dp)).background(colours.inverseSurface)
         .clickable { updater.showDialog(true) }.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(Icons.Rounded.Download, null, tint = colours.inversePrimary)
+        Icon(com.streamtube.app.ui.icons.AppIcons.Download, null, tint = colours.inversePrimary)
         Column(Modifier.weight(1f)) {
             Text("1-play ${release.version}", color = colours.inverseOnSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text(title, color = colours.inverseOnSurface, fontSize = 13.sp)

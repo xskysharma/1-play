@@ -261,7 +261,7 @@ fun SearchScreen(initial: String?) {
                     Icon(Icons.Outlined.Search, "Edit search", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                     Text(submitted.orEmpty(), Modifier.padding(start = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                 }
-                IconButton(onClick = { actions.listen { go(it) } }) { Icon(Icons.Outlined.Mic, "Search by voice") }
+                IconButton(onClick = { actions.listen { go(it) } }) { Icon(com.streamtube.app.ui.icons.AppIcons.Voice, "Search by voice") }
             }
         }
         AnimatedContent(entering, modifier = Modifier.weight(1f).fillMaxWidth(), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "search") { showSuggestions ->
@@ -297,7 +297,7 @@ fun SearchScreen(initial: String?) {
                     Icon(Icons.Filled.Close, "Clear", Modifier.size(20.dp))
                 }
                 IconButton(onClick = { focusManager.clearFocus(); actions.listen { go(it) } }) {
-                    Icon(Icons.Outlined.Mic, "Search by voice", Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                    Icon(com.streamtube.app.ui.icons.AppIcons.Voice, "Search by voice", Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -382,7 +382,7 @@ private fun SearchStart(vm: SearchViewModel) {
     }
     SearchHeading("Go to")
     val shortcuts = listOf(
-        Triple(Icons.Outlined.Download, "Downloads", { actions.openDownloads() }),
+        Triple(com.streamtube.app.ui.icons.AppIcons.Download, "Downloads", { actions.openDownloads() }),
         Triple(Icons.Outlined.History, "History", { actions.openHistory() }),
         Triple(Icons.Outlined.Subscriptions, "Channels", { actions.openSubscriptionsManager() }),
         Triple(Icons.Outlined.Settings, "Settings", { actions.openSettings() }),

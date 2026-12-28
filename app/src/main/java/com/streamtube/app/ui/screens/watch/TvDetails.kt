@@ -87,7 +87,7 @@ internal fun TvDetails(manager: PlayerManager, state: PlayerState, vm: WatchView
             if (d != null) TvPill(if (subscribed) "Subscribed" else "Subscribe", icon = if (subscribed) Icons.Outlined.Check else null, chosen = subscribed) { vm.toggleSubscribe() }
             if (d != null) TvPill((d.likeCount.takeIf { it >= 0 } ?: votes?.likes)?.takeIf { it >= 0 }?.let { Format.compact(res, it) } ?: "Like", icon = Icons.Outlined.ThumbUp, chosen = rating == Rating.Liked) { vm.toggleLike() }
             TvPill("Save", icon = Icons.AutoMirrored.Outlined.PlaylistAdd, onClick = onSave)
-            if (d?.isLive != true) TvPill("Download", icon = Icons.Outlined.Download, onClick = onDownload)
+            if (d?.isLive != true) TvPill("Download", icon = com.streamtube.app.ui.icons.AppIcons.Download, onClick = onDownload)
             if (url.isNotBlank()) TvPill("Channel", icon = Icons.Outlined.Person) { actions.openChannel(url, video.channelName) }
         }
         val text = d?.description.orEmpty()

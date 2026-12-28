@@ -100,10 +100,10 @@ private val Round = RoundedCornerShape(BarHeight / 2)
 
 @Composable
 private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    val inset = 5.dp
+    val inset = 4.dp
     val each = (maxWidth - inset * 2) / places.size
     // The lens glides to the chosen place, stretched a little by its own speed. Both are read while drawing only.
-    val spot = remember { Animatable(chosen.toFloat()) }
+    val spot = remember(places.size) { Animatable(chosen.toFloat()) }
     val scope = rememberCoroutineScope()
     var sliding by remember { mutableStateOf(false) }
     LaunchedEffect(chosen, sliding) { if (!sliding) spot.animateTo(chosen.toFloat(), spring(dampingRatio = 0.9f, stiffness = 510f)) }
@@ -117,14 +117,19 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
     val accent = MaterialTheme.colorScheme.primary
     val glassEnabled = LocalSettings.current.glassTheme
     val ink = if (dark) Color.White else Color.Black
-    val tint = remember(accent, dark) {
-        Brush.verticalGradient(listOf(accent.copy(alpha = beadAccent(dark)), Color.Transparent))
+    val tint = remember(accent, dark, ink) {
+        Brush.verticalGradient(listOf(
+            Color.White.copy(alpha = if (dark) 0.19f else 0.54f),
+            accent.copy(alpha = beadAccent(dark)),
+            ink.copy(alpha = 0.045f),
+        ))
     }
     val rim = remember(ink) {
-        Brush.linearGradient(listOf(ink.copy(alpha = 0.34f), ink.copy(alpha = 0.05f), ink.copy(alpha = 0.20f)))
+        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.56f), ink.copy(alpha = 0.10f), ink.copy(alpha = 0.24f)))
     }
     Row(
         Modifier.fillMaxSize().padding(horizontal = inset).pointerInput(places.size, rtl) {
+            var motion: kotlinx.coroutines.Job? = null
             var over = -1
             var x = 0f
             fun under(): Int {
@@ -134,21 +139,22 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
             fun follow() {
                 val raw = x / size.width * places.size - 0.5f
                 val to = (if (rtl) places.size - 1 - raw else raw).coerceIn(0f, places.size - 1f)
-                scope.launch { spot.animateTo(to, spring(dampingRatio = 0.9f, stiffness = 1400f)) }
+                motion?.cancel()
+                motion = scope.launch { spot.animateTo(to, spring(dampingRatio = 0.9f, stiffness = 1400f)) }
                 if (under() != over) { over = under(); haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick) }
             }
             detectHorizontalDragGestures(
                 onDragStart = { x = it.x; over = under(); sliding = true; follow() },
-                onDragCancel = { sliding = false },
-                onDragEnd = { val to = under(); sliding = false; if (to != at) now[to].open() },
+                onDragCancel = { motion?.cancel(); sliding = false },
+                onDragEnd = { motion?.cancel(); val to = under(); sliding = false; if (to != at) now[to].open() },
             ) { change, by -> change.consume(); x += by; follow() }
         }.drawBehind {
             val w = size.width / places.size
-            val stretch = (kotlin.math.abs(spot.velocity) * 0.012f).coerceAtMost(0.22f)
+            val stretch = (kotlin.math.abs(spot.velocity) * 0.008f).coerceAtMost(0.14f)
             val place = if (layoutDirection == LayoutDirection.Rtl) places.size - 1 - spot.value else spot.value
             val grow = 1f + 0.10f * lift.value
             val width = (w - 2.dp.toPx()).coerceIn(0f, 104.dp.toPx()) * (1f + stretch) * grow
-            val lens = Size(width.coerceAtMost(size.width), (size.height - 10.dp.toPx()).coerceAtLeast(0f) * (1f - stretch * 0.36f) * grow)
+            val lens = Size(width.coerceAtMost(size.width), (size.height - 8.dp.toPx()).coerceAtLeast(0f) * (1f - stretch * 0.36f) * grow)
             val left = (w * (place + 0.5f) - lens.width / 2).coerceIn(0f, size.width - lens.width)
             val from = Offset(left, (size.height - lens.height) / 2)
             val r = CornerRadius(lens.height / 2)
@@ -189,9 +195,9 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
     ) {
         val ink = MaterialTheme.colorScheme.onSurface.copy(alpha = if (on) 1f else 0.93f)
         val mark = Modifier.pressScale(source, 0.90f).graphicsLayer { scaleX = pop.value; scaleY = pop.value }
-        if (place.picture != null) Box(mark.size(if (names) 26.dp else 30.dp).then(if (on) Modifier.border(1.5.dp, ink, CircleShape) else Modifier).padding(if (on) 3.dp else 1.dp)) {
-            com.streamtube.app.ui.components.Avatar(place.picture, if (names) 20.dp else 24.dp, name = place.label)
-        } else Icon(if (on) place.iconSelected else place.icon, null, mark.size(if (names) 24.dp else 26.dp), tint = ink)
+        if (place.picture != null) Box(mark.size(if (names) 26.dp else 34.dp).then(if (on) Modifier.border(1.5.dp, ink, CircleShape) else Modifier).padding(if (on) 3.dp else 1.dp)) {
+            com.streamtube.app.ui.components.Avatar(place.picture, if (names) 20.dp else 28.dp, name = place.label)
+        } else Icon(if (on) place.iconSelected else place.icon, null, mark.size(if (names) 24.dp else 29.dp), tint = ink)
         // The whole word where there is room for it.
         if (names) Text(if (room.value >= 98f * density.fontScale) place.label else place.short, Modifier.padding(top = 1.dp), color = ink, fontSize = if (room >= 68.dp) 13.sp else 12.sp, lineHeight = 16.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, letterSpacing = 0.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
@@ -203,7 +209,7 @@ internal fun SeekButtons(away: Boolean, onSearch: () -> Unit, onVoice: () -> Uni
     val palette = MaterialTheme.colorScheme
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (!away) Lens("Search by voice", true, onVoice) {
-            Icon(androidx.compose.material.icons.Icons.Rounded.Mic, null, Modifier.size(27.dp), tint = palette.onSurface)
+            Icon(com.streamtube.app.ui.icons.AppIcons.Voice, null, Modifier.size(27.dp), tint = palette.onSurface)
         }
         Lens("Search", true, onSearch, onVoice) {
             Icon(AppIcons.SearchBold, null, Modifier.size(26.dp), tint = palette.onSurface)

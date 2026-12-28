@@ -13,6 +13,7 @@ mod links;
 mod locale;
 #[cfg(windows)]
 mod media_controls;
+mod memory;
 #[cfg(any(target_os = "linux", windows))]
 mod media_session;
 #[cfg(target_os = "linux")]

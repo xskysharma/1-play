@@ -147,19 +147,23 @@ private fun ColumnScope.Yours(then: (() -> Unit) -> Unit) {
     val c = LocalContainer.current
     val actions = LocalActions.current
     val hidden = LocalSettings.current.incognito
+    val transfers = androidx.compose.runtime.remember(c) { c.db.downloads().transfers() }
+        .collectAsState(emptyList()).value
     Title("You", null)
+    Entry(0, "Downloads", transfers.takeIf { it.isNotEmpty() }?.let { "${it.size} in progress" },
+        leading = { Icon(com.streamtube.app.ui.icons.AppIcons.Download, null, Modifier.size(24.dp)) },
+        dot = transfers.isNotEmpty()) { then { actions.openDownloads() } }
     val rows = listOf<Triple<ImageVector, String, () -> Unit>>(
         Triple(Icons.Outlined.History, "History") { actions.openHistory() },
         Triple(Icons.Outlined.WatchLater, "Watch later") { actions.openLocalPlaylist(AppDatabase.WATCH_LATER) },
         Triple(Icons.Outlined.ThumbUp, "Liked videos") { actions.openLocalPlaylist(AppDatabase.LIKED) },
-        Triple(Icons.Outlined.Download, "Downloads") { actions.openDownloads() },
         Triple(Icons.Outlined.VisibilityOff, if (hidden) "Turn off Incognito" else "Turn on Incognito") {
             c.scope.launch { c.settings.set(com.streamtube.app.data.prefs.K.incognito, !hidden) }
             actions.toast(if (hidden) "Incognito is off" else "Incognito is on")
         },
         Triple(Icons.Outlined.Settings, "Settings") { actions.openSettings() },
     )
-    rows.forEachIndexed { i, (icon, label, open) -> Entry(i, label, null, leading = { Icon(icon, null, Modifier.size(24.dp)) }) { then(open) } }
+    rows.forEachIndexed { i, (icon, label, open) -> Entry(i + 1, label, null, leading = { Icon(icon, null, Modifier.size(24.dp)) }) { then(open) } }
 }
 
 @Composable

@@ -136,7 +136,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val CardShape = RoundedCornerShape(22.dp)
+private val CardShape = RoundedCornerShape(24.dp)
 
 /**
  * The download manager: room on the device, downloads under way with their speed, then what is
@@ -234,7 +234,7 @@ fun DownloadsScreen() {
                 }
                 else -> BackTopBar("Downloads") {
                     if (!all.isNullOrEmpty()) IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, "Search downloads") }
-                    IconButton(onClick = { addLink = true }) { Icon(Icons.Rounded.AddLink, "Download from a link") }
+                    IconButton(onClick = { addLink = true }, modifier = Modifier.background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(16.dp))) { Icon(Icons.Rounded.AddLink, "Download from a link") }
                 }
             }
         }
@@ -243,7 +243,19 @@ fun DownloadsScreen() {
         val television = com.streamtube.app.ui.LocalTelevision.current
         @Composable fun Empty() {
             Box(Modifier.fillMaxWidth().padding(top = if (com.streamtube.app.ui.LocalTelevision.current) 0.dp else 18.dp), contentAlignment = Alignment.Center) {
-                if (all.isEmpty()) StateMessage(Icons.Outlined.Download, "Nothing downloaded yet", if (television) "Hold OK on any video and choose Download, or paste a link from another site with the button at the top." else "Tap the arrow on any video, or paste a link from another site with the button at the top.", woven = com.streamtube.app.R.drawable.woven_downloads)
+                if (all.isEmpty()) Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(68.dp).clip(RoundedCornerShape(19.dp))
+                        .background(Brush.verticalGradient(listOf(Color(0xFF3387F6), Color(0xFF1756CD)))),
+                        contentAlignment = Alignment.Center) {
+                        Icon(com.streamtube.app.ui.icons.AppIcons.Download, null, Modifier.size(36.dp), tint = Color.White)
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Text("Nothing downloaded yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(if (television) "Hold OK on a video and choose Download." else "Tap Download on a video or paste a link here.",
+                        Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    PanelButton(main = true, onClick = { addLink = true }) { Text("Paste a link") }
+                }
                 else StateMessage(Icons.Rounded.Search, "No downloads match", "Try other words, or choose All.")
             }
         }
@@ -369,11 +381,11 @@ private fun StorageCard(all: List<DownloadEntity>, speeds: List<Long>) {
     val glow = StreamTubeTheme.extra.glow
     val second = glow[1]
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .background(Brush.linearGradient(listOf(glow[0].copy(alpha = 0.16f), Color.Transparent, glow[1].copy(alpha = 0.08f))))
-            .faceted(RoundedCornerShape(28.dp))
-            .padding(20.dp),
+            .then(if (s.glassTheme) Modifier.background(Brush.linearGradient(listOf(glow[0].copy(alpha = 0.09f), Color.Transparent, glow[1].copy(alpha = 0.06f))))
+                .faceted(RoundedCornerShape(22.dp)) else Modifier)
+            .padding(16.dp),
     ) {
         val whole = (video + audio + (free ?: 0L)).coerceAtLeast(1L).toFloat()
         val a by animateFloatAsState(video / whole, spring(stiffness = 120f), label = "videos")
@@ -467,18 +479,21 @@ private fun Legend(color: Color, label: String, value: String) = Row(verticalAli
 /** All, videos or audio, each with how many there are; the light glides to the chosen one. */
 @Composable
 private fun FilterStrip(chosen: DownloadFilter, counts: List<Int>, pick: (DownloadFilter) -> Unit) {
-    val glow = StreamTubeTheme.extra.glow
+    val selectedSurface = MaterialTheme.colorScheme.surfaceContainerHighest
     val ink = MaterialTheme.colorScheme.onSurface
     val at = animateFloatAsState(chosen.ordinal.toFloat(), spring(dampingRatio = 0.8f, stiffness = 480f), label = "filter")
     Row(
         Modifier.fillMaxWidth().widthIn(max = 500.dp).height(48.dp).clip(CircleShape).background(ink.copy(alpha = 0.07f)).faceted(CircleShape).drawBehind {
             val m = 4.dp.toPx(); val w = size.width / counts.size
             val left = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) w * (counts.size - 1 - at.value) else w * at.value
-            drawRoundRect(Brush.linearGradient(glow, Offset(left, 0f), Offset(left + w, size.height)), Offset(left + m, m), Size(w - 2 * m, size.height - 2 * m), CornerRadius(size.height / 2))
+            val pill = Size(w - 2 * m, size.height - 2 * m)
+            val radius = CornerRadius(pill.height / 2)
+            drawRoundRect(Color.Black.copy(alpha = 0.12f), Offset(left + m, m + 1.dp.toPx()), pill, radius)
+            drawRoundRect(selectedSurface, Offset(left + m, m), pill, radius)
         },
     ) {
         DownloadFilter.entries.forEachIndexed { i, f ->
-            val colour by animateColorAsState(if (f == chosen) MaterialTheme.colorScheme.onPrimary else ink, label = "filterText")
+            val colour by animateColorAsState(if (f == chosen) ink else MaterialTheme.colorScheme.onSurfaceVariant, label = "filterText")
             Row(
                 Modifier.weight(1f).height(48.dp).pressable(onClick = { pick(f) }, corner = 23.dp, highlight = false, role = androidx.compose.ui.semantics.Role.Tab).semantics { selected = f == chosen },
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,

@@ -178,7 +178,7 @@ fn hero(jobs: &[Job], graph: &[f64], dir: String, cx: &App) -> Div {
         .gap_3()
         .p_4()
         .rounded_2xl()
-        .bg(p.wash(if p.dark { 0.20 } else { 0.12 }))
+        .bg(if p.light > 0. { p.wash(if p.dark { 0.14 } else { 0.08 }) } else { p.surface2.into() })
         .border_1()
         .border_color(p.rim())
         .child(
@@ -455,7 +455,7 @@ impl Render for DownloadsPage {
                 .children(done.iter().map(|j| job_card(j, cx)));
         }
         if jobs.is_empty() {
-            body = body.child(empty_state("download", "No downloads yet", t("Use the Download button under any video. Finished files stay here, and play without a connection."), cx));
+            body = body.child(empty_state("download", "No downloads yet", t("Choose Download below a video or paste a link above. Saved videos play offline."), cx));
         } else if list.is_empty() {
             body = body.child(empty_state("search", "Nothing matches", "", cx));
         }
@@ -468,7 +468,11 @@ impl Render for DownloadsPage {
                     .flex_col()
                     .gap_4()
                     .child(div().flex().flex_wrap().gap_2().items_center().justify_between()
-                        .child(section_title(t("Downloads"), cx).text_3xl())
+                        .child(div().flex().gap_3().items_center()
+                            .child(div().size(px(42.)).rounded(px(12.)).flex().items_center().justify_center()
+                                .bg(linear_gradient(180., linear_color_stop(rgb(0x3588f6), 0.), linear_color_stop(rgb(0x1656cd), 1.)))
+                                .child(icon("download").size_6().text_color(white())))
+                            .child(section_title(t("Downloads"), cx).text_2xl()))
                         .child(pill("download-link", Some("link"), "Download from link", cx)
                             .on_click(|_, window, cx| crate::ui::app::prompt_text("Download from link", "Public HTTPS video link", window, cx, |input, window, cx| {
                                 let Some(link) = crate::downloads::public_video_link(&input) else {
