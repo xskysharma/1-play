@@ -67,12 +67,12 @@ class ScreenSizesTest {
         .map { (id, t) -> VideoItem(id, t, channelName = "Channel $id", channelUrl = "", durationSec = 213, viewCount = 1_400_000, uploadedText = "2 years ago") }
 
     @Suppress("UNCHECKED_CAST")
-    private fun playing(queue: Boolean = false) {
+    private fun playing(queue: Boolean = false, audioOnly: Boolean = true) {
         val v = videos[0]
         val details = VideoDetails(v.id, v.title, "About this video", false, "Rick Astley", "", null, 4_300_000, true, v.viewCount, 18_000_000, "2 years ago", null, 213, v.thumbnail,
             false, false, null, null, emptyList(), emptyList(), emptyList(), listOf(Chapter("The first verse", 0, null), Chapter("Chorus", 60, null)), emptyList(), emptyList(), videos.drop(1), emptyList(), "Music", null, 0)
         val field = c.player.javaClass.getDeclaredField("_state").apply { isAccessible = true }
-        (field.get(c.player) as MutableStateFlow<PlayerState>).value = PlayerState(v, details, isPlaying = false, audioOnly = true, queue = if (queue) videos else emptyList(), queueTitle = "Mix: Rick Astley")
+        (field.get(c.player) as MutableStateFlow<PlayerState>).value = PlayerState(v, details, isPlaying = false, audioOnly = audioOnly, queue = if (queue) videos else emptyList(), queueTitle = "Mix: Rick Astley")
         val p = c.player.javaClass.getDeclaredField("_progress").apply { isAccessible = true }
         (p.get(c.player) as MutableStateFlow<com.streamtube.app.player.Progress>).value = com.streamtube.app.player.Progress(positionMs = 74_000, durationMs = 213_000, bufferedMs = 120_000)
     }
@@ -259,6 +259,21 @@ class ScreenSizesTest {
 
     @Test @Config(qualifiers = PHONE) fun watchPhone() { playing(); show("watch_phone") }
     @Test @Config(qualifiers = "w874dp-h402dp-land-420dpi") fun watchFullscreen() { playing(); show("watch_fullscreen") }
+    @Test @Config(qualifiers = "w874dp-h402dp-land-420dpi") fun watchStretch() {
+        playing(audioOnly = false)
+        show("stretch_player")
+        val fullscreen = compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Fullscreen"))
+        if (fullscreen.fetchSemanticsNodes().isNotEmpty()) {
+            fullscreen[0].performClick()
+            settle(800)
+        }
+        compose.onRoot().captureRoboImage("screenshots/stretch_ready.png")
+        compose.onNodeWithContentDescription("Stretch fullscreen").assertIsDisplayed().performClick()
+        settle(350)
+        compose.onNodeWithContentDescription("Fit video").assertIsDisplayed().performClick()
+        settle(350)
+        compose.onNodeWithContentDescription("Stretch fullscreen").assertIsDisplayed()
+    }
     @Test @Config(qualifiers = COVER) fun watchCover() { playing(); show("watch_cover") }
     @Test @Config(qualifiers = FOLD) fun watchFold() { playing(); show("watch_fold") }
     @Test @Config(qualifiers = PASSPORT) fun watchPassport() { playing(queue = true); show("watch_passport") }

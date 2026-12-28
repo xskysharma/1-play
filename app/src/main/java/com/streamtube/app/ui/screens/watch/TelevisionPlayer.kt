@@ -423,8 +423,10 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                 AnimatedVisibility(lower && next.isNotEmpty(), enter = fadeIn(tween(240)) + expandVertically(tween(240)), exit = fadeOut(tween(160)) + shrinkVertically(tween(200))) {
                     Column {
                         Text(state.queueTitle ?: "Up next", color = Color.White.copy(alpha = 0.92f), fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = gutter, top = 16.dp))
-                        LazyRow(Modifier.focusRequester(nextFocus).onFocusChanged { if (it.hasFocus) lower = true }.focusRestorer().focusGroup(), contentPadding = PaddingValues(start = gutter, end = gutter, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                            items(next.size, key = { next[it].id }) { i -> TvCard(next[i], 0f, width = 164.dp) { manager.playFrom(state, next[i]) } }
+                        com.streamtube.app.ui.theme.DarkOverlay {
+                            LazyRow(Modifier.focusRequester(nextFocus).onFocusChanged { if (it.hasFocus) lower = true }.focusRestorer().focusGroup(), contentPadding = PaddingValues(start = gutter, end = gutter, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                                items(next.size, key = { next[it].id }) { i -> TvCard(next[i], 0f, width = 164.dp) { manager.playFrom(state, next[i]) } }
+                            }
                         }
                     }
                 }
