@@ -12,24 +12,24 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 
 **1-play is an independent YouTube player for Android, Android TV, Windows and Linux.** Follow channels without a Google account, rewind live streams when DVR is available, listen in the background and keep a video above other windows while you work. Your subscriptions can move between devices by QR code over your own Wi-Fi, without a cloud account.
 
-### 1-play 3.0.7 on Android
+### 1-play 3.0.8 on Android
 
 <table>
 <tr>
-<td width="50%" valign="top" align="center"><strong>Home</strong><br><br><img src="docs/images/android-home-307.jpg" width="100%" alt="1-play 3.0.7 Android Home with Continue watching"></td>
-<td width="50%" valign="top" align="center"><strong>Links</strong><br><br><img src="docs/images/android-links-307.jpg" width="100%" alt="1-play 3.0.7 Android Links"></td>
+<td width="50%" valign="top" align="center"><strong>Home</strong><br><br><img src="docs/images/android-home-307.jpg" width="100%" alt="1-play 3.0.8 Android Home with Continue watching"></td>
+<td width="50%" valign="top" align="center"><strong>Links</strong><br><br><img src="docs/images/android-links-307.jpg" width="100%" alt="1-play 3.0.8 Android Links"></td>
 </tr>
 <tr>
-<td width="50%" valign="top" align="center"><strong>Search</strong><br><br><img src="docs/images/android-search-307.jpg" width="100%" alt="1-play 3.0.7 Android Search"></td>
-<td width="50%" valign="top" align="center"><strong>Downloads</strong><br><br><img src="docs/images/android-downloads-307.jpg" width="100%" alt="1-play 3.0.7 Android Downloads"></td>
+<td width="50%" valign="top" align="center"><strong>Search</strong><br><br><img src="docs/images/android-search-307.jpg" width="100%" alt="1-play 3.0.8 Android Search"></td>
+<td width="50%" valign="top" align="center"><strong>Downloads</strong><br><br><img src="docs/images/android-downloads-307.jpg" width="100%" alt="1-play 3.0.8 Android Downloads"></td>
 </tr>
 </table>
 
-### 1-play 3.0.7 on Windows and Linux
+### 1-play 3.0.8 on Windows and Linux
 
 <table>
 <tr>
-<td width="50%" valign="top" align="center"><strong>1-play 3.0.7 desktop update</strong><br><br><img src="docs/images/desktop-update-307.png" width="100%" alt="1-play 3.0.7 desktop update"></td>
+<td width="50%" valign="top" align="center"><strong>1-play 3.0.8 desktop update</strong><br><br><img src="docs/images/desktop-update-307.png" width="100%" alt="1-play 3.0.8 desktop update"></td>
 <td width="50%" valign="top" align="center"><strong>Player</strong><br><br><img src="docs/images/desktop-player.png" width="100%" alt="1-play desktop player with download and save controls"></td>
 </tr>
 <tr>
