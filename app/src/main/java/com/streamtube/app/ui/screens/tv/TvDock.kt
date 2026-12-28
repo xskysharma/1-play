@@ -86,7 +86,7 @@ fun TvDock(manager: PlayerManager, state: PlayerState, picture: Dp, focus: Focus
     val isLive = state.current?.isLive == true
     // At rest the bar keeps to itself; with the remote on it, it lights up as one.
     val near = animateFloatAsState(if (reached) 1f else 0f, spring(dampingRatio = 1f, stiffness = 420f), label = "dock")
-    val quiet = Modifier.graphicsLayer { alpha = 0.58f + 0.42f * near.value }
+    val quiet = Modifier.graphicsLayer { alpha = 0.78f + 0.22f * near.value }
     val live by remember(progress, isLive) { derivedStateOf { progress.value.live || isLive } }
     Row(
         modifier.tvGlass(RoundedCornerShape(24.dp))
@@ -143,7 +143,7 @@ private fun DockTime(progress: State<Progress>, channel: String?, live: Boolean,
 private fun Buttons(manager: PlayerManager, state: PlayerState, focus: FocusRequester, open: () -> Unit, window: (() -> Unit)?, stop: () -> Unit, names: Boolean) {
     TvRound(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", Modifier.focusRequester(focus), names, names) { manager.togglePlay() }
     TvRound(Icons.Rounded.Fullscreen, "Full screen", named = names, grows = names, onClick = open)
-    if (state.hasNext || state.loading) TvRound(Icons.Rounded.SkipNext, "Next", grows = names) { manager.next() }
+    if (state.hasNext) TvRound(Icons.Rounded.SkipNext, "Next", grows = names) { manager.next() }
     if (window != null) TvRound(Icons.Rounded.PictureInPictureAlt, "Over other apps", grows = names, onClick = window)
     TvRound(Icons.Rounded.Stop, "Stop", named = names, grows = names, onClick = stop)
 }

@@ -899,7 +899,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 val ask = said?.let { VoiceAsk.of(it, playing = manager.state.value.current != null) }
                 val search = searchBySpeech ?: { q: String -> actions.openSearch(q) }
                 // What was paused to listen goes on, unless the words were about it.
-                if (ask !is VoiceAsk.Pause && ask !is VoiceAsk.Stop && ask !is VoiceAsk.Play) resume()
+                if (ask !is VoiceAsk.Pause && ask !is VoiceAsk.Stop && ask !is VoiceAsk.Play && ask !is VoiceAsk.YouTube) resume()
                 fun open(route: Any) {
                     if (sheet.progress.value > 0.5f && manager.state.value.current != null) { homeward = true; scope.launch { sheet.collapse(); kotlinx.coroutines.delay(2_000); homeward = false } }
                     // The page that was asked for, not what was last open above it.
@@ -920,6 +920,24 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         VoiceAsk.Page.History -> actions.openHistory()
                         VoiceAsk.Page.Downloads -> actions.openDownloads()
                         VoiceAsk.Page.Settings -> actions.openSettings()
+                    }
+                    is VoiceAsk.YouTube -> {
+                        val url = android.net.Uri.parse("https://www.youtube.com/").buildUpon().apply {
+                            if (ask.query.isNotBlank()) appendPath("results").appendQueryParameter("search_query", ask.query)
+                        }.build()
+                        val target = if (television) "com.google.android.youtube.tv" else "com.google.android.youtube"
+                        fun launch(intent: android.content.Intent) = runCatching { context.startActivity(intent) }.isSuccess
+                        val native = if (ask.query.isBlank()) {
+                            val pm = context.packageManager
+                            if (television) pm.getLeanbackLaunchIntentForPackage(target) else pm.getLaunchIntentForPackage(target)
+                        } else android.content.Intent(android.content.Intent.ACTION_SEARCH)
+                            .setPackage(target).putExtra(android.app.SearchManager.QUERY, ask.query)
+                        if (native?.let { launch(it) } != true &&
+                            !launch(android.content.Intent(android.content.Intent.ACTION_VIEW, url).setPackage(target)) &&
+                            !launch(android.content.Intent(android.content.Intent.ACTION_VIEW, url))) {
+                            resume()
+                            search(ask.query)
+                        }
                     }
                     is VoiceAsk.Search -> search(ask.words)
                     is VoiceAsk.Play -> scope.launch {

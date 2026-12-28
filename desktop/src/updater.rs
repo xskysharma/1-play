@@ -362,7 +362,7 @@ pub fn check_on_startup(cx: &mut App) {
                 if !store::settings_snapshot().check_updates || cx.active_window().is_none() { return; }
                 let Some(u) = cx.try_global::<Updates>() else { return };
                 let retry = u.retry_after.is_some_and(|when| Instant::now() >= when);
-                let elapsed = u.last_lookup.map(|t| t.elapsed().as_secs()).unwrap_or_default();
+                let elapsed = u.last_lookup.map(|t| t.elapsed().as_secs()).unwrap_or(u64::MAX);
                 if retry || (reconnect && elapsed >= 10) || elapsed >= 1800 {
                     check_quietly(cx);
                 }

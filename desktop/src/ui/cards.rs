@@ -582,7 +582,7 @@ pub fn video_card(v: &VideoItem, width: Pixels, show_channel: bool, cx: &mut App
         .flex()
         .flex_col()
         .w(width)
-        .gap_2()
+        .gap(px(10.)).pb_2().border_b_1().border_color(p.border)
         .cursor_pointer()
         .group("card")
         .on_aux_click(middle_click_tab(route.clone()))
@@ -595,7 +595,7 @@ pub fn video_card(v: &VideoItem, width: Pixels, show_channel: bool, cx: &mut App
         })
         .active(move |s| s.bg(p.pressed()).rounded_xl())
         .child(hover_backdrop(cx))
-        .child(thumbnail(v, thumb, width, h, px(14.), cx))
+        .child(thumbnail(v, thumb, width, h, px(20.), cx))
         .when(s.hide_button_on_cards, |d| d.child(hide_button(SharedString::from(format!("vh-{}", v.id)), v, cx)))
         .child(
             div()
@@ -613,7 +613,7 @@ pub fn video_card(v: &VideoItem, width: Pixels, show_channel: bool, cx: &mut App
                                     navigate(r, window, cx);
                                 }
                             })
-                            .child(avatar(v.channel_avatar.as_deref(), px(36.), &v.channel_name, cx)),
+                            .child(avatar(v.channel_avatar.as_deref(), px(32.), &v.channel_name, cx)),
                     )
                 })
                 .child(
@@ -624,8 +624,8 @@ pub fn video_card(v: &VideoItem, width: Pixels, show_channel: bool, cx: &mut App
                         .min_w_0()
                         .gap_1()
                         .child(
-                            video_title(SharedString::from(format!("vct-{}", v.id)), title, 3)
-                                .text_base()
+                            video_title(SharedString::from(format!("vct-{}", v.id)), title, 2)
+                                .text_size(rems(0.975))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(p.text),
                         )
@@ -1265,9 +1265,9 @@ pub fn grid(items: Vec<AnyElement>, _avail: Pixels) -> Div {
 
 pub fn grid_row_gap() -> Pixels {
     px(match store::settings_snapshot().density.as_str() {
-        "compact" => 20.,
-        "comfortable" => 44.,
-        _ => 32.,
+        "compact" => 14.,
+        "comfortable" => 34.,
+        _ => 22.,
     })
 }
 
@@ -1277,7 +1277,7 @@ pub fn grid_columns(avail: Pixels, min_card: f32, gap: Pixels) -> (usize, Pixels
     let w: f32 = avail.into();
     let cols = if cfg > 0 { cfg } else { (((w + gap) / (min_card + gap)).floor() as usize).clamp(1, 6) };
     let card = (w - gap * (cols as f32 - 1.0)) / cols as f32;
-    (cols, px(card.floor() - 1.0))
+    (cols, px((card.floor() - 1.0).max(1.0)))
 }
 
 #[cfg(test)]

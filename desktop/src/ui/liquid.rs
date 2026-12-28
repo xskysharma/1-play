@@ -208,14 +208,14 @@ impl Pal {
     /// A pane that floats on the window's backdrop: the sidebar, the capsules of the top bar.
     pub fn pane<E: Styled>(&self, d: E, deep: bool) -> E {
         if self.light == 0. { return d.bg(self.surface).border_1().border_color(self.border); }
-        let tint = if self.light == 0. { 1. } else { 0.60 };
+        let tint = if self.light == 0. { 1. } else { 0.82 };
         d.bg(self.glass_body(tint)).border_1().border_color(self.rim().opacity(0.7)).shadow(self.depth(deep))
     }
 
     /// A pane that floats over a page, whose pictures must not disturb what stands on it.
     pub fn float<E: Styled>(&self, d: E) -> E {
         if self.light == 0. { return d.bg(self.surface).border_1().border_color(self.border); }
-        d.bg(self.glass_body(if self.light == 0. { 1. } else { 0.93 })).border_1().border_color(self.rim()).shadow(self.depth(true))
+        d.bg(self.glass_body(if self.light == 0. { 1. } else { 0.96 })).border_1().border_color(self.rim()).shadow(self.depth(true))
     }
 
     /// The glass's own colour over the picture behind it.
@@ -298,7 +298,7 @@ impl Pal {
         }
         for page in pages {
             let card = over(self.surface, page);
-            let pane = over(base.opacity(if self.light == 0. { 1. } else { 0.60 }), page);
+            let pane = over(base.opacity(if self.light == 0. { 1. } else { 0.82 }), page);
             let sheet = over(self.surface2, page);
             let bright = over(white().opacity(if self.dark { 0.08 } else { 0.55 }), sheet);
             out.extend([page, card, pane, over(white().opacity(if self.dark { 0.08 } else { 0.55 }), pane), sheet, bright, over(self.chip, page), over(self.chip, sheet)]);
@@ -455,7 +455,7 @@ pub fn voice_bead(id: &'static str, size: f32, cx: &App) -> Stateful<Div> {
         .hover(|s| s.opacity(0.9))
         .active(|s| s.opacity(0.75))
         .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(crate::i18n::t("Search by voice")).build(window, cx))
-        .child(icon("mic-wave").size(rems(size * 0.62)).text_color(p.on_accent))
+        .child(icon("mic-wave").size(rems(size * 0.56)).text_color(p.on_accent))
 }
 
 #[cfg(test)]

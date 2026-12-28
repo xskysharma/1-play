@@ -591,7 +591,7 @@ impl Render for HomePage {
         }
         let rem = window.rem_size();
         let width = content_width(cx);
-        let (columns, card_width) = grid_columns(width, 324.0, rem);
+        let (columns, card_width) = grid_columns(width, 334.0, rem);
         let mut chips: Vec<AnyElement> = vec![
             pill("chip-spare", Some("timer"), "Time to spare", cx).h(rems(2.25)).bg(p.wash(0.14))
                 .on_click(|_, window, cx| crate::ui::app::open_spare(window, cx))

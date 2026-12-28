@@ -592,7 +592,7 @@ fn ytdlp_run(bin: &str, dir: &std::path::Path, url: &str, fmt: &str, s: &store::
         let mut cmd = Command::new(bin);
         cmd.args(extra);
         if merge_mp4 {
-            cmd.args(["--merge-output-format", "mp4"]);
+            cmd.args(["--merge-output-format", "mp4", "--remux-video", "mp4"]);
         }
         if let Some(c) = cookies {
             cmd.arg("--cookies").arg(c);
@@ -748,11 +748,18 @@ fn remove_leftovers(dir: &std::path::Path, url: &str, name: Option<&str>, since:
 fn native_download(job: &Job, dir: &std::path::Path, name: Option<&str>, cancel: &AtomicBool, progress: &dyn Fn(f32, &str)) -> anyhow::Result<String> {
     let info = streams::get_streams(&job.video.id)?;
     let (fmt, ext) = if job.format == "audio" {
-        let a = info.audio.iter().find(|a| a.mime.contains("mp4")).or(info.audio.first()).ok_or_else(|| anyhow::anyhow!("no audio stream"))?;
-        (a.clone(), if a.mime.contains("mp4") { "m4a" } else { "webm" })
+        let a = info.audio.iter().filter(|a| matches!(a.mime.as_str(), "audio/mp4" | "audio/webm"))
+            .max_by_key(|a| (a.mime == "audio/mp4", a.bitrate))
+            .ok_or_else(|| anyhow::anyhow!("No downloadable audio stream"))?;
+        (a.clone(), if a.mime == "audio/mp4" { "m4a" } else { "webm" })
     } else {
-        let m = info.muxed.iter().max_by_key(|m| m.height).ok_or_else(|| anyhow::anyhow!("no combined stream (install yt-dlp for high quality downloads)"))?;
-        (m.clone(), "mp4")
+        let mp4 = job.format.starts_with("mp4");
+        let cap = job.format.trim_start_matches("mp4-").parse::<u32>().unwrap_or(if mp4 { 1080 } else { u32::MAX });
+        let m = info.muxed.iter().filter(|m| m.height > 0 && m.height <= cap &&
+            (m.mime == "video/mp4" || (!mp4 && m.mime == "video/webm")) &&
+            (!mp4 || (m.codecs.contains("avc1") && m.codecs.contains("mp4a"))))
+            .max_by_key(|m| m.height).ok_or_else(|| anyhow::anyhow!("No combined stream matches this format. Try Best available or install yt-dlp."))?;
+        (m.clone(), if m.mime == "video/mp4" { "mp4" } else { "webm" })
     };
     let stem = name.map(str::to_string).unwrap_or_else(|| format!("{} [{}]", sanitize(&info.title), job.video.id));
     let path = dir.join(format!("{stem}.{ext}"));

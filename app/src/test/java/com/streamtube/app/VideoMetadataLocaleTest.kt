@@ -13,6 +13,20 @@ import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 class VideoMetadataLocaleTest {
+    @Test fun homeLockupReadsAlternateDurationBadges() {
+        fun seconds(badge: String): Long {
+            val json = kotlinx.serialization.json.Json.parseToJsonElement("""
+                {"contentId":"abcdefghijk","contentType":"LOCKUP_CONTENT_TYPE_VIDEO",
+                 "metadata":{"lockupMetadataViewModel":{"title":{"content":"Test"}}},
+                 "contentImage":{"thumbnailViewModel":{"overlays":[{"badgeViewModel":{"badgeText":"$badge"}}]}}}
+            """)
+            return (com.streamtube.app.data.innertube.Items.lockup(json) as com.streamtube.app.data.model.VideoItem).durationSec
+        }
+        assertEquals(3723L, seconds("١:٠٢:٠٣"))
+        assertEquals(754L, seconds("12:34"))
+        assertEquals(0L, seconds("4K"))
+    }
+
     private fun resources(language: String) = ApplicationProvider.getApplicationContext<Context>().let { ctx ->
         ctx.createConfigurationContext(Configuration(ctx.resources.configuration).apply { setLocale(Locale.forLanguageTag(language)) }).resources
     }

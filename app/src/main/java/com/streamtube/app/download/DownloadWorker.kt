@@ -134,8 +134,11 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             if (!plan.embedArt || !Regex("thumbnail|mutagen|image", RegexOption.IGNORE_CASE).containsMatchIn(e.message.orEmpty())) throw e
             attempt(plan.copy(embedArt = false))
         }
-        val file = work.listFiles().orEmpty().filter { it.isFile && it.extension.lowercase() !in SIDE_FILES }.maxByOrNull { it.length() }
-            ?: throw IOException("yt-dlp finished without making a file")
+        val file = work.listFiles().orEmpty().filter {
+            it.isFile && it.length() > 0 && it.extension.equals(plan.format.ext, ignoreCase = true) &&
+                !Regex("""[.](?:f[0-9]+|temp|part)$""").containsMatchIn(it.nameWithoutExtension)
+        }.maxByOrNull { it.length() }
+            ?: throw IOException("No completed ${plan.format.ext.uppercase()} file. Try another format.")
         val ext = file.extension.lowercase()
         val mime = MIMES[ext] ?: plan.format.mime
         val label = if (plan.format.audio) "Audio • ${ext.uppercase()}" else measure(file)?.let { "${it}p • ${ext.uppercase()}" } ?: ext.uppercase()

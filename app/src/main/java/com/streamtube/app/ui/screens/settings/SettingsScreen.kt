@@ -219,12 +219,12 @@ private val LANGUAGES = listOf(
     "id" to "Bahasa Indonesia", "vi" to "Tiếng Việt", "th" to "ไทย",
     "bn" to "বাংলা", "ur" to "اردو", "pa" to "ਪੰਜਾਬੀ", "ta" to "தமிழ்", "te" to "తెలుగు", "mr" to "मराठी",
 ).sortedBy { (code, _) ->
-    listOf("", "en", "hi", "es", "zh-CN", "ar", "bn", "pt", "ru", "ur", "id", "fr", "de", "ja", "ko", "pa")
+    listOf("", "en", "hi", "es", "zh-CN", "ar", "bn", "pt", "ru", "ur", "id", "fr", "de", "ja", "ko", "pa", "ta", "te", "tr", "vi", "it")
         .indexOf(code).takeIf { it >= 0 } ?: Int.MAX_VALUE
 }
 private val REGION_CODES = listOf(
     "", "US", "GB", "IN", "PK", "BD", "NP", "LK", "AE", "CA", "AU", "DE", "FR", "ES", "IT", "NL", "PL", "SE", "BR", "MX",
-    "AR", "JP", "KR", "TW", "RU", "UA", "TR", "ID", "PH", "VN", "TH", "EG", "SA", "ZA", "NG",
+    "AR", "JP", "KR", "TW", "RU", "UA", "TR", "ID", "PH", "VN", "TH", "EG", "SA", "ZA", "NG", "MY", "SG", "NZ", "IE", "CH", "AT", "BE", "CO", "CL", "PE", "KE", "MA", "QA", "KW",
 )
 
 /** What a settings page needs to change things. */

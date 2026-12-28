@@ -2,6 +2,7 @@ package com.streamtube.app.ui.voice
 
 /** What someone asked for by voice. */
 sealed interface VoiceAsk {
+    data class YouTube(val query: String) : VoiceAsk
     data class Search(val words: String) : VoiceAsk
     /** Find it and play the first video. */
     data class Play(val words: String) : VoiceAsk
@@ -25,6 +26,9 @@ sealed interface VoiceAsk {
         fun of(said: String, playing: Boolean): VoiceAsk? {
             val words = said.trim().trim('.', ',', '!', '?', '"', '\u201c', '\u201d', '\u0964').trim()
             if (words.isEmpty()) return null
+            Regex("""^hey[, ]+sky(?:[, ]+(.+))?$""", RegexOption.IGNORE_CASE).matchEntire(words)?.let {
+                return YouTube(it.groupValues[1].trim())
+            }
             val plain = words.lowercase().replace(Regex("\\s+"), " ").replace(polite, "").trim()
             if (playing) {
                 when (plain) {

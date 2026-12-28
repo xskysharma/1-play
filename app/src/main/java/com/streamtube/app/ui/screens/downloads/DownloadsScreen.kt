@@ -242,7 +242,7 @@ fun DownloadsScreen() {
         val side = 16.dp + sideRoom(1320.dp)
         val television = com.streamtube.app.ui.LocalTelevision.current
         @Composable fun Empty() {
-            Box(Modifier.fillMaxWidth().padding(top = if (com.streamtube.app.ui.LocalTelevision.current) 0.dp else 36.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().padding(top = if (com.streamtube.app.ui.LocalTelevision.current) 0.dp else 18.dp), contentAlignment = Alignment.Center) {
                 if (all.isEmpty()) StateMessage(Icons.Outlined.Download, "Nothing downloaded yet", if (television) "Hold OK on any video and choose Download, or paste a link from another site with the button at the top." else "Tap the arrow on any video, or paste a link from another site with the button at the top.", woven = com.streamtube.app.R.drawable.woven_downloads)
                 else StateMessage(Icons.Rounded.Search, "No downloads match", "Try other words, or choose All.")
             }
@@ -471,7 +471,7 @@ private fun FilterStrip(chosen: DownloadFilter, counts: List<Int>, pick: (Downlo
     val ink = MaterialTheme.colorScheme.onSurface
     val at = animateFloatAsState(chosen.ordinal.toFloat(), spring(dampingRatio = 0.8f, stiffness = 480f), label = "filter")
     Row(
-        Modifier.fillMaxWidth().widthIn(max = 460.dp).height(46.dp).clip(CircleShape).background(ink.copy(alpha = 0.07f)).faceted(CircleShape).drawBehind {
+        Modifier.fillMaxWidth().widthIn(max = 500.dp).height(48.dp).clip(CircleShape).background(ink.copy(alpha = 0.07f)).faceted(CircleShape).drawBehind {
             val m = 4.dp.toPx(); val w = size.width / counts.size
             val left = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) w * (counts.size - 1 - at.value) else w * at.value
             drawRoundRect(Brush.linearGradient(glow, Offset(left, 0f), Offset(left + w, size.height)), Offset(left + m, m), Size(w - 2 * m, size.height - 2 * m), CornerRadius(size.height / 2))
@@ -480,7 +480,7 @@ private fun FilterStrip(chosen: DownloadFilter, counts: List<Int>, pick: (Downlo
         DownloadFilter.entries.forEachIndexed { i, f ->
             val colour by animateColorAsState(if (f == chosen) MaterialTheme.colorScheme.onPrimary else ink, label = "filterText")
             Row(
-                Modifier.weight(1f).height(46.dp).pressable(onClick = { pick(f) }, corner = 23.dp, highlight = false, role = androidx.compose.ui.semantics.Role.Tab).semantics { selected = f == chosen },
+                Modifier.weight(1f).height(48.dp).pressable(onClick = { pick(f) }, corner = 23.dp, highlight = false, role = androidx.compose.ui.semantics.Role.Tab).semantics { selected = f == chosen },
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(f.label, color = colour, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -532,7 +532,7 @@ private fun Picture(d: DownloadEntity, modifier: Modifier, badge: Boolean = true
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (d.audioOnly) Icon(Icons.Rounded.Headphones, "Audio", tint = Color.White, modifier = Modifier.padding(end = 3.dp).size(12.dp))
-        if (d.durationSec > 0) Text(Format.duration(d.durationSec), color = Color.White, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium)
+        if (d.durationSec > 0) Text(Format.duration(d.durationSec), color = Color.White, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
     }
 }
 
