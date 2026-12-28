@@ -165,6 +165,7 @@ data class AppSettings(
     val proxyPort: Int = 0,
     // Added by BBM-Tube
     /** Player: videos start zoomed to fill the screen in fullscreen. */
+    val stretchFullscreen: Boolean = false,
     val zoomToFill: Boolean = false,
     /** Music always plays at 1x, whatever the default or channel speed. */
     val musicNormalSpeed: Boolean = true,
@@ -347,6 +348,7 @@ object K {
     val proxyHost = stringPreferencesKey("proxy_host")
     val proxyOnlyBlocked = booleanPreferencesKey("proxy_only_blocked")
     val proxyPort = intPreferencesKey("proxy_port")
+    val stretchFullscreen = booleanPreferencesKey("stretch_fullscreen")
     val zoomToFill = booleanPreferencesKey("zoom_to_fill")
     val musicNormalSpeed = booleanPreferencesKey("music_normal_speed")
     val skipSilence = booleanPreferencesKey("skip_silence")
@@ -514,6 +516,7 @@ fun Preferences.toSettings(): AppSettings {
         proxyHost = this[K.proxyHost] ?: d.proxyHost,
         proxyOnlyBlocked = this[K.proxyOnlyBlocked] ?: d.proxyOnlyBlocked,
         proxyPort = this[K.proxyPort] ?: d.proxyPort,
+        stretchFullscreen = this[K.stretchFullscreen] ?: d.stretchFullscreen,
         zoomToFill = this[K.zoomToFill] ?: d.zoomToFill,
         musicNormalSpeed = this[K.musicNormalSpeed] ?: d.musicNormalSpeed,
         skipSilence = this[K.skipSilence] ?: d.skipSilence,

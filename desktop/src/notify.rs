@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// How the system knows whose notifications these are. On Linux it is the name of the desktop entry.
-pub const APP_ID: &str = if cfg!(windows) { "BBMTube.Desktop" } else { "bbm-tube" };
+pub const APP_ID: &str = if cfg!(windows) { "OnePlay.Desktop" } else { "bbm-tube" };
 /// The list keeps this many.
 const MOST: usize = 200;
 /// Only videos from the last two days are news; what came out while the app was closed longer isn't.

@@ -11,6 +11,7 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.FitScreen
+import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.NetworkCheck
@@ -521,7 +522,8 @@ private fun playerItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Toggle("Show video title in player", "The title shows in the top corner of the player", "The player shows no title", s.showTitleInPlayer) { e.set(K.showTitleInPlayer, it) },
         PrefItem.Toggle("Seek bar preview thumbnails", "Dragging the seek bar shows a preview frame", "Dragging shows only the time", s.seekbarThumbnails) { e.set(K.seekbarThumbnails, it) },
         PrefItem.Toggle("Progress line when controls are hidden", "A thin line stays along the bottom of the video", "The line hides with the controls", s.progressWhenHidden) { e.set(K.progressWhenHidden, it) },
-        PrefItem.Toggle("Fill the screen", "Fullscreen starts zoomed in, with no black bars. Pinch to change it", "Fullscreen shows the whole picture. Pinch out to fill the screen", s.zoomToFill) { e.set(K.zoomToFill, it) },
+        PrefItem.Toggle("Stretch fullscreen", "Fill every edge without cropping. The picture may look wider or taller", "Keep the original proportions", s.stretchFullscreen, icon = Icons.Outlined.AspectRatio) { e.set(K.stretchFullscreen, it) },
+        PrefItem.Toggle("Zoom to fill", "Fullscreen starts zoomed in, with no black bars. Pinch to change it", "Fullscreen shows the whole picture. Pinch out to fill the screen", s.zoomToFill, enabled = !s.stretchFullscreen) { e.set(K.zoomToFill, it) },
         PrefItem.Toggle("Ambient glow", "The page under the video takes on the picture's colour in dark mode", "The page under the video stays plain", s.ambient) { e.set(K.ambient, it) },
         PrefItem.Toggle("Most replayed", "The replay curve shows over the seek bar while you drag it", "No replay curve", s.heatmap) { e.set(K.heatmap, it) },
         PrefItem.Toggle("Chapters on the seek bar", "The seek bar is split at chapters", "The seek bar is one line", s.seekbarChapters) { e.set(K.seekbarChapters, it) },
@@ -750,7 +752,7 @@ private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
                 Text(if (expanded) "Hide release notes" else "Changelog for " + BuildConfig.VERSION_NAME)
             }
             if (expanded) {
-                Text("• Dark floating navigation in both light and dark themes.\n• Monochrome Settings and Downloads icons.\n• The phone bar shrinks on scroll even with Glass turned off.\n• TV screen settings let you stop playback on Back.",
+                Text("• Dark floating navigation in both light and dark themes.\n• Monochrome Settings and Downloads icons.\n• The phone bar shrinks on scroll even with Glass turned off.\n• TV screen settings let you stop playback on Back.\n• Stretch fullscreen fills the display without cropping. Interrupted tracks can retry before the queue advances.",
                     style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { e.actions.openUrl("https://github.com/xskysharma/1-play/releases") }) {
                     Text("All releases")

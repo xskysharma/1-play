@@ -59,14 +59,14 @@ fun FolderRow(modifier: Modifier = Modifier) {
     val free by produceState<Long?>(null, s.dlFolder) { value = withContext(Dispatchers.IO) { Folders.freeSpace(context, s.dlFolder) } }
     val place = when {
         s.dlFolder.isNotEmpty() -> Folders.name(context, s.dlFolder)
-        s.dlPublicFolder -> "Phone storage › Download › BBM-Tube"
+        s.dlPublicFolder -> "Phone storage › Download › 1-play"
         else -> "1-play's own folder"
     }
     Column(modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Text("Save to", style = MaterialTheme.typography.bodyLarge)
         Text(place, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         when {
-            !ok -> Text("This folder can't be reached, so files go to Download/BBM-Tube.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            !ok -> Text("This folder can't be reached, so files go to Download/1-play.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             free != null -> Text("${Formatter.formatShortFileSize(context, free!!)} free", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {

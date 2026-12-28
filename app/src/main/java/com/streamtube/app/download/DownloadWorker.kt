@@ -321,7 +321,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         }
     }
 
-    /** Moves the finished file to the chosen folder or Downloads/BBM-Tube, or the app's own folder before Android 10. */
+    /** Moves the finished file to the chosen folder or Downloads/1-play, or the app's own folder before Android 10. */
     private fun publish(file: File, name: String, mime: String): Pair<String?, String?> {
         val ctx = applicationContext
         val folder = container.settings.current.dlFolder
@@ -347,7 +347,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 return null to uri.toString()
             }
         }
-        val dir = File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: ctx.filesDir, "BBM-Tube").apply { mkdirs() }
+        val dir = File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: ctx.filesDir, "1-play").apply { mkdirs() }
         val dest = File(dir, name)
         file.copyTo(dest, overwrite = true)
         return dest.absolutePath to null
@@ -389,7 +389,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
     /** Telling about it must never turn a saved file into a failed one. */
     private suspend fun notifyDone(e: DownloadEntity, ok: Boolean, error: String?) {
-        try { container.notices.download(e, ok, if (ok) "Saved to Download/BBM-Tube: the chosen folder couldn't be used".takeIf { misplaced } else error) }
+        try { container.notices.download(e, ok, if (ok) "Saved to Download/1-play: the chosen folder couldn't be used".takeIf { misplaced } else error) }
         catch (c: CancellationException) { throw c } catch (x: Exception) { android.util.Log.w("DownloadWorker", "couldn't tell about a download", x) }
     }
 

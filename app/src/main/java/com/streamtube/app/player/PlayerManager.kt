@@ -156,6 +156,11 @@ sealed interface PlayerEvent {
  */
 private const val AUTOPLAY_SECONDS = 5
 private const val MAX_RECOVERIES = 5
+
+// A truncated stream can signal ENDED without reporting a network error.
+internal fun earlyStreamEnd(position: Long, duration: Long, live: Boolean): Boolean =
+    !live && position >= 0 && duration > 0 && duration - position > (duration / 50).coerceIn(1000L, 2000L)
+
 private const val MAX_RESCUES = 4
 
 /** How YouTube, NewPipe and yt-dlp all put it. */
@@ -976,7 +981,21 @@ class PlayerManager(
         playQueueIndex(_state.value.queueIndex - 1)
     }
 
+    private fun interrupted(): Boolean {
+        val state = _state.value
+        val details = state.details ?: return false
+        if (state.offline || details.id != state.current?.id) return false
+        val duration = player.duration.takeIf { it > 0 } ?: (details.durationSec * 1000)
+        return earlyStreamEnd(player.currentPosition, duration, details.isLive || player.isCurrentMediaItemLive)
+    }
+
     private fun onEnded() {
+        if (interrupted()) {
+            cancelAutoplay()
+            _state.update { it.copy(ended = false) }
+            recover(java.io.IOException("Stream ended early"))
+            return
+        }
         savePosition(ended = true)
         finishReport()
         val s = _state.value
@@ -1384,7 +1403,7 @@ class PlayerManager(
     }
 
     private fun savePosition(ended: Boolean = false) {
-        val finished = ended || player.playbackState == Player.STATE_ENDED
+        val finished = ended || (player.playbackState == Player.STATE_ENDED && !interrupted())
         val d = _state.value.details ?: return
         if (d.isLive) return
         val pos = if (finished) 0L else player.currentPosition

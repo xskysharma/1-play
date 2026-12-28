@@ -48,16 +48,16 @@ Type: files; Name: "{app}\bbm-tube.exe"
 Type: files; Name: "{app}\bbm-tube.portable"; Check: not IsPortableUpdate
 
 [Icons]
-Name: "{autoprograms}\1-play"; Filename: "{app}\1-play.exe"; Check: not IsPortableUpdate
-Name: "{autodesktop}\1-play"; Filename: "{app}\1-play.exe"; Tasks: desktopicon
+Name: "{autoprograms}\1-play"; Filename: "{app}\1-play.exe"; AppUserModelID: OnePlay.Desktop; Check: not IsPortableUpdate
+Name: "{autodesktop}\1-play"; Filename: "{app}\1-play.exe"; AppUserModelID: OnePlay.Desktop; Tasks: desktopicon
 
 [Registry]
-Root: HKA; Subkey: "Software\Classes\bbm-tube"; ValueType: string; ValueData: "URL:BBM-Tube"; Flags: uninsdeletekey; Check: not IsPortableUpdate
+Root: HKA; Subkey: "Software\Classes\bbm-tube"; ValueType: string; ValueData: "URL:1-play"; Flags: uninsdeletekey; Check: not IsPortableUpdate
 Root: HKA; Subkey: "Software\Classes\bbm-tube"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Check: not IsPortableUpdate
 Root: HKA; Subkey: "Software\Classes\bbm-tube\DefaultIcon"; ValueType: string; ValueData: "{app}\1-play.exe,0"; Check: not IsPortableUpdate
 Root: HKA; Subkey: "Software\Classes\bbm-tube\shell\open\command"; ValueType: string; ValueData: """{app}\1-play.exe"" ""%1"""; Check: not IsPortableUpdate
 ; the app writes this one itself, for its notifications
-Root: HKA; Subkey: "Software\Classes\AppUserModelId\BBMTube.Desktop"; ValueType: none; Flags: dontcreatekey uninsdeletekey; Check: not IsPortableUpdate
+Root: HKA; Subkey: "Software\Classes\AppUserModelId\OnePlay.Desktop"; ValueType: string; ValueName: "DisplayName"; ValueData: "1-play"; Flags: uninsdeletekey; Check: not IsPortableUpdate
 
 [Run]
 Filename: "{app}\1-play.exe"; Description: "Open 1-play"; Flags: nowait postinstall skipifsilent

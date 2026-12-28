@@ -90,7 +90,7 @@ pub fn register_scheme() {
             c.output().map(|o| o.status.success()).unwrap_or(false)
         };
         // the picture beside this app's notifications
-        let icon = crate::store::data_dir().join("notification.png");
+        let icon = crate::store::data_dir().join("1-play-notification.png");
         if icon.is_file() || std::fs::write(&icon, include_bytes!("../assets/icons/128.png")).is_ok() {
             let _ = reg(&["add", &format!(r"HKCU\Software\Classes\AppUserModelId\{}", crate::notify::APP_ID), "/v", "IconUri", "/d", &icon.to_string_lossy(), "/f"]);
         }
@@ -99,7 +99,7 @@ pub fn register_scheme() {
         }
         let exe = exe.to_string_lossy();
         let cmd = format!("\"{exe}\" \"%1\"");
-        let _ = reg(&["add", key, "/ve", "/d", "URL:BBM-Tube", "/f"])
+        let _ = reg(&["add", key, "/ve", "/d", "URL:1-play", "/f"])
             && reg(&["add", key, "/v", "URL Protocol", "/d", "", "/f"])
             && reg(&["add", &format!(r"{key}\DefaultIcon"), "/ve", "/d", &format!("{exe},0"), "/f"])
             && reg(&["add", &format!(r"{key}\shell\open\command"), "/ve", "/d", &cmd, "/f"]);

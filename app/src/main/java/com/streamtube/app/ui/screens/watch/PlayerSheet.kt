@@ -233,7 +233,8 @@ fun PlayerSheet(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     var showSettings by remember { mutableStateOf(false) }
-    var zoom by remember { mutableStateOf(settings.zoomToFill) }
+    var zoom by remember(settings.zoomToFill) { mutableStateOf(settings.zoomToFill) }
+    var stretch by remember(settings.stretchFullscreen) { mutableStateOf(settings.stretchFullscreen) }
     val translation by c.translator.state.collectAsState()
     val translating = translation.target != null && translation.videoId == current.id
     LaunchedEffect(current.id) { if (translation.videoId != null && translation.videoId != current.id) c.translator.stop() }
@@ -641,6 +642,7 @@ fun PlayerSheet(
                                     onPipRectChanged(android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt()))
                                 },
                                 zoom = zoom && fs,
+                                stretch = stretch && fs && p > 0.99f,
                                 captionScale = settings.captionScale, captionBackground = settings.captionBackground,
                                 showCaptions = p > 0.5f && !translating,
                             )
@@ -667,7 +669,7 @@ fun PlayerSheet(
                             onPip = onPip.takeIf { !state.audioOnly },
                             panel = sheet.panel, onPanel = { sheet.panel = it }, onStop = { manager.stop(); onClosed() },
                             onTitleClick = { if (state.details != null) sheet.panel = if (sheet.panel == WatchPanel.Description) null else WatchPanel.Description },
-                            onPinch = { zoom = it },
+                            onPinch = { stretch = false; zoom = it },
                             onLock = { sheet.panel = null; sheet.lockTouches = 0; sheet.locked = true },
                             onSwipeDrag = { v ->
                                 val canExit = moreVideos || settings.swipeToDismissFullscreen
@@ -799,7 +801,7 @@ fun PlayerSheet(
     }
 
     if (showSettings) {
-        PlayerSettingsSheet(manager, state, zoom, { zoom = it }, stats, { stats = it }) { showSettings = false }
+        PlayerSettingsSheet(manager, state, zoom && !stretch, { stretch = false; zoom = it }, stretch, { stretch = it; zoom = false }, stats, { stats = it }) { showSettings = false }
     }
 }
 

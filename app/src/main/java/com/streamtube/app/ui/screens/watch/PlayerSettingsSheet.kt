@@ -80,6 +80,8 @@ fun PlayerSettingsSheet(
     state: PlayerState,
     zoom: Boolean,
     onZoom: (Boolean) -> Unit,
+    stretch: Boolean,
+    onStretch: (Boolean) -> Unit,
     showStats: Boolean,
     onStats: (Boolean) -> Unit,
     onDismiss: () -> Unit,
@@ -140,7 +142,10 @@ fun PlayerSettingsSheet(
                         if (!state.audioOnly) MenuRow(Icons.Outlined.PhotoCamera, "Save a screenshot", "", isLandscape) {
                             saveScreenshot(container.scope, context, manager, state.current?.title.orEmpty(), actions); onDismiss()
                         }
-                        ToggleRow(Icons.Outlined.AspectRatio, "Zoom to fill", zoom, isLandscape) { onZoom(it) }
+                        if (!state.audioOnly) {
+                            ToggleRow(Icons.Outlined.AspectRatio, "Zoom to fill", zoom, isLandscape) { onZoom(it) }
+                            ToggleRow(Icons.Outlined.AspectRatio, "Stretch fullscreen", stretch, isLandscape) { onStretch(it) }
+                        }
                         MenuRow(Icons.Outlined.Bedtime, "Sleep timer", when {
                             state.sleepAtEnd -> "End of video"
                             state.sleepAt > 0 -> "${((state.sleepAt - System.currentTimeMillis()) / 60_000 + 1)} min left"
