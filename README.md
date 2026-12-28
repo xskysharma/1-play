@@ -2,11 +2,11 @@
   <img src="desktop/assets/logo.png" width="108" alt="1-play Premium logo">
 </p>
 <h1 align="center">1-play Premium</h1>
-<p align="center"><strong>Version 3.0.3</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
+<p align="center"><strong>Version 3.0.5</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
 A new home for YouTube. BBM-Tube is now 1-play; subscriptions, playlists and history stay when you install over your existing app.<br>
 Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</strong></a></p>
 
-<p align="center"><a href="https://github.com/xskysharma/1-play/releases/download/v3.0.3/1-play-3.0.3.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.3/1-play-Android-TV-3.0.3.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.3/1-play-Setup-3.0.3.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.3/1-play_3.0.3_amd64.deb"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
+<p align="center"><a href="https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play-3.0.5.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play-Android-TV-3.0.5.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play-Setup-3.0.5.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play_3.0.5_amd64.deb"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
 
 ## About 1-play
 
@@ -41,28 +41,29 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 </tr>
 </table>
 
-## What's new in 3.0.3
+## What's new in 3.0.5
 
-- Update banners on phone, TV, Windows and Linux. The app checks again when you reconnect and asks before installation.
-- Playback can start before recommendations and channel pictures finish loading. Stalled stream lookups time out so you can retry.
-- Clean view and caption controls in Shorts, more thumbnail durations and refinements to search and TV navigation.
+- Edit a search on Android or TV and press Back to keep your results. On desktop, press **Ctrl+K** to open floating search and **Esc** to close it.
+- Scroll down to shrink the floating phone navigation bar. Scroll up or tap the active tab to expand it.
+- Adjust **App volume** independently of Android, including for Shorts. Change region or content language to refresh Home and Search.
+- Enjoy more compact thumbnails and playback controls, a solid theme option and better recovery from desktop feed errors. The Windows executable is now **1-play.exe**.
 
-To upgrade from 3.0.0, use **Settings → About → Check for updates** or install the matching package below over your existing copy. If you tried an earlier private 3.0.3 build, install the new file manually.
+To upgrade from 3.0.3, use **Settings → About → Check for updates** or install the matching package below over your existing copy.
 
 ## Move your subscriptions
 
 Connect both devices to the same trusted Wi-Fi. Open the QR button, show the code on one device and scan it with the other. Choose which way to copy channels, or merge both lists. Existing subscriptions stay in place. Keep the pairing code private.
 
-## Get 1-play 3.0.3
+## Get 1-play 3.0.5
 
 | Download | Best for |
 | --- | --- |
-| [Android APK](https://github.com/xskysharma/1-play/releases/download/v3.0.3/1-play-3.0.3.apk) | Phones, foldables and tablets with Android 8 or later |
-| [Android TV APK](https://github.com/xskysharma/1-play/releases/download/v3.0.3/1-play-Android-TV-3.0.3.apk) | Android TV and Google TV with Android 8 or later |
-| [Windows installer](https://github.com/xskysharma/1-play/releases/download/v3.0.3/1-play-Setup-3.0.3.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
-| [Windows portable, x64](https://github.com/xskysharma/1-play/releases/download/v3.0.3/1-play-3.0.3-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/1-play/releases/download/v3.0.3/1-play-3.0.3-Windows-ARM64-portable.zip) | Running without installing |
-| [Linux DEB](https://github.com/xskysharma/1-play/releases/download/v3.0.3/1-play_3.0.3_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
-| [Linux AppImage](https://github.com/xskysharma/1-play/releases/download/v3.0.3/1-play-3.0.3-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
+| [Android APK](https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play-3.0.5.apk) | Phones, foldables and tablets with Android 8 or later |
+| [Android TV APK](https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play-Android-TV-3.0.5.apk) | Android TV and Google TV with Android 8 or later |
+| [Windows installer](https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play-Setup-3.0.5.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
+| [Windows portable, x64](https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play-3.0.5-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play-3.0.5-Windows-ARM64-portable.zip) | Running without installing |
+| [Linux DEB](https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play_3.0.5_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
+| [Linux AppImage](https://github.com/xskysharma/1-play/releases/download/v3.0.5/1-play-3.0.5-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
 
 Install the matching package over your current version to keep your library.
 
@@ -83,7 +84,7 @@ Install the matching package over your current version to keep your library.
 
 ## Trust and compatibility
 
-Compare your file's SHA-256 hash with [the published checksums](https://github.com/xskysharma/1-play/releases/download/v3.0.3/SHA256SUMS.txt). [SECURITY.md](SECURITY.md) shows how. The Windows installer has no paid publisher certificate, so SmartScreen may warn about an unknown publisher. Only save media you have permission to download. Which streams and qualities are available depends on YouTube, your connection and your device.
+Compare your file's SHA-256 hash with [the published checksums](https://github.com/xskysharma/1-play/releases/download/v3.0.5/SHA256SUMS.txt). [SECURITY.md](SECURITY.md) shows how. The Windows installer has no paid publisher certificate, so SmartScreen may warn about an unknown publisher. Only save media you have permission to download. Which streams and qualities are available depends on YouTube, your connection and your device.
 
 ## Credits
 
