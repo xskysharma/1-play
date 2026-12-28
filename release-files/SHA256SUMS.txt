@@ -1,0 +1,7 @@
+aad1ddd3ab07de6f40a0ca14eb04afd38d7dec5ee4eb62f0efe8c4b2c0ececec  1-play-3.0.7-Windows-ARM64-portable.zip
+fdadef65caa380611d56deb883f8140aaa4f46b5bcba508a40537eb1fbfa2b85  1-play-3.0.7-Windows-x64-portable.zip
+38c407887aeb24893320eda9aee67ac7882e6f5f7f0d5be4b02998d2f34e5919  1-play-3.0.7-x86_64.AppImage
+bb52086f53c5e22f60fc25599230e013d085b6e238d121d6c2cf15eccd816c77  1-play-3.0.7.apk
+4f1dc961efa042d87263c98aec0cb63f12257372965e578b0a4f80afc8d864b2  1-play-Android-TV-3.0.7.apk
+12c0a5b5fa2645d5557e3ee6a8bcab6daf99117263865683ecff20c3a4de75c4  1-play-Setup-3.0.7.exe
+b708f3db5fa36b391fad62b8880e1782263c6a4036e42a9a98fcecd9bff4b6d7  1-play_3.0.7_amd64.deb
