@@ -11,12 +11,40 @@ use url::Url;
 const VR_VERSION: &str = "1.65.10";
 const VR_UA: &str = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
 
+fn family_safe(r: &Value, id: &str) -> bool {
+    r.pointer("/playabilityStatus/status").and_then(Value::as_str) == Some("OK")
+        && r.pointer("/videoDetails/videoId").and_then(Value::as_str) == Some(id)
+        && r.pointer("/microformat/playerMicroformatRenderer/isFamilySafe").and_then(Value::as_bool) == Some(true)
+        && r.pointer("/videoDetails/isFamilySafe").and_then(Value::as_bool) != Some(false)
+}
+
+pub(crate) fn check_restriction(id: &str) -> Result<()> {
+    if !crate::store::settings_snapshot().restricted_mode { return Ok(()); }
+    if !id.contains("://") {
+        let r = super::innertube::call("player", json!({"videoId": id}))?;
+        if family_safe(&r, id) { return Ok(()); }
+    }
+    Err(anyhow!("Restricted mode could not verify this video."))
+}
+
+#[test]
+fn restricted_player_requires_positive_rating() {
+    let mut r = json!({"playabilityStatus":{"status":"OK"},"videoDetails":{"videoId":"a"}});
+    assert!(!family_safe(&r, "a"));
+    r["microformat"] = json!({"playerMicroformatRenderer":{"isFamilySafe":true}});
+    assert!(family_safe(&r, "a"));
+    assert!(!family_safe(&r, "b"));
+    r["playabilityStatus"]["status"] = json!("LOGIN_REQUIRED");
+    assert!(!family_safe(&r, "a"));
+}
+
 /// Resolves playable streams for a video (cached for a few hours).
 ///
 /// YouTube now cuts anonymous Innertube stream URLs off after ~1 MB unless the
 /// request carries a PO token, so in "auto" mode yt-dlp provides the formats
 /// while the fast Innertube call contributes storyboards and captions.
 pub fn get_streams(video_id: &str) -> Result<StreamInfo> {
+    check_restriction(video_id)?;
     if let Some(info) = cache_get(video_id) {
         return Ok(info);
     }
@@ -280,7 +308,7 @@ pub fn visitor_data() -> Option<String> {
             return Some(v);
         }
     }
-    let body = json!({ "context": { "client": { "clientName": "WEB", "clientVersion": crate::api::innertube::WEB_VERSION, "hl": "en", "gl": "US" } } });
+    let body = json!({ "context": super::innertube::web_context() });
     let r = http::post_json("https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false", &body, &[]).ok()?;
     let v = r.pointer("/responseContext/visitorData")?.as_str()?.to_string();
     *VD.lock() = Some((v.clone(), std::time::Instant::now()));
@@ -464,6 +492,7 @@ pub fn missing_class(info: &StreamInfo, wanted: u32) -> Option<u32> {
 
 /// Streams that hold exactly `class`, for a quality the usual client leaves out.
 pub fn streams_with(video_id: &str, class: u32) -> Result<StreamInfo> {
+    check_restriction(video_id)?;
     let holds = |i: &StreamInfo| i.video.iter().any(|f| fmt_class(f) == class) && (!i.audio.is_empty() || i.hls_only);
     let mut last = anyhow!("not offered");
     let clients: [fn(&str) -> Result<StreamInfo>; 3] = [android_vr, ytdlp_streams, tv];
@@ -1306,6 +1335,7 @@ pub fn hide_window(cmd: &mut Command) {
 /// [`tried`] is where the refused streams came from. Streams that stay below the quality `want`
 /// are only taken when nothing else has it (0: whichever answers first).
 pub fn other_streams(video_id: &str, tried: &str, want: u32) -> Result<StreamInfo> {
+    check_restriction(video_id)?;
     let mut errors = Vec::new();
     let mut lower: Option<StreamInfo> = None;
     let mut attempt = |res: Result<StreamInfo>| match res {

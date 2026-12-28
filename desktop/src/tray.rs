@@ -17,7 +17,6 @@ static TASKBAR_CREATED: OnceLock<u32> = OnceLock::new();
 
 thread_local! {
     static HIDDEN: Cell<Option<HWND>> = const { Cell::new(None) };
-    static QUITTING: Cell<bool> = const { Cell::new(false) };
 }
 
 fn hwnd(window: &Window) -> Option<HWND> {
@@ -72,7 +71,7 @@ pub(crate) fn is_hidden(window: &Window) -> bool {
 }
 
 pub(crate) fn hide(window: &Window) -> bool {
-    if QUITTING.replace(false) || !crate::store::settings_snapshot().minimize_to_tray {
+    if !crate::store::settings_snapshot().minimize_to_tray {
         return false;
     }
     hide_now(window)
@@ -118,7 +117,6 @@ extern "system" fn window_message(window: HWND, message: u32, wparam: WPARAM, lp
                     QUIT => {
                         remove_icon(window);
                         HIDDEN.set(None);
-                        QUITTING.set(true);
                         // SAFETY: the owning window handles the posted close on its event loop.
                         unsafe { let _ = PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)); }
                     }

@@ -1,5 +1,6 @@
 package com.streamtube.app.ui
 
+import com.streamtube.app.ui.components.smoked
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -91,7 +92,7 @@ class BarPlace(val label: String, val short: String, val icon: ImageVector, val 
 @Composable
 internal fun BottomBar(places: List<BarPlace>, chosen: Int, names: Boolean, glass: HazeState?, sees: Boolean = true, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(BarHeight)) {
-        if (glass != null) LiquidPane(glass, Round, BarHeight / 2, Modifier.matchParentSize(), sees, writing = names)
+        if (glass != null) LiquidPane(glass, Round, BarHeight / 2, Modifier.matchParentSize(), sees, writing = names, navigation = true)
         Places(places, chosen, names)
     }
 }
@@ -113,16 +114,9 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
     val now by rememberUpdatedState(places)
     val at by rememberUpdatedState(chosen)
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val accent = MaterialTheme.colorScheme.primary
-    val glassEnabled = LocalSettings.current.glassTheme
-    val ink = if (dark) Color.White else Color.Black
-    val tint = remember(accent, dark, ink) {
-        Brush.verticalGradient(listOf(
-            Color.White.copy(alpha = if (dark) 0.19f else 0.54f),
-            accent.copy(alpha = beadAccent(dark)),
-            ink.copy(alpha = 0.045f),
-        ))
+    val ink = Color.White
+    val tint = remember {
+        Brush.verticalGradient(listOf(Color(0xB34F6576), Color(0x99667883)))
     }
     val rim = remember(ink) {
         Brush.linearGradient(listOf(Color.White.copy(alpha = 0.56f), ink.copy(alpha = 0.10f), ink.copy(alpha = 0.24f)))
@@ -158,11 +152,8 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
             val left = (w * (place + 0.5f) - lens.width / 2).coerceIn(0f, size.width - lens.width)
             val from = Offset(left, (size.height - lens.height) / 2)
             val r = CornerRadius(lens.height / 2)
-            drawRoundRect(ink.copy(alpha = (beadInk() + 0.06f + 0.05f * lift.value).coerceIn(0f, 1f)), from, lens, r)
-            if (glassEnabled) {
-                drawRoundRect(tint, from, lens, r)
-                drawRoundRect(rim, from, lens, r, style = Stroke(1.dp.toPx()))
-            }
+            drawRoundRect(tint, from, lens, r)
+            drawRoundRect(rim, from, lens, r, style = Stroke(1.dp.toPx()))
         },
     ) {
         places.forEachIndexed { i, p -> Place(p, i == chosen, names, each, Modifier.weight(1f)) }
@@ -193,7 +184,7 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
             .semantics(mergeDescendants = true) { selected = on; contentDescription = place.label },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        val ink = MaterialTheme.colorScheme.onSurface.copy(alpha = if (on) 1f else 0.93f)
+        val ink = Color.White.copy(alpha = if (on) 1f else 0.93f)
         val mark = Modifier.pressScale(source, 0.90f).graphicsLayer { scaleX = pop.value; scaleY = pop.value }
         if (place.picture != null) Box(mark.size(if (names) 26.dp else 34.dp).then(if (on) Modifier.border(1.5.dp, ink, CircleShape) else Modifier).padding(if (on) 3.dp else 1.dp)) {
             com.streamtube.app.ui.components.Avatar(place.picture, if (names) 20.dp else 28.dp, name = place.label)
@@ -206,13 +197,12 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
 /** Two distinct targets. Moving them together keeps voice directly above search. */
 @Composable
 internal fun SeekButtons(away: Boolean, onSearch: () -> Unit, onVoice: () -> Unit, modifier: Modifier = Modifier) {
-    val palette = MaterialTheme.colorScheme
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (!away) Lens("Search by voice", true, onVoice) {
-            Icon(com.streamtube.app.ui.icons.AppIcons.Voice, null, Modifier.size(27.dp), tint = palette.onSurface)
+            Icon(com.streamtube.app.ui.icons.AppIcons.Voice, null, Modifier.size(27.dp), tint = Color.White)
         }
         Lens("Search", true, onSearch, onVoice) {
-            Icon(AppIcons.SearchBold, null, Modifier.size(26.dp), tint = palette.onSurface)
+            Icon(AppIcons.SearchBold, null, Modifier.size(26.dp), tint = Color.White)
         }
     }
 }
@@ -222,9 +212,7 @@ private fun Lens(label: String, enabled: Boolean, onClick: () -> Unit, onHold: (
     val source = remember { MutableInteractionSource() }
     Box(
         Modifier.size(SeekSize).pressScale(source, 0.93f).shadow(5.dp, CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (LocalSettings.current.glassTheme) 0.94f else 1f), CircleShape)
-            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f), CircleShape)
-            .then(if (LocalSettings.current.glassTheme) Modifier.faceted(CircleShape) else Modifier).focusRing()
+            .smoked(CircleShape).focusRing()
             .combinedClickable(interactionSource = source, indication = androidx.compose.material3.ripple(), role = Role.Button, enabled = enabled, onLongClick = onHold, onLongClickLabel = if (onHold != null) "Search by voice" else null, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,

@@ -233,6 +233,8 @@ pub struct Settings {
     pub keep_smooth: bool,
     /// How much of Home comes from followed channels: "few", "some" or "many".
     pub home_share: String,
+    #[serde(default)]
+    pub restricted_mode: bool,
     pub hide_shorts: bool,
     pub hide_live: bool,
     pub hide_upcoming: bool,
@@ -489,6 +491,7 @@ impl Default for Settings {
             hide_home_feed: false,
             keep_smooth: true,
             home_share: "many".into(),
+            restricted_mode: false,
             hide_shorts: false,
             hide_live: false,
             hide_upcoming: false,

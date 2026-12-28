@@ -272,7 +272,7 @@ impl Ears {
 /// PipeWire's shared one, ALSA's, PipeWire's own.
 #[cfg(not(windows))]
 const RECORDERS: &[(&str, &[&str])] = &[
-    ("parec", &["--raw", "--format=s16le", "--rate=16000", "--channels=1", "--latency-msec=50", "--client-name=BBM-Tube"]),
+    ("parec", &["--raw", "--format=s16le", "--rate=16000", "--channels=1", "--latency-msec=50", "--client-name=1-play"]),
     ("arecord", &["-q", "-t", "raw", "-f", "S16_LE", "-r", "16000", "-c", "1"]),
     ("pw-record", &["--rate=16000", "--channels=1", "--format=s16", "--raw", "-"]),
 ];

@@ -5,6 +5,10 @@ use std::borrow::Cow;
 const SVG_HEAD: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">"#;
 
 const EXTRA: &[(&str, &str)] = &[
+    ("icons/download.svg", r#"<path d="M12 3v12m-5-5 5 5 5-5M3 14v4q0 3 3 3h12q3 0 3-3v-4"/>"#),
+    ("icons/nav-home.svg", r#"<path fill="currentColor" d="M2 11 12 2l10 9h-2v8q0 2-2 2h-3v-7H9v7H6q-2 0-2-2v-8Z"/>"#),
+    ("icons/nav-shorts.svg", r#"<rect x="3" y="7" width="12" height="15" rx="2.5"/><path d="M9 2h9q3 0 3 3v12"/><path fill="currentColor" stroke="none" d="M7 11v7l5-3.5Z"/>"#),
+    ("icons/nav-subs.svg", r#"<path d="M7 2h10M5 5h14"/><rect x="2" y="9" width="20" height="12" rx="3.5"/><path fill="currentColor" stroke="none" d="M10 12v6l5-3Z"/>"#),
     // solid versions of Lucide icons, as youtube.com draws them: the player's
     // play / pause feedback and a video you liked or disliked
     // youtube.com's subtitles button: an outlined box with text lines while captions are off, a filled one while on

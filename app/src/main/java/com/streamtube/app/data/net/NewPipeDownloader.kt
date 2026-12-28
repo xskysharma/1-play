@@ -11,7 +11,18 @@ import org.schabi.newpipe.extractor.downloader.Request as NpRequest
 class NewPipeDownloader : Downloader() {
     override fun execute(request: NpRequest): Response {
         val method = request.httpMethod()
-        val data = request.dataToSend()
+        val data = request.dataToSend()?.let { raw ->
+            if (!com.streamtube.app.data.innertube.InnerTube.restricted || "/youtubei/v1/" !in request.url()) raw
+            else {
+                val json = org.json.JSONObject(raw.decodeToString())
+                val context = json.getJSONObject("context")
+                val user = context.optJSONObject("user") ?: org.json.JSONObject()
+                context.put("user", user.put("enableSafetyMode", true).put("lockedSafetyMode", true))
+                json.remove("racyCheckOk")
+                json.remove("contentCheckOk")
+                json.toString().encodeToByteArray()
+            }
+        }
         val body = when {
             data != null -> data.toRequestBody()
             method == "POST" || method == "PUT" -> ByteArray(0).toRequestBody()

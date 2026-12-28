@@ -520,6 +520,7 @@ fn links_require_https_without_credentials() {
 
 fn run_job(job: &Job, track: Option<&CaptionTrack>, cancel: &AtomicBool, progress: &dyn Fn(f32, &str)) -> anyhow::Result<String> {
     let s = store::settings_snapshot();
+    streams::check_restriction(&job.video.id)?;
     // yt-dlp reads % in the output name as a template
     let custom = custom_name(&job.video, &s.download_name);
     let ytdlp_name = custom.as_ref().map(|n| n.replace('%', "%%"));
@@ -858,7 +859,7 @@ pub fn open_external_at(id: &str, time: f64, cx: &mut App) {
     cx.spawn(async move |cx| {
         let res = crate::ui::blocking(move || launch_external(&id, time, &custom)).await;
         let _ = cx.update(|cx| match res {
-            Ok(name) => toast(cx, tf!("Playing in {0}. Keep BBM-Tube open while it plays", name)),
+            Ok(name) => toast(cx, tf!("Playing in {0}. Keep 1-play open while it plays", name)),
             Err(e) => toast(cx, tf!("Couldn't open a video player: {0}", e)),
         });
     })

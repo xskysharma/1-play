@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.settings
 
+import com.streamtube.app.ui.components.smoked
 import com.streamtube.app.ui.screens.tv.tvGlass
 import com.streamtube.app.ui.components.capsule
 import com.streamtube.app.ui.showChooser
@@ -10,6 +11,7 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.FitScreen
+import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.NetworkCheck
@@ -305,7 +307,8 @@ private fun tvItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Group("Picture"),
         PrefItem.Toggle("Match the video's frame rate", "The TV changes to a rate that suits each video. The screen may go dark for a second as it does", "Films at 24 or 25 pictures a second may judder a little on a 60 Hz TV", s.tvMatchRate, icon = Icons.Outlined.Speed) { e.set(K.tvMatchRate, it) },
         PrefItem.Group("Small window"),
-        PrefItem.Choice("Size in the app", cards.map { it.second }, idx(cards, s.tvMini), description = "Back leaves the video playing at the bottom of the page, with Pause, Full screen and Stop beside it", icon = Icons.Outlined.PictureInPictureAlt) { e.set(K.tvMini, cards[it].first) },
+        PrefItem.Toggle("Keep playing on Back", "Back moves the video to the small window", "Back stops playback and returns to browsing", s.tvKeepPlayingOnBack, icon = Icons.Outlined.PictureInPictureAlt) { e.set(K.tvKeepPlayingOnBack, it) },
+        if (!s.tvKeepPlayingOnBack) null else PrefItem.Choice("Size in the app", cards.map { it.second }, idx(cards, s.tvMini), description = "Choose the size of the video while browsing", icon = Icons.Outlined.PictureInPictureAlt) { e.set(K.tvMini, cards[it].first) },
         PrefItem.Action("When you leave the app or the TV goes off", "The video pauses and keeps its place. No window stays behind", icon = Icons.Outlined.PowerSettingsNew) { e.actions.toast("Nothing to set: 1-play always pauses when you leave it") },
     )
 }
@@ -357,7 +360,7 @@ private fun generalItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
             context.getString(R.string.settings_nav_labels), context.getString(R.string.settings_nav_labels_on), context.getString(R.string.settings_nav_labels_off),
             s.showNavLabels, icon = Icons.AutoMirrored.Outlined.Label,
         ) { e.set(K.showNavLabels, it) },
-        PrefItem.Toggle("Glass navigation bar", "The bar floats over the page as frosted glass", "The bar has its own solid row", s.glassBar, icon = Icons.Outlined.BlurOn) { e.set(K.glassBar, it) },
+        PrefItem.Toggle("Glass navigation bar", "The bar floats over the page as frosted glass", "The floating bar is opaque and still shrinks on scroll", s.glassBar, icon = Icons.Outlined.BlurOn) { e.set(K.glassBar, it) },
         PrefItem.Toggle("Glass theme", "Menus, sheets and dialogs are frosted glass over the page", "Menus, sheets and dialogs are solid", s.glassTheme, icon = Icons.Outlined.BlurOn) { e.set(K.glassTheme, it) },
         PrefItem.Choice("Interface font", listOf("Inter", "System default", "Serif", "Monospace"),
             listOf("inter", "system", "serif", "mono").indexOf(s.interfaceFont).coerceAtLeast(0),
@@ -412,6 +415,7 @@ private fun generalItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
 private fun contentItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
     val feeds = listOf("foryou" to "For you", "subscriptions" to "Subscriptions only")
     return listOf(
+        PrefItem.Toggle("Restricted mode", "Filter YouTube results and block unverified or mature streams. Some content may still appear", "Reduce mature content. This filter is optional and not a parental lock", s.restrictedMode, icon = Icons.Outlined.Visibility) { e.set(K.restrictedMode, it) },
         PrefItem.Group(e.context.getString(R.string.nav_home)),
         PrefItem.Choice(
             "Home feed", feeds.map { it.second }, idx(feeds, s.homeFeed),
@@ -519,7 +523,8 @@ private fun playerItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Toggle("Show video title in player", "The title shows in the top corner of the player", "The player shows no title", s.showTitleInPlayer) { e.set(K.showTitleInPlayer, it) },
         PrefItem.Toggle("Seek bar preview thumbnails", "Dragging the seek bar shows a preview frame", "Dragging shows only the time", s.seekbarThumbnails) { e.set(K.seekbarThumbnails, it) },
         PrefItem.Toggle("Progress line when controls are hidden", "A thin line stays along the bottom of the video", "The line hides with the controls", s.progressWhenHidden) { e.set(K.progressWhenHidden, it) },
-        PrefItem.Toggle("Fill the screen", "Fullscreen starts zoomed in, with no black bars. Pinch to change it", "Fullscreen shows the whole picture. Pinch out to fill the screen", s.zoomToFill) { e.set(K.zoomToFill, it) },
+        PrefItem.Toggle("Stretch fullscreen", "Fill every edge without cropping. The picture may look wider or taller", "Keep the original proportions", s.stretchFullscreen, icon = Icons.Outlined.AspectRatio) { e.set(K.stretchFullscreen, it) },
+        PrefItem.Toggle("Zoom to fill", "Fullscreen starts zoomed in, with no black bars. Pinch to change it", "Fullscreen shows the whole picture. Pinch out to fill the screen", s.zoomToFill, enabled = !s.stretchFullscreen) { e.set(K.zoomToFill, it) },
         PrefItem.Toggle("Ambient glow", "The page under the video takes on the picture's colour in dark mode", "The page under the video stays plain", s.ambient) { e.set(K.ambient, it) },
         PrefItem.Toggle("Most replayed", "The replay curve shows over the seek bar while you drag it", "No replay curve", s.heatmap) { e.set(K.heatmap, it) },
         PrefItem.Toggle("Chapters on the seek bar", "The seek bar is split at chapters", "The seek bar is one line", s.seekbarChapters) { e.set(K.seekbarChapters, it) },
@@ -748,7 +753,7 @@ private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
                 Text(if (expanded) "Hide release notes" else "Changelog for " + BuildConfig.VERSION_NAME)
             }
             if (expanded) {
-                Text("• Refreshed navigation, video cards and download controls.\n• Grouped settings with colour-coded icons.\n• Playback recovery for buffering videos, live streams and Shorts.",
+                Text("• Dark floating navigation in both light and dark themes.\n• Monochrome Settings and Downloads icons.\n• The phone bar shrinks on scroll even with Glass turned off.\n• TV screen settings let you stop playback on Back.\n• Stretch fullscreen fills the display without cropping. Interrupted tracks can retry before the queue advances.",
                     style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { e.actions.openUrl("https://github.com/xskysharma/1-play/releases") }) {
                     Text("All releases")
@@ -1293,14 +1298,7 @@ private fun sectionTitle(key: String) = when (key) {
 }
 @Composable
 private fun IconTile(cat: SettingsCategory) {
-    val tint = when (cat.key) {
-        "downloads", "backup" -> Color(0xFF06785C)
-        "player", "shorts", "bells" -> Color(0xFFBE3154)
-        "privacy", "network", "engine" -> Color(0xFF515E76)
-        "gestures", "captions", "content" -> Color(0xFF7046C4)
-        else -> Color(0xFF1464C8)
-    }
-    Box(Modifier.size(36.dp).background(tint, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(36.dp).smoked(RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
         Icon(cat.icon, null, Modifier.size(21.dp), tint = Color.White)
     }
 }
@@ -1435,8 +1433,8 @@ private fun AccountEntry(env: SettingsEnv) {
         onClick = { env.actions.openAccount() },
         leading = {
             if (account?.avatar != null) com.streamtube.app.ui.components.Avatar(account?.avatar, 40.dp)
-            else Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.AccountCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            else Box(Modifier.size(40.dp).clip(CircleShape).smoked(CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.AccountCircle, null, tint = Color.White, modifier = Modifier.size(22.dp))
             }
         },
     )

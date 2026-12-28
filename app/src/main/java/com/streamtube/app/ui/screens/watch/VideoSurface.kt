@@ -24,6 +24,7 @@ fun VideoSurface(
     showCaptions: Boolean = true,
     /** This is the picture that screenshots and the glow are taken from. */
     main: Boolean = true,
+    stretch: Boolean = false,
 ) {
     // The small window over other apps has the picture while it is open.
     val container = com.streamtube.app.ui.LocalContainer.current
@@ -41,7 +42,11 @@ fun VideoSurface(
         update = { view ->
             if (view.player !== mine) view.player = mine
             if (main) com.streamtube.app.player.VideoFrames.attach(view.videoSurfaceView as? android.view.TextureView)
-            view.resizeMode = if (zoom) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
+            view.resizeMode = when {
+                stretch -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                zoom -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+            }
             view.subtitleView?.apply {
                 // WebVTT lines count from the very bottom; keep them off the edge.
                 setPadding(0, 0, 0, (10 * resources.displayMetrics.density).toInt())

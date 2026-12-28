@@ -116,13 +116,27 @@ impl Slot {
 
 type ImageRequest = (String, oneshot::Sender<anyhow::Result<Arc<RenderImage>>>);
 
+fn worker_count(cores: usize, low_memory: bool) -> usize {
+    (cores / 2).clamp(1, if low_memory { 3 } else { 6 })
+}
+
+#[::core::prelude::v1::test]
+fn thumbnail_workers_leave_capacity_for_playback() {
+    assert_eq!(worker_count(1, true), 1);
+    assert_eq!(worker_count(4, false), 2);
+    assert_eq!(worker_count(8, true), 3);
+    assert_eq!(worker_count(32, false), 6);
+}
+
 /// Keep blocking HTTP off GPUI's workers and bound concurrent downloads.
 async fn fetch_in_background(url: String) -> anyhow::Result<Arc<RenderImage>> {
     static QUEUE: OnceLock<mpsc::Sender<ImageRequest>> = OnceLock::new();
     let queue = QUEUE.get_or_init(|| {
         let (sender, receiver) = mpsc::channel::<ImageRequest>();
         let receiver = Arc::new(Mutex::new(receiver));
-        let workers = if compact() { 3 } else { 8 };
+        // Leave cores available for rendering and video on integrated graphics.
+        let cores = std::thread::available_parallelism().map_or(4, usize::from);
+        let workers = worker_count(cores, compact());
         for _ in 0..workers {
             let receiver = receiver.clone();
             std::thread::spawn(move || loop {
@@ -146,7 +160,14 @@ fn fetch_decode(url: &str) -> anyhow::Result<Arc<RenderImage>> {
     if let Some(frames) = animated(&bytes) {
         return Ok(Arc::new(RenderImage::new(frames)));
     }
-    let img = image::load_from_memory(&bytes)?;
+    // Reject oversized source images before allocating the full decoded frame.
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(&bytes)).with_guessed_format()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(8192);
+    limits.max_image_height = Some(8192);
+    limits.max_alloc = Some(if compact() { 64 << 20 } else { 128 << 20 });
+    reader.limits(limits);
+    let img = reader.decode()?;
     let (w, h) = (img.width(), img.height());
     let mut rgba = if w as u64 * h as u64 > max_pixels() {
         let k = (max_pixels() as f64 / (w as f64 * h as f64)).sqrt() as f32;

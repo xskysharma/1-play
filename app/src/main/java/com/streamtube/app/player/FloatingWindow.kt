@@ -172,7 +172,7 @@ class FloatingWindow(private val c: AppContainer) {
             0, 0, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT,
-        ).apply { gravity = Gravity.TOP or Gravity.START; title = "BBM-Tube" }
+        ).apply { gravity = Gravity.TOP or Gravity.START; title = "1-play" }
 
         private fun dp(v: Int) = (v * density).roundToInt()
 
@@ -207,7 +207,7 @@ class FloatingWindow(private val c: AppContainer) {
             top.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
             if (!television) add(top, button(R.drawable.ic_pip_background, "Play in background", 32) { listenOnly() }, 32, 4)
             add(top, button(R.drawable.ic_window_size, "Size: ${size.label}. Change", 32) { resize(size.next(), remember = true) }.also { sizeButton = it }, 32, 4)
-            add(top, button(R.drawable.ic_window_open, "Back to BBM-Tube", 32) { backToApp() }, 32, 4)
+            add(top, button(R.drawable.ic_window_open, "Back to 1-play", 32) { backToApp() }, 32, 4)
             if (television) return layoutForRemote()
             controls.addView(top, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply { setMargins(dp(6), dp(6), dp(6), 0) })
             if (!television) for (side in listOf(Gravity.START, Gravity.END)) controls.addView(View(context).apply {
@@ -228,8 +228,8 @@ class FloatingWindow(private val c: AppContainer) {
             controls.setBackgroundColor(0x99000000.toInt())
             fun words(text: String, size: Float) = android.widget.TextView(context).apply { this.text = text; textSize = size; setTextColor(Color.WHITE); maxLines = 1; typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL) }
             fun pill(fill: Int, edge: Int) = GradientDrawable().apply { cornerRadius = dp(19).toFloat(); setColor(fill); setStroke(dp(2), edge) }
-            val goBack = words("Back to BBM-Tube", 13f).apply {
-                contentDescription = "Back to BBM-Tube"
+            val goBack = words("Back to 1-play", 13f).apply {
+                contentDescription = "Back to 1-play"
                 gravity = Gravity.CENTER
                 setPadding(dp(18), 0, dp(18), 0)
                 isFocusable = true; isFocusableInTouchMode = true; defaultFocusHighlightEnabled = false

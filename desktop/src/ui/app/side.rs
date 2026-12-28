@@ -174,7 +174,7 @@ pub(super) fn side_icon(name: &'static str, size: impl Into<Length> + Clone, act
     if !active {
         return el.into_any_element();
     }
-    let (from, to) = (p.text, p.pill_tint());
+    let (from, to) = (p.text, white());
     el.with_animation("on-icon", Animation::new(Duration::from_millis(160)), move |d, k| d.text_color(mix(from, to, k))).into_any_element()
 }
 
@@ -184,7 +184,7 @@ pub(super) fn side_text(el: Div, active: bool, p: &Pal) -> AnyElement {
         return el.text_color(p.text).into_any_element();
     }
     let from = p.text;
-    el.with_animation("on-text", Animation::new(Duration::from_millis(160)), move |d, k| d.text_color(mix(from, liquid::PILL_TEXT, k))).into_any_element()
+    el.with_animation("on-text", Animation::new(Duration::from_millis(160)), move |d, k| d.text_color(mix(from, white(), k))).into_any_element()
 }
 
 fn mix(from: Hsla, to: Hsla, k: f32) -> Hsla {
@@ -205,7 +205,7 @@ pub(super) fn fly_arrow(kind: FlyKind, y: f32, active: bool, cx: &mut Context<Ap
         .rounded_full()
         .cursor_pointer()
         .hover(move |s| s.bg(p.hover))
-        .child(icon("chevron-right").size_4().text_color(if active { liquid::PILL_TEXT } else { p.text2 }))
+        .child(icon("chevron-right").size_4().text_color(if active { white() } else { p.text2 }))
         .on_click(cx.listener(move |this, _, _, cx| {
             cx.stop_propagation();
             this.toggle_fly(kind, y, cx);
@@ -273,7 +273,7 @@ impl AppView {
             side.pill = Some((full, from, to));
             let way = (to - from).abs().max(1.);
             out.push(
-                p.pill(bar())
+                bar().rounded_full().bg(rgb(0x425362)).border_1().border_color(white().opacity(0.24))
                     .with_spring(SharedString::from(format!("pill-{full}")), spring(to, 0.2), move |d, at| {
                         // longest halfway, like a drop that lets go and lands
                         let k = 1. - ((at - to).abs() / way).clamp(0., 1.);

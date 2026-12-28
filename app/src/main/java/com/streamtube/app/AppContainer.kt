@@ -37,6 +37,14 @@ class AppContainer(val context: Context) {
     val watchReporter = com.streamtube.app.data.account.WatchReporter(account, settings, scope)
     val player by lazy { PlayerManager(context, scope, youtube, library, settings, sponsorBlock, watchReporter, ytdlp).also { NowPlayingWidget.follow(context, scope, it.state) } }
     val floating by lazy { com.streamtube.app.player.FloatingWindow(this) }
+    /** Explicit exit only. Home, screen lock and rotation retain the chosen playback policy. */
+    fun closePlayback() {
+        player.keepInBackground = false
+        player.inPictureInPicture = false
+        player.stop()
+        floating.hide()
+    }
+
     val downloads = DownloadRepository(context, db, settings)
     val engagement = com.streamtube.app.data.Engagement(this)
     val accountSync = com.streamtube.app.data.account.AccountSync(account, library)
@@ -50,6 +58,16 @@ class AppContainer(val context: Context) {
     init {
         // Before anything is requested, so that nothing goes around a proxy at start.
         NetworkOptions.use(settings.current)
+        com.streamtube.app.data.innertube.InnerTube.restricted = settings.current.restrictedMode
+        scope.launch {
+            settings.settings.map { it.restrictedMode }.distinctUntilChanged().collect { enabled ->
+                val api = com.streamtube.app.data.innertube.InnerTube
+                if (enabled != api.restricted) {
+                    api.restricted = enabled
+                    if (enabled && player.state.value.current != null) player.stop()
+                }
+            }
+        }
         proxyLogin
         com.streamtube.app.player.MediaCache.init(context, settings.current.mediaCacheMb)
         // The other pages' icons are read once the first page is up and still.

@@ -494,6 +494,19 @@ internal fun DownloadActivity(modifier: Modifier) {
     }
 }
 
+/** Shared smoked surface. Cache the rim to avoid a blur layer per scrolling row. */
+@Composable
+internal fun Modifier.smoked(shape: Shape): Modifier {
+    if (!LocalSettings.current.glassTheme) return background(Color(0xFF262F38), shape)
+    val face = androidx.compose.runtime.remember {
+        Brush.verticalGradient(listOf(Color(0xDF455461), Color(0xED26313B), Color(0xEB1E242C)))
+    }
+    val edge = androidx.compose.runtime.remember {
+        Brush.linearGradient(listOf(Color(0x99FFFFFF), Color(0x22FFFFFF), Color(0x55D0DFEA)))
+    }
+    return background(face, shape).border(0.9.dp, edge, shape)
+}
+
 @Composable
 private fun TransferLens(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -502,7 +515,7 @@ private fun TransferLens(
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).pressable(onClick = open, corner = 24.dp)
         .padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        androidx.compose.material3.Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
+        androidx.compose.material3.Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             androidx.compose.material3.Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)

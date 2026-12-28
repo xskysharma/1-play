@@ -228,6 +228,9 @@ impl SettingsPage {
 /// Applies a changed setting to the running app (theme, palette, current playback).
 fn after_change(id: &str, window: &mut Window, cx: &mut App) {
     crate::perf::doing(format!("changed the setting {id}"));
+    if matches!(id, "dd-region" | "dd-lang" | "restricted-mode") {
+        crate::api::streams::clear_cache();
+    }
     if id == "autostart" {
         store::sync_autostart();
     }
@@ -832,6 +835,19 @@ impl SettingsPage {
             .child(row("Region", "Trending, Explore and search results", self.dropdown("dd-region", crate::locale::REGIONS, s.region.clone(), |s, v| s.region = v, cx), cx))
             .child(row("YouTube language", "Titles, dates and YouTube's text", self.dropdown("dd-lang", crate::locale::LANGUAGES, s.language.clone(), |s, v| s.language = v, cx), cx))
             .child(row(
+                "Apply and restart",
+                "Save the selected region and YouTube language, then reopen 1-play. Playback will stop.",
+                pill("restart-locale", Some("refresh-cw"), "Restart 1-play", cx).on_click(|_, _, cx| {
+                    for player in crate::player::controller::tab_players(cx) {
+                        player.update(cx, |p, _| p.save_progress(true));
+                    }
+                    store::flush_all();
+                    if let Some(path) = crate::updater::appimage() { cx.set_restart_path(path); }
+                    cx.restart();
+                }),
+                cx,
+            ))
+            .child(row(
                 "Original video titles",
                 "Use the creator's title when you open a video",
                 switch("original-video-titles", s.original_video_titles, |s, v| s.original_video_titles = v, cx),
@@ -914,7 +930,7 @@ impl SettingsPage {
             ))
             .when(cfg!(windows), |card| card.child(row(
                 "Minimise to tray",
-                "Keep 1-play open in the Windows notification area when you minimise or close it",
+                "Keep 1-play open in the Windows notification area when you minimise it. Closing the window stops playback.",
                 switch("minimize-to-tray", s.minimize_to_tray, |s, v| s.minimize_to_tray = v, cx),
                 cx,
             )))
@@ -1306,6 +1322,7 @@ impl SettingsPage {
                     .child(row("Your channels on Home", "How much of Home comes from channels you subscribe to",
                         segmented("home-share", &[("few".to_string(), "A little"), ("some".to_string(), "Balanced"), ("many".to_string(), "A lot")], s.home_share.clone(), |s, v| s.home_share = v, cx), cx))
                     .child(row("Hide Home feed", "Keep recommendations off Home until you select a category", switch("hhf", s.hide_home_feed, |s, v| s.hide_home_feed = v, cx), cx))
+                    .child(row("Restricted mode", "Reduce mature YouTube results and block streams without a family-safe rating. Some results may still appear. This is not a parental lock.", switch("restricted-mode", s.restricted_mode, |s, v| s.restricted_mode = v, cx), cx))
                     .child(row("Hide Shorts", "", switch("hs", s.hide_shorts, |s, v| s.hide_shorts = v, cx), cx))
                     .child(row("Hide live streams", "", switch("hl", s.hide_live, |s, v| s.hide_live = v, cx), cx))
                     .child(row("Hide upcoming / premieres", "", switch("hu", s.hide_upcoming, |s, v| s.hide_upcoming = v, cx), cx))
@@ -1656,7 +1673,7 @@ impl SettingsPage {
                     cx.notify();
                 })), cx))
             .when(self.show_changes, |d| d.child(div().p_3().rounded_xl().bg(pal(cx).well()).text_sm()
-                .child("Updated sidebar, window controls, Downloads and Settings. Smaller thumbnail caches on low-memory PCs. Improved recovery for stalled playback and live streams.")))
+                .child("Dark floating navigation that responds to scrolling. Collapse the sidebar to show the bar on a wide window. Monochrome Settings and Downloads icons. Thumbnail workers adapt to available CPU cores and memory.")))
             .child(row("A new home for YouTube", "BBM-Tube is now 1-play",
                 pill("welcome-again", None, "Welcome", cx).on_click(|_, window, cx| {
                     window.defer(cx, |window, cx| crate::ui::app::open_dialog(crate::ui::app::Dialog::Welcome, window, cx));
@@ -1849,13 +1866,7 @@ impl Render for SettingsPage {
                     .when(active, |d| p.lens(d).font_weight(FontWeight::BOLD))
                     .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
                     .child(div().flex().items_center().justify_center().flex_none().rounded(px(7.)).size(rems(1.625))
-                        .bg(match sec {
-                            Section::Player | Section::Notifications => rgb(0xbf3351),
-                            Section::Downloads | Section::Data => rgb(0x0a785d),
-                            Section::Privacy | Section::Network => rgb(0x525d74),
-                            Section::Premium | Section::Tweaks => rgb(0x7247bd),
-                            _ => rgb(0x1861c4),
-                        }).child(icon(liquid::line_icon(ic)).size_4().text_color(white())))
+                        .bg(rgb(0x34414d)).child(icon(liquid::line_icon(ic)).size_4().text_color(white())))
                     .child(div().min_w_0().truncate().child(t(name).to_string()))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.section = sec;
@@ -1929,7 +1940,7 @@ impl Render for SettingsPage {
                     .flex_1().max_w(rems(53.75))
                     .min_w_0()
                     .when(narrow, |d| d.w_full())
-                    .child(div().flex().items_center().gap_4().pt_2().pb_1().child(liquid::tile(liquid::line_icon(art), 2.75, cx)).child(section_title(title, cx).text_3xl()))
+                    .child(div().flex().items_center().gap_4().pt_2().pb_1().child(liquid::glass_tile(liquid::line_icon(art), 2.75, cx)).child(section_title(title, cx).text_3xl()))
                     .child(content),
             ),
         )

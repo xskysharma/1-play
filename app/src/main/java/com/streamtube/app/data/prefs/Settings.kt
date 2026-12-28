@@ -64,6 +64,7 @@ data class AppSettings(
     val homeFeed: String = "foryou",
     /** How much of Home comes from followed channels, see [com.streamtube.app.data.HomeShare]. */
     val homeShare: String = "many",
+    val restrictedMode: Boolean = false,
     val hideShorts: Boolean = false,
     val hideLive: Boolean = false,
     val hideUpcoming: Boolean = false,
@@ -165,6 +166,7 @@ data class AppSettings(
     val proxyPort: Int = 0,
     // Added by BBM-Tube
     /** Player: videos start zoomed to fill the screen in fullscreen. */
+    val stretchFullscreen: Boolean = false,
     val zoomToFill: Boolean = false,
     /** Music always plays at 1x, whatever the default or channel speed. */
     val musicNormalSpeed: Boolean = true,
@@ -195,6 +197,7 @@ data class AppSettings(
     /** The TV changes its own rate to the video's, so films move evenly. */
     val tvMatchRate: Boolean = false,
     val tvMenuOpen: Boolean = false,
+    val tvKeepPlayingOnBack: Boolean = true,
     val tvMini: String = "small",
     /** Where the places are: "top" or "side". */
     val tvMenu: String = "top",
@@ -264,6 +267,7 @@ object K {
     val contentLanguage = stringPreferencesKey("content_language")
     val homeFeed = stringPreferencesKey("home_feed")
     val homeShare = stringPreferencesKey("home_share")
+    val restrictedMode = booleanPreferencesKey("restricted_mode")
     val hideShorts = booleanPreferencesKey("hide_shorts")
     val hideLive = booleanPreferencesKey("hide_live")
     val hideUpcoming = booleanPreferencesKey("hide_upcoming")
@@ -346,6 +350,7 @@ object K {
     val proxyHost = stringPreferencesKey("proxy_host")
     val proxyOnlyBlocked = booleanPreferencesKey("proxy_only_blocked")
     val proxyPort = intPreferencesKey("proxy_port")
+    val stretchFullscreen = booleanPreferencesKey("stretch_fullscreen")
     val zoomToFill = booleanPreferencesKey("zoom_to_fill")
     val musicNormalSpeed = booleanPreferencesKey("music_normal_speed")
     val skipSilence = booleanPreferencesKey("skip_silence")
@@ -365,6 +370,7 @@ object K {
     val tvHero = booleanPreferencesKey("tv_hero")
     val tvMatchRate = booleanPreferencesKey("tv_match_rate")
     val tvMenuOpen = booleanPreferencesKey("tv_menu_open")
+    val tvKeepPlayingOnBack = booleanPreferencesKey("tv_keep_playing_on_back")
     val tvMini = stringPreferencesKey("tv_mini")
     val tvMenu = stringPreferencesKey("tv_menu")
     val tvBack = stringPreferencesKey("tv_back")
@@ -430,6 +436,7 @@ fun Preferences.toSettings(): AppSettings {
         contentLanguage = this[K.contentLanguage] ?: d.contentLanguage,
         homeFeed = this[K.homeFeed] ?: d.homeFeed,
         homeShare = this[K.homeShare] ?: d.homeShare,
+        restrictedMode = this[K.restrictedMode] ?: d.restrictedMode,
         hideShorts = this[K.hideShorts] ?: d.hideShorts,
         hideLive = this[K.hideLive] ?: d.hideLive,
         hideUpcoming = this[K.hideUpcoming] ?: d.hideUpcoming,
@@ -512,6 +519,7 @@ fun Preferences.toSettings(): AppSettings {
         proxyHost = this[K.proxyHost] ?: d.proxyHost,
         proxyOnlyBlocked = this[K.proxyOnlyBlocked] ?: d.proxyOnlyBlocked,
         proxyPort = this[K.proxyPort] ?: d.proxyPort,
+        stretchFullscreen = this[K.stretchFullscreen] ?: d.stretchFullscreen,
         zoomToFill = this[K.zoomToFill] ?: d.zoomToFill,
         musicNormalSpeed = this[K.musicNormalSpeed] ?: d.musicNormalSpeed,
         skipSilence = this[K.skipSilence] ?: d.skipSilence,
@@ -531,6 +539,7 @@ fun Preferences.toSettings(): AppSettings {
         tvHero = this[K.tvHero] ?: d.tvHero,
         tvMatchRate = this[K.tvMatchRate] ?: d.tvMatchRate,
         tvMenuOpen = this[K.tvMenuOpen] ?: d.tvMenuOpen,
+        tvKeepPlayingOnBack = this[K.tvKeepPlayingOnBack] ?: d.tvKeepPlayingOnBack,
         tvMini = this[K.tvMini] ?: d.tvMini,
         tvMenu = this[K.tvMenu] ?: d.tvMenu,
         tvBack = this[K.tvBack] ?: d.tvBack,

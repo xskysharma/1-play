@@ -13,8 +13,23 @@ fn region() -> (String, String) {
     (s.language.clone(), s.region.clone())
 }
 
-fn web_context() -> Value {
+pub(super) fn web_context() -> Value {
     let (hl, gl) = region();
+    locale_context(&hl, &gl)
+}
+
+#[test]
+fn every_available_content_locale_is_forwarded() {
+    for &(hl, _) in crate::locale::LANGUAGES {
+        for &(gl, _) in crate::locale::REGIONS {
+            let c = locale_context(hl, gl);
+            assert_eq!(c["client"]["hl"], hl);
+            assert_eq!(c["client"]["gl"], gl);
+        }
+    }
+}
+
+fn locale_context(hl: &str, gl: &str) -> Value {
     json!({ "client": { "clientName": "WEB", "clientVersion": WEB_VERSION, "hl": hl, "gl": gl } })
 }
 
@@ -24,6 +39,14 @@ pub fn call(endpoint: &str, body: Value) -> Result<Value> {
 
 fn call_with_context(endpoint: &str, mut body: Value, context: Value) -> Result<Value> {
     body["context"] = context;
+    if crate::store::settings_snapshot().restricted_mode {
+        body["context"]["user"]["enableSafetyMode"] = json!(true);
+        body["context"]["user"]["lockedSafetyMode"] = json!(true);
+        if let Some(o) = body.as_object_mut() {
+            o.remove("racyCheckOk");
+            o.remove("contentCheckOk");
+        }
+    }
     http::post_json(
         &format!("{BASE}/{endpoint}?prettyPrint=false"),
         &body,

@@ -21,7 +21,7 @@ object VideoFrames {
     fun grab(width: Int, height: Int): Bitmap? =
         view.get()?.takeIf { it.isAvailable && width > 0 && height > 0 }?.let { runCatching { it.getBitmap(width, height) }.getOrNull() }
 
-    /** Saves the current frame, at the video's own size, to Pictures/BBM-Tube. */
+    /** Saves the current frame, at the video's own size, to Pictures/1-play. */
     suspend fun saveScreenshot(context: Context, title: String, width: Int, height: Int): Boolean {
         // Up to 2560 across: a whole 8K picture would not fit into the memory, and stops the app while it is read.
         val k = (2560f / maxOf(width, height, 1)).coerceAtMost(1f)
@@ -31,7 +31,7 @@ object VideoFrames {
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, "$name ${System.currentTimeMillis()}.png")
                 put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/BBM-Tube")
+                if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/1-play")
             }
             val resolver = context.contentResolver
             val uri = runCatching { resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) }.getOrNull() ?: return@withContext false

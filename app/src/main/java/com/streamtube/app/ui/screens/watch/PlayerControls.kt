@@ -807,7 +807,7 @@ internal fun saveScreenshot(scope: kotlinx.coroutines.CoroutineScope, context: C
     val size = manager.player.videoSize
     scope.launch {
         val ok = com.streamtube.app.player.VideoFrames.saveScreenshot(context.applicationContext, title, size.width, size.height)
-        actions.toast(if (ok) "Screenshot saved to Pictures/BBM-Tube" else "Couldn't take a screenshot")
+        actions.toast(if (ok) "Screenshot saved to Pictures/1-play" else "Couldn't take a screenshot")
     }
 }
 
