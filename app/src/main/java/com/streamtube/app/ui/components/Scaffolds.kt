@@ -203,9 +203,7 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
         }
         // Search and the microphone are in the bar at the foot of the screen.
         val shape = RoundedCornerShape(25.dp)
-        val glass = com.streamtube.app.ui.LocalSettings.current.glassTheme
-        val island = Modifier.background(Color(0xFF20242B).copy(alpha = if (glass) 0.91f else 1f), shape)
-            .border(0.8.dp, Color.White.copy(alpha = 0.26f), shape)
+        val island = Modifier.smoked(shape)
         Row(Modifier.height(50.dp).then(island).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { actions.openDownloads() }, Modifier.size(44.dp).background(Color(0xFF465968), androidx.compose.foundation.shape.CircleShape)) { Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Downloads", Modifier.size(23.dp), tint = androidx.compose.ui.graphics.Color.White) }
             IconButton(onClick = { actions.moveChannels() }, Modifier.size(44.dp)) { Icon(Icons.Outlined.QrCodeScanner, "Move channels by QR code", Modifier.size(22.dp), tint = Color.White) }
@@ -260,7 +258,7 @@ fun BackTopBar(title: String, subtitle: String? = null, actions: @Composable Row
         Modifier.fillMaxWidth().statusBarsPadding().height(62.dp).padding(start = 16.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = { app.back() }, Modifier.size(48.dp).capsule()) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
+        IconButton(onClick = { app.back() }, Modifier.size(48.dp).smoked(androidx.compose.foundation.shape.CircleShape)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Color.White) }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(title, style = if (subtitle == null) MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.7).sp) else MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)

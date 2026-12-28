@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.settings
 
+import com.streamtube.app.ui.components.smoked
 import com.streamtube.app.ui.screens.tv.tvGlass
 import com.streamtube.app.ui.components.capsule
 import com.streamtube.app.ui.showChooser
@@ -1294,8 +1295,7 @@ private fun sectionTitle(key: String) = when (key) {
 }
 @Composable
 private fun IconTile(cat: SettingsCategory) {
-    val tint = Color(0xFF303A44)
-    Box(Modifier.size(36.dp).background(tint, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(36.dp).smoked(RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
         Icon(cat.icon, null, Modifier.size(21.dp), tint = Color.White)
     }
 }
@@ -1430,7 +1430,7 @@ private fun AccountEntry(env: SettingsEnv) {
         onClick = { env.actions.openAccount() },
         leading = {
             if (account?.avatar != null) com.streamtube.app.ui.components.Avatar(account?.avatar, 40.dp)
-            else Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF303A44)), contentAlignment = Alignment.Center) {
+            else Box(Modifier.size(40.dp).clip(CircleShape).smoked(CircleShape), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.AccountCircle, null, tint = Color.White, modifier = Modifier.size(22.dp))
             }
         },

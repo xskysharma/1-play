@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.settings
 
+import com.streamtube.app.ui.components.smoked
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -194,8 +195,8 @@ private fun ToggleRow(p: PrefItem.Toggle) {
 internal fun PrefIcon(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     // Neutral glass: the accent is kept for what is switched on or chosen.
     val plain = tint == MaterialTheme.colorScheme.onSurfaceVariant
-    Box(Modifier.size(38.dp).capsule(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-        Icon(icon, null, Modifier.size(21.dp), tint = if (plain) MaterialTheme.colorScheme.onSurface else tint)
+    Box(Modifier.size(38.dp).smoked(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(21.dp), tint = if (plain) Color.White else Color(0xFFFFA8A8))
     }
 }
 

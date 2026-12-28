@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.downloads
 
+import com.streamtube.app.ui.components.smoked
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusRestorer
 import com.streamtube.app.ui.showChooser
@@ -234,7 +235,7 @@ fun DownloadsScreen() {
                 }
                 else -> BackTopBar("Downloads") {
                     if (!all.isNullOrEmpty()) IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, "Search downloads") }
-                    IconButton(onClick = { addLink = true }, modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(16.dp))) { Icon(Icons.Rounded.AddLink, "Download from a link") }
+                    IconButton(onClick = { addLink = true }, modifier = Modifier.smoked(RoundedCornerShape(16.dp))) { Icon(Icons.Rounded.AddLink, "Download from a link", tint = Color.White) }
                 }
             }
         }
@@ -245,7 +246,7 @@ fun DownloadsScreen() {
             Box(Modifier.fillMaxWidth().padding(top = if (com.streamtube.app.ui.LocalTelevision.current) 0.dp else 18.dp), contentAlignment = Alignment.Center) {
                 if (all.isEmpty()) Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(68.dp).clip(RoundedCornerShape(19.dp))
-                        .background(Brush.verticalGradient(listOf(Color(0xFF455361), Color(0xFF20242B)))),
+                        .smoked(RoundedCornerShape(19.dp)),
                         contentAlignment = Alignment.Center) {
                         Icon(com.streamtube.app.ui.icons.AppIcons.Download, null, Modifier.size(36.dp), tint = Color.White)
                     }

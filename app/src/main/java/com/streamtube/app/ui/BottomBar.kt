@@ -1,5 +1,6 @@
 package com.streamtube.app.ui
 
+import com.streamtube.app.ui.components.smoked
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -211,9 +212,7 @@ private fun Lens(label: String, enabled: Boolean, onClick: () -> Unit, onHold: (
     val source = remember { MutableInteractionSource() }
     Box(
         Modifier.size(SeekSize).pressScale(source, 0.93f).shadow(5.dp, CircleShape)
-            .background(Color(0xFF242B33).copy(alpha = if (LocalSettings.current.glassTheme) 0.94f else 1f), CircleShape)
-            .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
-            .then(if (LocalSettings.current.glassTheme) Modifier.faceted(CircleShape) else Modifier).focusRing()
+            .smoked(CircleShape).focusRing()
             .combinedClickable(interactionSource = source, indication = androidx.compose.material3.ripple(), role = Role.Button, enabled = enabled, onLongClick = onHold, onLongClickLabel = if (onHold != null) "Search by voice" else null, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,

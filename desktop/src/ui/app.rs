@@ -4932,8 +4932,6 @@ impl AppView {
                 div()
                     .flex()
                     .w_full()
-                    .max_w(px(if small { 414. } else { 584. }))
-                    .h(px(if small { 54. } else { liquid::BAR_HEIGHT }))
                     .gap_2()
                     .child(p.float(div().id("bottom-bar").occlude().flex().flex_1().min_w_0().h_full().p(px(5.)).rounded(round)).bg(smoke).border_color(white().opacity(0.32)).child(row))
                     .child(
@@ -4945,7 +4943,10 @@ impl AppView {
                                     .on_click(cx.listener(|this, _, window, cx| this.focus_search(window, cx))),
                             )
                             .child(div().id("b-voice").flex().items_center().justify_center().rounded_full().cursor_pointer().hover(|s| s.bg(white().opacity(0.12))).child(icon("mic-wave").text_color(white())).size(px(48.)).rounded_full().on_click(|_, window, cx| window.defer(cx, open_voice))),
-                    ),
+                    )
+                    .with_spring("dock-compact", side::spring(if small { 1. } else { 0. }, 0.004), |d, k| {
+                        d.max_w(px(584. - 170. * k)).h(px(liquid::BAR_HEIGHT - 12. * k))
+                    }),
             ),
         )
         .into_any_element()
