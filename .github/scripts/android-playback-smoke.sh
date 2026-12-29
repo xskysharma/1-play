@@ -88,13 +88,43 @@ adb shell svc wifi disable
 if [[ "$device" == phone ]]; then
   adb shell svc data disable
 else
-  # Android TV images need not expose a telephony service. Do not invoke svc data
-  # on TV; the verified default-route check below is the same strict gate.
-  echo 'TV: no cellular data command required'
+  # Android TV may retain an Ethernet default network in airplane mode. This
+  # operation is restricted to the disposable local emulator, never real TV hardware.
+  # The host adb transport uses the emulator's virtual control channel, not its guest Ethernet.
+  [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+  timeout 20 adb root
+  timeout 30 adb wait-for-device
+  if [[ "$(timeout 10 adb shell id -u | tr -d '\r')" != 0 ]]; then
+    echo 'Cannot disable TV Ethernet: this emulator image does not support adb root' >&2
+    exit 1
+  fi
+  timeout 10 adb shell ip -o link show | tr -d '\r' | tee "$work/tv-links.txt"
+  # Only conventional Ethernet interface names; never disable loopback, virtual
+  # control transports, or arbitrary interfaces.
+  mapfile -t ethernet < <(awk -F ': ' '{print $2}' "$work/tv-links.txt" | cut -d@ -f1 | grep -E '^(eth[0-9]+|en[a-zA-Z0-9]+)$' || true)
+  for iface in "${ethernet[@]}"; do
+    echo "Disabling guest Ethernet interface: $iface"
+    timeout 10 adb shell ip link set dev "$iface" down
+  done
+  timeout 10 adb shell ip -o link show
+  timeout 20 adb unroot
+  timeout 30 adb wait-for-device
 fi
 sleep 3
-adb shell dumpsys connectivity | tr -d '\r' > "$work/connectivity.txt"
-grep -Ei 'Active default network: (none|null)' "$work/connectivity.txt" >/dev/null || { echo 'Could not verify emulator has no active network' >&2; exit 1; }
+# Link and ConnectivityService state changes are asynchronous. Wait a bounded
+# interval for the strict offline assertion before any synthetic URI is opened.
+for _ in $(seq 1 20); do
+  timeout 10 adb shell dumpsys connectivity | tr -d '\r' > "$work/connectivity.txt"
+  if grep -Eiq 'Active default network: (none|null)[[:space:]]*$' "$work/connectivity.txt"; then break; fi
+  sleep 1
+done
+if ! grep -Eiq 'Active default network: (none|null)[[:space:]]*$' "$work/connectivity.txt"; then
+  echo 'Could not verify emulator has no active network; refusing to open synthetic media URI' >&2
+  grep -Ei 'Active default network|TRANSPORT_ETHERNET|Transports:.*ETHERNET' "$work/connectivity.txt" | head -n 30 || true
+  timeout 10 adb shell ip -o link show || true
+  timeout 10 adb shell ip route show || true
+  exit 1
+fi
 adb shell settings get global airplane_mode_on | tr -d '\r' | grep -qx 1
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard

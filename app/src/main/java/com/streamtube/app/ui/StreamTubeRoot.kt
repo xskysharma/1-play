@@ -598,24 +598,27 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 dockByBack = true
                 return runCatching { dockFocus.requestFocus() }.getOrDefault(false).also { if (!it) dockByBack = false }
             }
+            // A fresh directional press after entering a page cancels any
+            // pending focus retries. A slow feed must not steal the remote.
+            var walking by remember { mutableStateOf(false) }
+            val coveredNow by androidx.compose.runtime.rememberUpdatedState(covered)
             suspend fun intoPage() {
                 // A page that is still loading has nowhere to go yet.
                 repeat(24) {
-                    if (inPage) return
+                    if (inPage || walking || coveredNow) return
                     runCatching { pageFocus.requestFocus() }
                     androidx.compose.runtime.withFrameNanos { }
-                    if (inPage) return
+                    if (inPage || walking || coveredNow) return
                     kotlinx.coroutines.delay(65)
                 }
-                // An empty page has no place for the remote at all.
-                if (!inPage && !covered) runCatching { menuFocus.requestFocus() }
+                // An empty page has no place for the remote at all. Do not
+                // change its menu selection after the user has moved on.
+                if (!inPage && !coveredNow && !walking) runCatching { menuFocus.requestFocus() }
             }
             // The panel of an update that is on its way: up from the menu.
             val updateFocus = remember { androidx.compose.ui.focus.FocusRequester() }
             var onUpdate by remember { mutableStateOf(false) }
             fun toUpdate() = runCatching { updateFocus.requestFocus() }.getOrDefault(false)
-            // Somebody who walks along the menu while Home still loads keeps the remote.
-            var walking by remember { mutableStateOf(false) }
             LaunchedEffect(enter, backStack?.id) { walking = false; if (enter > 0 && television && (inMenu || onDock || onUpdate) && !covered) intoPage() }
             // One set for the bar and the side menu, so a download that ended isn't forgotten while a video covers them.
             val transfers = if (television) com.streamtube.app.ui.screens.tv.rememberTvTransfers() else null
@@ -643,6 +646,9 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             // The last step of Back on a TV: up to the menu, then a question, and only then out of the app.
             var leaving by remember { mutableStateOf(false) }
             LaunchedEffect(leaving) { if (leaving) { kotlinx.coroutines.delay(2_600); leaving = false } }
+            // A Back confirmation belongs only to its original menu/context.
+            // A route, player or focus change invalidates that confirmation.
+            if (television) LaunchedEffect(backStack?.id, covered, inMenu) { leaving = false }
             androidx.activity.compose.BackHandler(television && !leaving) {
                 if (toDock()) return@BackHandler
                 if (inMenu || !runCatching { menuFocus.requestFocus() }.getOrDefault(false)) { leaving = true; actions.toast("Press Back again to close 1-play") }
@@ -657,7 +663,14 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             // A TV's pages lie on a soft wallpaper in the accent's colours, so its glass has something to show.
             val lit = if (wall != null) Modifier.wallpaper(wall) else Modifier
             // Nothing on a TV is blurred: recording the whole page for it is more than a small box can do each frame.
-            Box(Modifier.fillMaxSize().then(if (television) Modifier.onFocusChanged { held = it.hasFocus } else Modifier).then(if (settings.glassTheme && !television && panels.intValue > 0) Modifier.hazeSource(behindGlass) else Modifier).background(MaterialTheme.colorScheme.background).then(lit)) {
+            Box(Modifier.fillMaxSize().then(if (television) Modifier.onFocusChanged { held = it.hasFocus }.onPreviewKeyEvent {
+                val key = it.nativeKeyEvent
+                // A new action disarms the exit prompt before it can carry
+                // into another menu item or a newly opened page.
+                if (leaving && key.action == android.view.KeyEvent.ACTION_DOWN &&
+                    key.keyCode != android.view.KeyEvent.KEYCODE_BACK && key.keyCode != android.view.KeyEvent.KEYCODE_ESCAPE) leaving = false
+                false
+            } else Modifier).then(if (settings.glassTheme && !television && panels.intValue > 0) Modifier.hazeSource(behindGlass) else Modifier).background(MaterialTheme.colorScheme.background).then(lit)) {
                 // With the glass bar each page ends at the screen's edge: lists leave room at their end
                 // (LocalBarInset), and pages that aren't lists stop above the bar. Shorts is black in either
                 // theme, so the strip around its bar is too.
@@ -727,7 +740,14 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     val news by container.notices.unread.collectAsState(0)
                     // Each entry opens the page it names. Restoring what was last open above it would bring Downloads back for Home.
                     fun go(route: Any) { if (dest?.hasRoute(route::class) == true) enter++ else nav.navigate(route) { popUpTo(nav.graph.findStartDestination().id); launchSingleTop = true } }
-                    val walks = Modifier.onPreviewKeyEvent { if (it.nativeKeyEvent.keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_RIGHT) walking = true; false }
+                    val walks = Modifier.onPreviewKeyEvent {
+                        val key = it.nativeKeyEvent
+                        // Do not treat release/repeat of the original entry
+                        // press as a decision to stay in the menu.
+                        if (key.action == android.view.KeyEvent.ACTION_DOWN && key.repeatCount == 0 &&
+                            key.keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_RIGHT) walking = true
+                        false
+                    }
                     if (barOnTop) {
                         fun place(key: String, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, open: () -> Unit) = com.streamtube.app.ui.screens.tv.TvPlace(key, label, icon, open)
                         com.streamtube.app.ui.screens.tv.TvBar(

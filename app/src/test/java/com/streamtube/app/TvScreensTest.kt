@@ -245,6 +245,37 @@ class TvScreensTest {
         } finally { runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.hideShortsNavButton, false) } }
     }
 
+    /** A new remote direction cancels the double-Back exit confirmation. */
+    @Test fun backExitConfirmationDoesNotSurviveMenuMovement() {
+        val prefs = com.streamtube.app.data.prefs.K
+        val oldMenu = c.settings.current.tvMenu
+        val oldShorts = c.settings.current.hideShortsNavButton
+        runBlocking {
+            c.settings.set(prefs.tvMenu, "top")
+            c.settings.set(prefs.hideShortsNavButton, false)
+        }
+        try {
+            seedContinueWatching()
+            show()
+            compose.onNode(hasContentDescription("Home") and androidx.compose.ui.test.hasClickAction())
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+            settle(250)
+            assertTrue("Home owns the remote", focused("Home"))
+            back(200) // Arm the exit confirmation without leaving the Activity.
+            assertFalse(compose.activity.isFinishing)
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            assertTrue("the user moved to another item: ${remoteOn()}", focused("Shorts"))
+            back(200) // This is a fresh Back, not the second half of the old prompt.
+            assertFalse("Moving in the menu disarms exit", compose.activity.isFinishing)
+            assertTrue("the remote stays on the menu: ${remoteOn()}", focused("Shorts"))
+        } finally {
+            runBlocking {
+                c.settings.set(prefs.tvMenu, oldMenu)
+                c.settings.set(prefs.hideShortsNavButton, oldShorts)
+            }
+        }
+    }
+
     @Test fun menuAtTheSide() {
         runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.tvMenu, "side"); videos.forEachIndexed { i, v -> c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis() - i * 1000, positionMs = 90_000)) } }
         try {
