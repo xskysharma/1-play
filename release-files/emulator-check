@@ -4,7 +4,21 @@ set -euo pipefail
 sdk=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 export PATH=$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
 phase="checking release packages"
-trap 'rc=$?; if ((rc)); then echo "::error::Failed during $phase. $device image ${image:-none}"; fi; adb emu kill >/dev/null 2>&1 || true' EXIT
+diagnose() {
+  rc=$?
+  trap - EXIT
+  set +e
+  if ((rc)); then
+    echo "::error::Failed during $phase on $device, image ${image:-none}"
+    if [[ -f boot.log ]]; then
+      grep -Ei "ERROR|WARN|fatal|panic|abort|not found" boot.log |tail -8|cut -c 1-240 |while read -r line; do echo "::warning::boot $line"; done
+      tail -8 boot.log|cut -c1-160|while read -r line;do echo "::warning::last $line";done
+    fi
+  fi
+  timeout 10 adb emu kill >/dev/null 2>&1
+  exit "$rc"
+}
+trap diagnose EXIT
 if [[ "$device" == phone ]]; then
   pkg=app.bbmtube.player; old=1-play-3.0.8.apk; new=1-play-3.0.9.apk
   prev=7870f1c36e44006279cd0e6d3616d42e15664ecb01dfe5853fab18c4314364a8
@@ -25,19 +39,30 @@ verify "$old" 308 3.0.8
 verify "$new" 309 3.0.9
 phase="installing emulator"
 sudo chmod 666 /dev/kvm
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+export ANDROID_EMULATOR_HOME="$HOME/.android"
+mkdir -p "$ANDROID_AVD_HOME"
 image='system-images;android-34;google_apis;x86_64'
 if [[ $device = tv ]]; then
   sdkmanager --list >available
-  tv=$(awk -F'|' '{gsub(/ /,"",$1);print $1}' available |grep -E '^system-images;android-(3[0-5]);android-tv;x86_64$'|sort -Vr|head -1 || true)
-  if [[ -n "$tv" ]]; then image=$tv; fi
+  tv=$(grep -Eo 'system-images;android-[0-9]+;(android-tv|google-tv);x86_64' available |sort -Vru || true)
+  echo "::notice::TV systems $(echo "$tv"|tr '\n' ' ')"
+  target=$(echo "$tv" |grep -E 'android-(3[0-5]);android-tv;' |head -1 || true)
+  if [[ -n "$target" ]]; then image=$target; fi
 fi
 echo "::notice::Testing $device on $image"
 sdkmanager --install "emulator" "$image" >/dev/null
-echo no | avdmanager create avd -f -n upgrade -k "$image"
-phase="booting"
-emulator @upgrade -writable-system -no-snapshot -no-boot-anim -no-audio -no-window -gpu swiftshader_indirect -accel on -memory 3072 -cores 2 >boot.log 2>&1 &
+echo no | avdmanager create avd -f -n verify309 -k "$image"
+phase="booting the emulator"
+adb start-server
+"$ANDROID_HOME/emulator/emulator" -avd verify309 -no-snapshot -no-boot-anim -noaudio -no-window -no-metrics -gpu swiftshader -accel on -memory 3072 -cores 2 -camera-back none -camera-front none -port 5554 >boot.log 2>&1 &
 pid=$!
-timeout 120 adb wait-for-device
+for i in {1..70};do
+  kill -0 "$pid"
+  if adb devices |grep -qE 'emulator-5554[[:space:]]+device';then break;fi
+  sleep 2
+done
+adb devices|grep -E 'emulator-5554[[:space:]]+device'
 for i in {1..100}; do
   if [[ "$(adb shell getprop sys.boot_completed|tr -d '\r')" == "1" ]]; then break; fi
   kill -0 "$pid"
@@ -55,11 +80,11 @@ abi=$(adb shell getprop ro.product.cpu.abilist)
 echo "::notice::Supported ABIs $abi"
 export pkg
 phase="installing the published 3.0.8 APK ($abi)"
-adb install -g "$old"
+adb install -g "$old" | tee output || { echo "::error::$(tail -1 output)"; exit 1; }
 phase="starting 3.0.8 and seeding synthetic user records"
-python3 release-files/fixture.py seed
+python3 release-files/fixture.py seed 2>seed.log || { echo "::error::$(tail -1 seed.log)"; exit 1; }
 phase="installing 3.0.9 in place with adb install -r"
 adb install -r "$new"
 phase="checking 3.0.9 package identity and user data after restart"
-python3 release-files/fixture.py verify
+python3 release-files/fixture.py verify 2>verify.log || { echo "::error::$(tail -1 verify.log)"; exit 1; }
 echo "::notice::$pkg 3.0.8 to 3.0.9 passed. UID, settings, playlist, subscription, history entry and position retained."
