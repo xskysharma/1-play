@@ -249,7 +249,20 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
     androidx.activity.compose.BackHandler(state.autoplayIn > 0) { manager.cancelAutoplay() }
     androidx.activity.compose.BackHandler(quick && inQuick && panel == null) { takeRemoteTo(timeline.takeIf { railed } ?: mainButton) }
     androidx.activity.compose.BackHandler(scrubbing) { dropped[0] = true; dropScrub() }
-    val next = remember(state.queue, state.queueIndex, state.details) { upNextList(state) }
+    val showMore = prefs.shows(PlayerShortcut.More)
+    val next = remember(state.queue, state.queueIndex, state.details, showMore) {
+        if (showMore) upNextList(state) else emptyList()
+    }
+    // Optional buttons use the same preferences as the phone/tablet.
+    // Play, settings, Home and Stop are always present; remote transport
+    // keys remain independent of which visual shortcuts have been chosen.
+    val showSkip = prefs.shows(PlayerShortcut.Skip)
+    val showSpeed = !live && prefs.shows(PlayerShortcut.Speed)
+    val showCaptions = state.captions.isNotEmpty() && prefs.shows(PlayerShortcut.Captions)
+    val showComments = !prefs.hideComments && prefs.shows(PlayerShortcut.Comments)
+    val tvTools = prefs.orderedTopShortcuts().filter {
+        (it == PlayerShortcut.Speed && showSpeed) || (it == PlayerShortcut.Captions && showCaptions)
+    }
 
     BoxWithConstraints(modifier.fillMaxSize().onFocusChanged { held = it.hasFocus }.focusProperties { onExit = { if (panel == null) cancelFocusChange() } }.focusGroup().focusRequester(picture).onPreviewKeyEvent { event ->
         val key = event.nativeKeyEvent
@@ -334,10 +347,12 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(Format.meta(state.current?.channelName, state.queueTitle), Modifier.weight(1f, fill = false), color = Color.White.copy(alpha = 0.84f), fontSize = 16.sp, lineHeight = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val hasPicture = !state.audioOnly && state.error == null
-                        PlayingResolution(state.playingQuality, state.renderedSize, !hasPicture,
-                            modifier = Modifier.padding(start = 12.dp), television = true, automatic = state.selectedQuality == 0)
-                        if (hasPicture && state.selectedQuality > 0 && state.playingQuality != state.selectedQuality)
-                            Text("${QualityBadges.name(state.selectedQuality)?.takeIf { state.selectedQuality >= 2000 } ?: "${state.selectedQuality}p"} chosen", Modifier.padding(start = 10.dp), color = Color.White.copy(alpha = 0.84f), fontSize = 13.sp, maxLines = 1, softWrap = false)
+                        if (prefs.shows(PlayerShortcut.Quality)) {
+                            PlayingResolution(state.playingQuality, state.renderedSize, !hasPicture,
+                                modifier = Modifier.padding(start = 12.dp), television = true, automatic = state.selectedQuality == 0)
+                            if (hasPicture && state.selectedQuality > 0 && state.playingQuality != state.selectedQuality)
+                                Text("${QualityBadges.name(state.selectedQuality)?.takeIf { state.selectedQuality >= 2000 } ?: "${state.selectedQuality}p"} chosen", Modifier.padding(start = 10.dp), color = Color.White.copy(alpha = 0.84f), fontSize = 13.sp, maxLines = 1, softWrap = false)
+                        }
                     }
                 }
                 TvClock(Modifier.padding(start = 24.dp, top = 5.dp), Color.White.copy(alpha = 0.84f))
@@ -368,9 +383,14 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                 // The buttons take a little of the edge's room too, and are as large as all of them together allow.
                 val side = gutter - 16.dp
                 val room = maxWidth - side * 2
-                val ahead = state.hasNext || state.loading
-                val count = 5 + listOf(state.hasPrevious, ahead, state.captions.isNotEmpty(), !live, !prefs.hideComments, onWindow != null).count { it }
-                val rest = 72.dp + 4.dp * (count - 4) + (if (behind) 220.dp else 0.dp) + (if (followed != null) (if (followed) 120.dp else 112.dp) + 61.dp else 0.dp)
+                val previous = showSkip && state.hasPrevious
+                val ahead = showSkip && (state.hasNext || state.loading)
+                val window = onWindow?.takeIf { prefs.shows(PlayerShortcut.Pip) }
+                val count = 5 + listOf(previous, ahead, showCaptions, showSpeed, showComments, window != null).count { it }
+                // Speed carries a compact value (1× / 1.25×), rather than only
+                // a tooltip. Reserve room before calculating the other buttons.
+                val rest = 72.dp + 4.dp * (count - 4) + (if (showSpeed) 48.dp else 0.dp) +
+                    (if (behind) 220.dp else 0.dp) + (if (followed != null) (if (followed) 120.dp else 112.dp) + 61.dp else 0.dp)
                 val size = ((room - rest - if (followed != null) 104.dp else 0.dp) / count).coerceIn(44.dp, 52.dp)
                 Row(
                     Modifier.padding(horizontal = side).fillMaxWidth().onFocusChanged { onButtons = it.hasFocus; if (it.hasFocus) lower = true }.focusRestorer(mainButton).focusGroup().fits(),
@@ -378,7 +398,7 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                 ) {
                     // What plays.
                     TvPane {
-                        if (state.hasPrevious) TvRound(Icons.Rounded.SkipPrevious, "Previous video", size = size) { manager.previous() }
+                        if (previous) TvRound(Icons.Rounded.SkipPrevious, "Previous video", size = size) { manager.previous() }
                         TvRound(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", Modifier.focusRequester(mainButton), on = true, size = size) { manager.togglePlay() }
                         // While the next video loads nothing is known to follow it yet: the button keeps its place, and the remote.
                         if (ahead) TvRound(Icons.Rounded.SkipNext, "Next video", size = size) { manager.next() }
@@ -393,9 +413,17 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                     }
                     // How it plays.
                     TvPane {
-                        TvRound(Icons.Rounded.Tune, "Quality and settings", size = size) { settings() }
-                        if (!live) TvRound(Icons.Rounded.Speed, "Speed ${Format.speed(state.speed)}", on = state.speed != 1f, size = size) { manager.setSpeed(nextSpeed(state.speed)) }
-                        if (state.captions.isNotEmpty()) TvRound(Icons.Rounded.ClosedCaption, "Captions ${if (state.selectedCaption != null) "on" else "off"}", on = state.selectedCaption != null, size = size) { captions() }
+                        TvRound(Icons.Rounded.Tune, if (prefs.shows(PlayerShortcut.Quality)) "Quality and settings" else "Player settings", size = size) { settings() }
+                        for (tool in tvTools) key(tool.key) {
+                            when (tool) {
+                                PlayerShortcut.Speed -> TvRound(Icons.Rounded.Speed, "Speed ${Format.speed(state.speed)}",
+                                    named = true, visibleLabel = Format.speed(state.speed).replace('x', '×'),
+                                    on = state.speed != 1f, size = size) { manager.setSpeed(nextSpeed(state.speed)) }
+                                PlayerShortcut.Captions -> TvRound(Icons.Rounded.ClosedCaption, "Captions ${if (state.selectedCaption != null) "on" else "off"}",
+                                    on = state.selectedCaption != null, size = size) { captions() }
+                                else -> Unit
+                            }
+                        }
                     }
                     // Whose it is.
                     if (followed != null) TvPane {
@@ -409,12 +437,12 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                     }
                     // What there is to read.
                     TvPane {
-                        if (!prefs.hideComments) TvRound(Icons.Rounded.Forum, if (live) "Live chat" else "Comments", size = size) { onPanel(if (live) WatchPanel.LiveChat else WatchPanel.Comments) }
+                        if (showComments) TvRound(Icons.Rounded.Forum, if (live) "Live chat" else "Comments", size = size) { onPanel(if (live) WatchPanel.LiveChat else WatchPanel.Comments) }
                         TvRound(Icons.Rounded.Info, "Details", size = size) { onPanel(WatchPanel.Description) }
                     }
                     // Where to go from here.
                     TvPane {
-                        if (onWindow != null) TvRound(Icons.Rounded.PictureInPictureAlt, "Small window over other apps", size = size, onClick = onWindow)
+                        if (window != null) TvRound(Icons.Rounded.PictureInPictureAlt, "Small window over other apps", size = size, onClick = window)
                         TvRound(Icons.Rounded.Home, "Home, the video goes on below", size = size) { actions.goHome() }
                         TvRound(Icons.Rounded.Stop, "Stop", size = size, onClick = onStop)
                     }
@@ -590,10 +618,28 @@ private fun TvQuickRow(manager: PlayerManager, state: PlayerState, live: Boolean
                        settings: () -> Unit, captions: () -> Unit, modifier: Modifier) {
     val chapters = if (live) emptyList() else state.details?.chapters.orEmpty()
     if (chapters.isEmpty()) {
+        val prefs = LocalSettings.current
         Row(modifier.focusGroup().padding(start = gutter, end = gutter, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TvRound(Icons.Rounded.Tune, "Quality" + if (state.playingQuality > 0) "  ${state.playingQuality}p" else "", Modifier.focusRequester(focus), named = true, grows = false, onClick = settings)
-            if (!live) TvRound(Icons.Rounded.Speed, "Speed  " + Format.speed(state.speed), named = true, grows = false, on = state.speed != 1f) { manager.setSpeed(nextSpeed(state.speed)) }
-            if (state.captions.isNotEmpty()) TvRound(Icons.Rounded.ClosedCaption, "Captions  " + (state.captions.firstOrNull { it.id == state.selectedCaption }?.label ?: "Off"), named = true, grows = false, on = state.selectedCaption != null, onClick = captions)
+            val qualityLabel = if (prefs.shows(PlayerShortcut.Quality)) {
+                "Quality" + (if (state.playingQuality > 0) "  ${state.playingQuality}p" else "")
+            } else "Player settings"
+            // Always a focusable entry, even if every optional control is hidden.
+            TvRound(Icons.Rounded.Tune, qualityLabel, Modifier.focusRequester(focus), named = true, grows = false, onClick = settings)
+            for (tool in prefs.orderedTopShortcuts()) key(tool.key) {
+                when (tool) {
+                    PlayerShortcut.Speed -> {
+                        if (!live && prefs.shows(tool))
+                            TvRound(Icons.Rounded.Speed, "Speed  " + Format.speed(state.speed), named = true, grows = false, on = state.speed != 1f) { manager.setSpeed(nextSpeed(state.speed)) }
+                        Unit
+                    }
+                    PlayerShortcut.Captions -> {
+                        if (state.captions.isNotEmpty() && prefs.shows(tool))
+                            TvRound(Icons.Rounded.ClosedCaption, "Captions  " + (state.captions.firstOrNull { it.id == state.selectedCaption }?.label ?: "Off"), named = true, grows = false, on = state.selectedCaption != null, onClick = captions)
+                        Unit
+                    }
+                    else -> Unit
+                }
+            }
         }
         return
     }

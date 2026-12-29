@@ -329,8 +329,10 @@ class ScreenSizesTest {
     @Test @Config(qualifiers = "w874dp-h402dp-land-420dpi") fun watchShortcuts() {
         val key = com.streamtube.app.data.prefs.K.hiddenPlayerControls
         val original = c.settings.current.hiddenPlayerControls
+        val orderKey = com.streamtube.app.data.prefs.K.playerToolbarOrder
+        val originalOrder = c.settings.current.playerToolbarOrder
         try {
-            runBlocking { c.settings.set(key, emptySet()) }
+            runBlocking { c.settings.resetPlayerControls() }
             playing(audioOnly = false)
             show("shortcuts")
             compose.onNodeWithContentDescription("Playback speed").assertIsDisplayed().performClick()
@@ -344,6 +346,11 @@ class ScreenSizesTest {
             compose.mainClock.advanceTimeBy(1_200)
             settle(500)
             shotTop("customize")
+            compose.onNodeWithContentDescription("Move Playback speed earlier").performScrollTo().performClick()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                settle(100)
+                c.settings.current.playerToolbarOrder.contains("speed,headphones")
+            }
             val speedSwitch = androidx.compose.ui.test.hasText("Playback speed") and androidx.compose.ui.test.isToggleable()
             compose.onNode(speedSwitch).performScrollTo().performClick()
             compose.waitUntil(timeoutMillis = 5_000) {
@@ -358,11 +365,33 @@ class ScreenSizesTest {
             } finally { compose.mainClock.autoAdvance = false }
             compose.waitUntil(timeoutMillis = 5_000) {
                 settle(100)
-                c.settings.current.hiddenPlayerControls.isEmpty() &&
+                c.settings.current.hiddenPlayerControls.isEmpty() && c.settings.current.playerToolbarOrder.isEmpty() &&
                     compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Playback speed")).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithContentDescription("Playback speed").assertExists()
-        } finally { runBlocking { c.settings.set(key, original) } }
+        } finally { runBlocking { c.settings.set(key, original); c.settings.set(orderKey, originalOrder) } }
+    }
+    @Test @Config(qualifiers = "w230dp-h450dp-port-night-xxhdpi") fun narrowPlayerKeepsDirectSpeedAndSettings() {
+        val key = com.streamtube.app.data.prefs.K.hiddenPlayerControls
+        val orderKey = com.streamtube.app.data.prefs.K.playerToolbarOrder
+        val original = c.settings.current.hiddenPlayerControls
+        val originalOrder = c.settings.current.playerToolbarOrder
+        try {
+            runBlocking { c.settings.resetPlayerControls() }
+            playing(audioOnly = false)
+            show("watch_narrow")
+            compose.onNodeWithContentDescription("Playback speed").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Settings").assertIsDisplayed()
+            runBlocking {
+                c.settings.set(key, com.streamtube.app.ui.screens.watch.PlayerShortcut.entries.map { it.key }.toSet())
+            }
+            compose.waitUntil(timeoutMillis = 5_000) {
+                settle(100)
+                compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Playback speed")).fetchSemanticsNodes().isEmpty()
+            }
+            compose.onNodeWithContentDescription("Settings").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Play").assertIsDisplayed()
+        } finally { runBlocking { c.settings.set(key, original); c.settings.set(orderKey, originalOrder) } }
     }
     @Test @Config(qualifiers = PHONE) fun updatesHaveTheirOwnPage() {
         show("updates_home", tap = "Settings")

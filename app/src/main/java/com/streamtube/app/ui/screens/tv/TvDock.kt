@@ -52,7 +52,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.streamtube.app.data.prefs.AppSettings
+import com.streamtube.app.ui.LocalSettings
 import com.streamtube.app.player.PlayerManager
+import com.streamtube.app.ui.screens.watch.PlayerShortcut
+import com.streamtube.app.ui.screens.watch.shows
 import com.streamtube.app.player.PlayerState
 import com.streamtube.app.player.Progress
 import com.streamtube.app.ui.theme.StreamTubeTheme
@@ -141,9 +144,10 @@ private fun DockTime(progress: State<Progress>, channel: String?, live: Boolean,
 
 @Composable
 private fun Buttons(manager: PlayerManager, state: PlayerState, focus: FocusRequester, open: () -> Unit, window: (() -> Unit)?, stop: () -> Unit, names: Boolean) {
+    val prefs = LocalSettings.current
     TvRound(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", Modifier.focusRequester(focus), names, names) { manager.togglePlay() }
     TvRound(Icons.Rounded.Fullscreen, "Full screen", named = names, grows = names, onClick = open)
-    if (state.hasNext) TvRound(Icons.Rounded.SkipNext, "Next", grows = names) { manager.next() }
-    if (window != null) TvRound(Icons.Rounded.PictureInPictureAlt, "Over other apps", grows = names, onClick = window)
+    if (state.hasNext && prefs.shows(PlayerShortcut.Skip)) TvRound(Icons.Rounded.SkipNext, "Next", grows = names) { manager.next() }
+    if (window != null && prefs.shows(PlayerShortcut.Pip)) TvRound(Icons.Rounded.PictureInPictureAlt, "Over other apps", grows = names, onClick = window)
     TvRound(Icons.Rounded.Stop, "Stop", named = names, grows = names, onClick = stop)
 }

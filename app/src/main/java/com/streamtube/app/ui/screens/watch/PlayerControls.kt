@@ -100,6 +100,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Offset
@@ -497,7 +498,8 @@ fun PlayerControls(
                 val edge = if (fullscreen) 0.42f else 0.26f
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black.copy(alpha = edge), 0.26f to Color.Transparent, 0.72f to Color.Transparent, 1f to Color.Black.copy(alpha = edge))))
                 // On compact screens a chapter can take the whole gap between the controls.
-                val showSpeed = !live && controlWidth >= 240.dp && settings.shows(PlayerShortcut.Speed)
+                val showPip = onPip != null && settings.shows(PlayerShortcut.Pip)
+                val showSpeed = !live && controlWidth >= (if (showPip) 220.dp else 180.dp) && settings.shows(PlayerShortcut.Speed)
                 val toolsWidth = controlWidth - if (showSpeed) 48.dp else 0.dp
                 val showQuality = settings.shows(PlayerShortcut.Quality)
                 val separateBadge = !fullscreen && low && (behind || chapter != null) && controlWidth < 430.dp
@@ -512,7 +514,7 @@ fun PlayerControls(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     GlassButton(Icons.Rounded.KeyboardArrowDown, "Minimise", 44.dp, bead = 32.dp) { if (fullscreen) onToggleFullscreen() else onCollapse() }
-                    if (onPip != null && settings.shows(PlayerShortcut.Pip)) {
+                    if (onPip != null && showPip) {
                         GlassButton(Icons.Rounded.PictureInPictureAlt, "Picture-in-picture", 48.dp, bead = 34.dp, onClick = onPip)
                     }
                     if (fullscreen && settings.showTitleInPlayer) {
@@ -530,41 +532,47 @@ fun PlayerControls(
                             modifier = Modifier.padding(end = 6.dp))
                     }
                     GlassStrip {
-                        if (!live && settings.shows(PlayerShortcut.Moment) && toolsWidth >= 300.dp) GlassButton(Icons.Rounded.Link, "Copy a link to this moment", if (fullscreen) 42.dp else 38.dp, glass = false, bead = 34.dp) {
-                            interaction++
-                            state.current?.let { appActions.copyMoment(it, manager.sharePositionMs(it)) }
-                        }
-                        if (!live && settings.shows(PlayerShortcut.Autoplay) && toolsWidth >= 480.dp) GlassButton(
-                            Icons.Rounded.AllInclusive, "Autoplay", if (fullscreen) 42.dp else 38.dp, glass = false, bead = 34.dp,
-                            tint = Color.White.copy(alpha = if (settings.autoplayNext) 1f else 0.4f),
-                        ) {
-                            interaction++
-                            val on = !settings.autoplayNext
-                            uiScope.launch { container.settings.set(com.streamtube.app.data.prefs.K.autoplayNext, on) }
-                            appActions.toast(if (on) "Autoplay is on" else "Autoplay is off")
-                        }
-                        if (settings.shows(PlayerShortcut.Captions) && toolsWidth >= 270.dp) GlassButton(
-                            if (state.selectedCaption != null) Icons.Filled.ClosedCaption else Icons.Outlined.ClosedCaptionOff, "Captions", if (fullscreen) 42.dp else 38.dp, glass = false, bead = 34.dp,
-                            tint = Color.White.copy(alpha = if (state.captions.isEmpty()) 0.4f else 1f),
-                        ) {
-                            interaction++
-                            when {
-                                state.captions.isEmpty() -> appActions.toast("Captions aren't available for this video")
-                                state.selectedCaption != null -> manager.selectCaption(null)
-                                else -> manager.selectCaption(state.captions.firstOrNull { it.language?.startsWith(java.util.Locale.getDefault().language) == true }?.id ?: state.captions.first().id)
-                            }
-                        }
-                        if (hostActivity != null && settings.shows(PlayerShortcut.Headphones) && toolsWidth >= 218.dp) {
-                            GlassButton(Icons.Rounded.Headphones, "Listen in background", if (fullscreen) 42.dp else 38.dp, glass = false, bead = 34.dp) {
-                                hostActivity.listenInBackground()
-                            }
-                        }
-                        if (showSpeed) {
-                            Box(Modifier.width(48.dp).height(40.dp)
-                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { interaction++; onOpenSpeed() }
-                                .semantics { contentDescription = "Playback speed" }, contentAlignment = Alignment.Center) {
-                                Text(Format.speed(state.speed).replace('x', '×'), color = Color.White,
-                                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                        for (shortcut in settings.orderedTopShortcuts()) {
+                            if (!settings.shows(shortcut)) continue
+                            when (shortcut) {
+                                PlayerShortcut.Moment -> if (!live && toolsWidth >= 300.dp) GlassButton(Icons.Rounded.Link, "Copy a link to this moment", if (fullscreen) 42.dp else 38.dp, glass = false, bead = 34.dp) {
+                                    interaction++
+                                    state.current?.let { appActions.copyMoment(it, manager.sharePositionMs(it)) }
+                                }
+                                PlayerShortcut.Autoplay -> if (!live && toolsWidth >= 480.dp) GlassButton(
+                                    Icons.Rounded.AllInclusive, "Autoplay", if (fullscreen) 42.dp else 38.dp, glass = false, bead = 34.dp,
+                                    tint = Color.White.copy(alpha = if (settings.autoplayNext) 1f else 0.4f),
+                                ) {
+                                    interaction++
+                                    val on = !settings.autoplayNext
+                                    uiScope.launch { container.settings.set(com.streamtube.app.data.prefs.K.autoplayNext, on) }
+                                    appActions.toast(if (on) "Autoplay is on" else "Autoplay is off")
+                                }
+                                PlayerShortcut.Captions -> if (toolsWidth >= 270.dp) GlassButton(
+                                    if (state.selectedCaption != null) Icons.Filled.ClosedCaption else Icons.Outlined.ClosedCaptionOff, "Captions", if (fullscreen) 42.dp else 38.dp, glass = false, bead = 34.dp,
+                                    tint = Color.White.copy(alpha = if (state.captions.isEmpty()) 0.4f else 1f),
+                                ) {
+                                    interaction++
+                                    when {
+                                        state.captions.isEmpty() -> appActions.toast("Captions aren't available for this video")
+                                        state.selectedCaption != null -> manager.selectCaption(null)
+                                        else -> manager.selectCaption(state.captions.firstOrNull { it.language?.startsWith(java.util.Locale.getDefault().language) == true }?.id ?: state.captions.first().id)
+                                    }
+                                }
+                                PlayerShortcut.Headphones -> if (hostActivity != null && toolsWidth >= 218.dp) {
+                                    GlassButton(Icons.Rounded.Headphones, "Listen in background", if (fullscreen) 42.dp else 38.dp, glass = false, bead = 34.dp) {
+                                        hostActivity.listenInBackground()
+                                    }
+                                }
+                                PlayerShortcut.Speed -> if (showSpeed) {
+                                    Box(Modifier.width(48.dp).height(48.dp)
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { interaction++; onOpenSpeed() }
+                                        .semantics { contentDescription = "Playback speed"; stateDescription = Format.speed(state.speed) }, contentAlignment = Alignment.Center) {
+                                        Text(Format.speed(state.speed).replace('x', '×'), color = Color.White,
+                                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                                    }
+                                }
+                                else -> Unit
                             }
                         }
                         GlassButton(Icons.Rounded.Tune, "Settings", if (fullscreen) 42.dp else 38.dp, glass = false, bead = 34.dp) { interaction++; onOpenSettings() }
@@ -811,8 +819,8 @@ private fun Chevrons(forward: Boolean) {
 /** Icons that share one slim pane; each can be touched well past it. */
 @Composable
 private fun GlassStrip(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) = Box(contentAlignment = Alignment.Center) {
-    Box(Modifier.matchParentSize().padding(vertical = 6.dp).videoGlass(CircleShape))
-    Row(Modifier.padding(horizontal = 4.dp).height(40.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+    Box(Modifier.matchParentSize().padding(vertical = 8.dp).videoGlass(CircleShape))
+    Row(Modifier.padding(horizontal = 4.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically, content = content)
 }
 
 @Composable
