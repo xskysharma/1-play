@@ -75,11 +75,23 @@ diagnostics() {
 }
 trap diagnostics EXIT
 adb install -r "$work/test.apk"
+# On the disposable phone emulator only, grant the app's known first-player
+# notification permission. Do not grant all permissions or change real devices.
+if [[ "$device" == phone && "$actual_sdk" -ge 33 ]]; then
+  adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
+  adb shell dumpsys package "$package" | grep -F 'android.permission.POST_NOTIFICATIONS: granted=true'
+fi
 # Keep this a missing-media route smoke: force the emulator offline BEFORE starting the app.
 # Fail closed rather than following a synthetic ID to any real remote video.
 adb shell cmd connectivity airplane-mode enable
 adb shell svc wifi disable
-adb shell svc data disable
+if [[ "$device" == phone ]]; then
+  adb shell svc data disable
+else
+  # Android TV images need not expose a telephony service. Do not invoke svc data
+  # on TV; the verified default-route check below is the same strict gate.
+  echo 'TV: no cellular data command required'
+fi
 sleep 3
 adb shell dumpsys connectivity | tr -d '\r' > "$work/connectivity.txt"
 grep -Ei 'Active default network: (none|null)' "$work/connectivity.txt" >/dev/null || { echo 'Could not verify emulator has no active network' >&2; exit 1; }
