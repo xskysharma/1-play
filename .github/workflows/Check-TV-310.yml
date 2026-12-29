@@ -1,0 +1,68 @@
+name: TV release diagnostics
+on:
+  push:
+    branches: [checks/android-tv-310]
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    name: Android ${{ matrix.device }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [Tv]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"'
+      - name: Compile and run unit tests
+        env:
+          DEVICE: ${{ matrix.device }}
+        run: |
+          set -euo pipefail
+          # Match the offline production suite. Live network probes depend on external services.
+          if [ "$DEVICE" = Phone ]; then
+            suite=(Release105Test AdaptiveTest WidgetsTest LiveRewindTest AppUpdaterTest ShortsDeckTest WindowSizeTest FloatingResizeTest TimeToSpareTest)
+          else
+            suite=(TelevisionTest TvScreensTest)
+          fi
+          args=()
+          for test in "${suite[@]}"; do args+=(--tests "*$test"); done
+          bash gradlew --no-daemon --max-workers=2 :app:assemble${DEVICE}Debug :app:test${DEVICE}DebugUnitTest "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/tv-check.log"
+
+      - name: Report failed tests
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree
+          import os
+          def show(text):
+              text = text.replace('%','%25').replace('\r','%0D').replace('\n','%0A')
+              print('::error title=Android TV::' + text[:1700])
+          failed = False
+          for file in Path("app/build/test-results/testTvDebugUnitTest").glob("TEST-*.xml"):
+              for case in ElementTree.parse(file).iter('testcase'):
+                  for issue in case:
+                      if issue.tag in ('failure', 'error'):
+                          failed = True
+                          first = next((line.strip() for line in (issue.text or '').splitlines() if 'TvScreensTest.kt:' in line), '')
+                          show(case.get('name') + ' ' + first + ' ' + issue.get('message', '')[:1200])
+          if not failed:
+              log = Path(os.environ['RUNNER_TEMP'])/'tv-check.log'
+              if log.is_file():
+                  for line in log.read_text(errors='replace').splitlines()[-65:]:
+                      if line.startswith(('Execution failed', 'FAILURE', 'e: ', '> ', 'Could not ', 'What went wrong', 'Process ')) and '://' not in line:
+                          show(line[:250])
+          PY
