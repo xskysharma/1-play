@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [fix/ota-banner-303, main, oneplay-300, release-215, v2.0.11, v2.0.12, v2.0.13, premium-cross-device-ui, customizable-player-controls, release/soft-310, release/recovery-311]
-    paths: ["app/**", "gradle/**", "*.kts", ".github/workflows/production.yml"]
+    paths: ["app/**", "gradle/**", "*.kts", ".github/workflows/production.yml", ".github/workflows/android-playback-smoke.yml", ".github/scripts/android-playback-smoke.sh", ".github/scripts/check-release-dex.py"]
 permissions:
   contents: read
 jobs:

@@ -45,6 +45,34 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Verify hardware acceleration and enable KVM access
+        run: |
+          set -euo pipefail
+          uname -a
+          id
+          if [[ ! -c /dev/kvm ]]; then
+            echo '::error::No KVM character device on this GitHub-hosted runner. Actual emulator tests require a KVM-enabled runner; no software fallback or skipped test counts as a pass.'
+            ls -l /dev/kvm 2>&1 || true
+            exit 1
+          fi
+          ls -l /dev/kvm
+          # This VM is disposable. The udev notification is asynchronous, so
+          # apply permissions directly after the device is confirmed present.
+          sudo chmod 0666 /dev/kvm
+          ls -l /dev/kvm
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            echo '::error::Runner still lacks read/write access to /dev/kvm after permission setup.'
+            exit 1
+          fi
+          # Opening the hardware device is stronger than checking only mode bits.
+          python3 - <<'PY'
+          import fcntl, os
+          with open('/dev/kvm', 'r+b', buffering=0) as kvm:
+              version = fcntl.ioctl(kvm.fileno(), 0xAE00, 0)  # Linux KVM_GET_API_VERSION
+              if version != 12:
+                  raise SystemExit(f'Unexpected KVM API version: {version}')
+              print(f'KVM character device opened successfully, API version {version}')
+          PY
       - name: Prepare SDK and non-minified release-mode smoke APK
         env:
           DEVICE: ${{ matrix.device }}
@@ -54,13 +82,6 @@ jobs:
           export PATH="$JAVA_HOME/bin:$PATH"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"
           bash .github/scripts/android-playback-smoke.sh prepare "$DEVICE"
-      - name: Enable KVM access
-        run: |
-          set -euo pipefail
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          test -r /dev/kvm && test -w /dev/kvm
       - name: Exercise installed release-mode APK on emulator
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
