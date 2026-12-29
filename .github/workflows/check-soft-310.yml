@@ -5,7 +5,7 @@ on:
     paths: [.github/workflows/check-soft-310.yml]
 permissions:
   actions: read
-  contents: write
+  contents: read
 concurrency: combined-oneplay-310
 jobs:
   verify:
@@ -22,63 +22,29 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: release-files
-      - name: Verify packages and signed manifest and stage only in the 3.0.10 draft
+      - name: Confirm all anonymous GitHub release downloads match the signed manifest
         run: |
           set -euo pipefail
-          test "$(gh api "$R/releases/latest" --jq .tag_name)" = v3.0.9
-          test "$(gh api "$R/commits/release/soft-310" --jq .sha)" = "$SOURCE"
-          validate_draft() {
-            gh api "$R/releases/501489358" | jq -e --arg sha "$SOURCE" '
-              .draft and .tag_name=="v3.0.10" and .target_commitish==$sha and ((.assets|length)==8 or (.assets|length)==10)'
-          }
-          validate_draft
-          fetch() {
-            local run="$1" id="$2" name="$3" archive="$4" hash="$5"
-            gh api "$R/actions/runs/$run" | jq -e --arg sha "$SOURCE" '
-              .head_sha==$sha and .head_branch=="release/soft-310" and .conclusion=="success"'
-            gh api "$R/actions/artifacts/$id" | jq -e --argjson run "$run" --arg name "$name" --arg sha "sha256:$hash" '
-              .workflow_run.id==$run and .name==$name and .digest==$sha and (.expired|not)'
-            gh api "$R/actions/artifacts/$id/zip" > "$archive.zip"
-            echo "$hash  $archive.zip" | sha256sum -c -
-          }
-          fetch 52603335677 18181181134 BBM-Tube-linux linux e8cfef66790279cf3f3c0289076d78c6c9967280eb64e357a723e1185ba5d0b6
-          fetch 52603335533 18178594698 BBM-Tube-windows windows bf8baf0aeb983014e514042f6be331cf5f9e92260eb4f64345a6e392fb017017
-          mkdir dist
-          for cpu in ARM64 x64; do
-            file="3.0.10-Windows-$cpu-portable.zip"
-            unzip -p windows.zip "BBM-Tube-$file" > "dist/1-play-$file"
-            unzip -tq "dist/1-play-$file"
-            unzip -Z1 "dist/1-play-$file" | grep -Fx 'BBM-Tube/1-play.exe'
+          base=https://github.com/xskysharma/1-play/releases/download/v3.0.10
+          mkdir actual && cd actual
+          for n in 1 2 3 4 5; do
+            if curl --retry 3 --proto '=https' --proto-redir '=https' -fsSL https://api.github.com/repos/xskysharma/1-play/releases/latest > anon.json && jq -e '.tag_name=="v3.0.10" and .id==501489358 and .draft==false and .prerelease==false and (.assets|length)==10' anon.json; then break; fi
+            sleep 10
           done
-          unzip -p windows.zip BBM-Tube-Setup-3.0.10.exe > dist/1-play-Setup-3.0.10.exe
-          unzip -p linux.zip BBM-Tube-3.0.10-x86_64.AppImage > dist/1-play-3.0.10-x86_64.AppImage
-          unzip -p linux.zip bbm-tube_3.0.10_amd64.deb > dist/1-play_3.0.10_amd64.deb
-          test "$(dpkg-deb -f dist/*.deb Version)" = 3.0.10
-          file dist/*.exe | grep -F 'PE32'
-          file dist/*.AppImage | grep -F 'ELF'
-          cat release-files/phone-* > dist/1-play-3.0.10.apk
-          cat release-files/tv-* > dist/1-play-Android-TV-3.0.10.apk
-          cp release-files/{1-play-release.pem,SHA256SUMS.txt,SHA256SUMS.txt.sig} dist/
-          openssl x509 -in dist/1-play-release.pem -outform DER | sha256sum | grep -F ffa386eedfb46e2431ec1b3be727c57a66ee3ecbf636c5b4039051adb5edb5ba
-          openssl x509 -in dist/1-play-release.pem -pubkey -noout > pub.pem
-          openssl dgst -sha256 -verify pub.pem -signature dist/SHA256SUMS.txt.sig dist/SHA256SUMS.txt
-          (cd dist && test "$(wc -l <SHA256SUMS.txt)" = 7 && sha256sum -c SHA256SUMS.txt)
-          sdk=$(ls -d "$ANDROID_HOME"/build-tools/*|sort -V|tail -1)
-          for apk in dist/*.apk;do
-            pkg=app.bbmtube.player
-            if [[ "$apk" == *Android-TV* ]];then pkg=app.bbmtube.tv; fi
-            "$sdk/apksigner" verify --print-certs "$apk" |grep -F 'certificate SHA-256 digest: ffa386eedfb46e2431ec1b3be727c57a66ee3ecbf636c5b4039051adb5edb5ba'
-            "$sdk/zipalign" -c -P 16 4 "$apk"
-            "$sdk/aapt2" dump badging "$apk" >badging
-            grep -F "package: name='$pkg' versionCode='310' versionName='3.0.10'" badging
-            grep -E "^application-label:'1-play( Android TV)?'" badging
+          jq -e '.tag_name=="v3.0.10" and .id==501489358' anon.json
+          curl --retry 4 --proto '=https' --proto-redir '=https' -fsSL https://github.com/xskysharma/1-play/releases/tag/v3.0.10 -o release.html
+          grep -Fi '1-play Premium 3.0.10' release.html >/dev/null
+
+          for a in 1-play-release.pem SHA256SUMS.txt SHA256SUMS.txt.sig; do
+            curl --proto '=https' --proto-redir '=https' --retry 5 -fsSL "$base/$a" -o "$a"
+            cmp "$a" "../release-files/$a"
           done
-          validate_draft
-          gh release upload v3.0.10 dist/* --clobber
-          gh api "$R/releases/501489358" > verified.json
-          python3 - <<'PY'
-          import json,hashlib,pathlib
-          r=json.load(open('verified.json'))
-          assert r['draft'] and len(r['assets'])==10
-          assert {f.name:'sha256:'+hashlib.file_digest(f.open('rb'),'sha256').hexdigest() for f in pathlib.Path('dist').iterdir()}=={a['name']:a['digest'] for a in r['assets'] if a['state']=='uploaded'}
-          PY
+          openssl x509 -in 1-play-release.pem -outform DER |sha256sum|grep -F ffa386eedfb46e2431ec1b3be727c57a66ee3ecbf636c5b4039051adb5edb5ba
+          openssl x509 -in 1-play-release.pem -pubkey -noout >public.pem
+          openssl dgst -sha256 -verify public.pem -signature SHA256SUMS.txt.sig SHA256SUMS.txt
+          while read -r sum file; do
+            curl --proto '=https' --proto-redir '=https' --retry 5 -fsSL "$base/$file" -o "$file"
+            echo "$sum  $file"|sha256sum -c -
+          done <SHA256SUMS.txt
+          test "$(wc -l <SHA256SUMS.txt)" = 7
+          echo "::notice::All seven anonymous binary downloads match the signed SHA-256 manifest. The public certificate and signature also match."
