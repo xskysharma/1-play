@@ -177,8 +177,10 @@ class NoticesTest {
     private val asked = mutableListOf<String?>()
 
     /** A server that breaks off after [cut] bytes of each answer. */
-    private fun server(cut: Int = Int.MAX_VALUE, ranges: Boolean = true, code: Int = 0, bytes: ByteArray = file) = OkHttpClient.Builder().addInterceptor { chain ->
+    private fun server(cut: Int = Int.MAX_VALUE, ranges: Boolean = true, code: Int = 0, bytes: ByteArray = file,
+                       contentRange: String? = null, encoding: String? = null) = OkHttpClient.Builder().addInterceptor { chain ->
         val range = chain.request().header("Range"); asked += range
+        assertEquals("identity", chain.request().header("Accept-Encoding"))
         val from = if (ranges) range?.removePrefix("bytes=")?.removeSuffix("-")?.toInt() ?: 0 else 0
         val part = Buffer().write(bytes, from, bytes.size - from)
         val body = object : ForwardingSource(part) {
@@ -186,7 +188,10 @@ class NoticesTest {
             override fun read(sink: Buffer, byteCount: Long): Long { if (left <= 0) throw IOException("cut"); return super.read(sink, minOf(byteCount, left)).also { left -= it } }
         }
         Response.Builder().request(chain.request()).protocol(Protocol.HTTP_2).message("").code(if (code != 0) code else if (from > 0) 206 else 200)
-            .apply { if (from > 0) header("Content-Range", "bytes $from-${bytes.size - 1}/${bytes.size}") }.body(body.buffer().asResponseBody(null, (bytes.size - from).toLong())).build()
+            .apply {
+                if (from > 0) header("Content-Range", contentRange ?: "bytes $from-${bytes.size - 1}/${bytes.size}")
+                if (encoding != null) header("Content-Encoding", encoding)
+            }.body(body.buffer().asResponseBody(null, (bytes.size - from).toLong())).build()
     }.build()
 
     private fun pull(client: OkHttpClient, part: File, stopped: () -> Boolean = { false }) =
@@ -201,6 +206,34 @@ class NoticesTest {
         assertEquals(listOf(null, "bytes=400000-", "bytes=800000-"), asked)
         asked.clear(); pull(server(), part)
         assertTrue("a whole file isn't asked for again", asked.isEmpty())
+    }
+
+    @Test fun aWrongContentRangeIsNeverAppended() {
+        val part = File.createTempFile("update", ".part")
+        try {
+            for (header in listOf("bytes 1000-899998/900000", "bytes 1000-899999/900001", "bytes 1000-X/Y")) {
+                part.writeBytes(file.copyOf(1000))
+                try { pull(server(contentRange = header), part); fail(header) } catch (_: IOException) { }
+                assertFalse("untrusted partial response must reset staging", part.exists())
+            }
+            pull(server(), part)
+            assertArrayEquals(file, part.readBytes())
+        } finally { part.delete() }
+    }
+
+    @Test fun cleartextAndEncodedResponsesCannotStageAnUpdate() {
+        val part = File.createTempFile("update", ".part").apply { delete() }
+        try {
+            try {
+                runBlocking { AppUpdater.pull(server(), "http://github.com/x/update.apk", file.size.toLong(), sha, part, { false }) {} }
+                fail("cleartext source")
+            } catch (_: IllegalArgumentException) { }
+            assertTrue("no network request was made", asked.isEmpty())
+            try { pull(server(encoding = "gzip"), part); fail("encoded body") } catch (_: IllegalStateException) { }
+            assertFalse(part.exists())
+            pull(server(), part)
+            assertArrayEquals(file, part.readBytes())
+        } finally { part.delete() }
     }
 
     @Test fun aServerWithoutRangesStartsOverAndAWrongFileGoes() {

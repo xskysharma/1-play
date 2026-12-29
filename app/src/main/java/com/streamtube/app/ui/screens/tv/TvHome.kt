@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -112,6 +113,7 @@ internal fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier
                     .drawBehind {
                         if (chosen && !focused) drawRect(Brush.horizontalGradient(glow.map { it.copy(alpha = 0.26f) }))
                     }
+                    .border(1.5.dp, lit.copy(alpha = if (focused) 0.85f else 0f), RoundedCornerShape(16.dp))
                     .pressable(onClick = e.open, corner = 16.dp, highlight = false, ring = false)
                     .semantics { contentDescription = e.label; selected = chosen }
                     .padding(horizontal = 9.dp),
@@ -183,11 +185,12 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
     } }
     val opening = shelves.firstNotNullOfOrNull { it.videos.firstOrNull() }
     val first = remember { FocusRequester() }
-    val ready = shelves.firstOrNull()?.videos?.isNotEmpty() == true
+    val firstShelf = shelves.firstOrNull { it.videos.isNotEmpty() }?.key
+    val ready = firstShelf != null
     // Only while Home is in front: the open player keeps the remote to itself.
     // And only once: coming back from a video, the remote stays where it was.
     var landed by remember { mutableStateOf(false) }
-    LaunchedEffect(ready, active) {
+    LaunchedEffect(firstShelf, active) {
         if (ready && active && !landed) {
             // Not while somebody is walking along the menu.
             if (walking()) { landed = true; return@LaunchedEffect }
@@ -225,7 +228,7 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
         ) {
             items(shelves, key = { it.key }) { s ->
                 CompositionLocalProvider(LocalBringIntoViewSpec provides within) {
-                    TvShelf(s, progress, if (s.key == shelves.first().key) first else null, more = { s.tab?.let { vm.pager(it).loadMore() } }) { reached = it }
+                    TvShelf(s, progress, if (s.key == firstShelf) first else null, more = { s.tab?.let { vm.pager(it).loadMore() } }) { reached = it }
                 }
             }
             // The videos to go on with come from this TV: that nothing else could be loaded is said below them.
@@ -299,7 +302,7 @@ private fun TvShelf(shelf: Shelf, progress: Map<String, Float>, first: FocusRequ
         horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         if (shelf.videos.isEmpty() && shelf.loading) items(5) {
-            Box(Modifier.width(tvCardWidth(LocalSettings.current)).aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).background(StreamTubeTheme.extra.skeleton))
+            Box(Modifier.width(tvCardWidth(LocalSettings.current)).aspectRatio(16f / 9f).clip(RoundedCornerShape(if (LocalSettings.current.roundedThumbnails) 20.dp else 0.dp)).background(StreamTubeTheme.extra.skeleton))
         }
         items(shelf.videos.size, key = { shelf.videos[it].id }) { i ->
             val v = shelf.videos[i]

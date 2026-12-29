@@ -36,6 +36,66 @@ pub enum Route {
     Downloads,
 }
 
+#[derive(Clone, PartialEq)]
+enum SwipeTarget { Destination(Route), Transfer, Downloads, Notifications, Settings }
+
+#[derive(Clone)]
+struct NavSwipe {
+    slots: Vec<(SwipeTarget, Bounds<Pixels>)>,
+    position: Point<Pixels>,
+    start: Point<Pixels>,
+    dock: bool,
+    mouse: bool,
+    travelled: f32,
+}
+
+impl NavSwipe {
+    // A regular click must remain a regular click. Only a deliberate drag takes over.
+    fn active(&self) -> bool { self.travelled.abs() >= 6. }
+}
+
+type SwipeSlots = std::rc::Rc<std::cell::RefCell<Vec<(SwipeTarget, Bounds<Pixels>)>>>;
+
+// Canvas geometry comes from the real laid-out controls, including a download
+// button that grows to show progress and the optional top-bar icons.
+fn swipe_slot(slots: &SwipeSlots, target: SwipeTarget, child: impl IntoElement) -> Div {
+    let slots = slots.clone();
+    div().relative().flex_none().child(child).child(canvas(move |bounds, _, _| {
+        let mut slots = slots.borrow_mut();
+        if let Some((_, old)) = slots.iter_mut().find(|(t, _)| t == &target) { *old = bounds; }
+        else { slots.push((target.clone(), bounds)); }
+    }, |_, _, _, _| {}).absolute().size_full())
+}
+
+fn swipe_index(slots: &[(SwipeTarget, Bounds<Pixels>)], at: Point<Pixels>) -> Option<usize> {
+    slots.iter().position(|(_, bounds)| bounds.contains(&at))
+}
+
+#[cfg(test)]
+mod nav_sweep_tests {
+    // The GPUI wildcard export also exposes its own #[test] attribute. Import
+    // only geometry and the swipe helpers so Rust's built-in test is used.
+    use super::{NavSwipe, SwipeTarget, bounds, point, px, size, swipe_index};
+
+    #[test]
+    fn release_uses_actual_unequal_bounds_and_cancels_outside() {
+        let slots = vec![
+            (SwipeTarget::Downloads, bounds(point(px(10.), px(5.)), size(px(74.), px(44.)))),
+            (SwipeTarget::Notifications, bounds(point(px(86.), px(5.)), size(px(44.), px(44.)))),
+        ];
+        assert_eq!(swipe_index(&slots, point(px(79.), px(20.))), Some(0));
+        assert_eq!(swipe_index(&slots, point(px(90.), px(20.))), Some(1));
+        assert_eq!(swipe_index(&slots, point(px(85.), px(20.))), None);
+        assert_eq!(swipe_index(&slots, point(px(90.), px(60.))), None);
+        let mut swipe = NavSwipe { slots, position: point(px(30.), px(20.)), start: point(px(30.), px(20.)), dock: false, mouse: true, travelled: 0. };
+        assert!(!swipe.active());
+        swipe.travelled = 5.;
+        assert!(!swipe.active());
+        swipe.travelled = 8.;
+        assert!(swipe.active());
+    }
+}
+
 impl Route {
     fn title(&self) -> String {
         match self {
@@ -1733,7 +1793,7 @@ pub struct AppView {
     drawer_open: bool,
     /// the bar's lens: the place it left and the one it is at
     bar_lens: (usize, usize),
-    tool_scroll: f32,
+    nav_swipe: Option<NavSwipe>,
     bar_scroll: f32,
     bar_small: bool,
     /// what moves in the sidebar
@@ -2171,7 +2231,7 @@ impl AppView {
             rebuild_page: false,
             drawer_open: false,
             bar_lens: (0, 0),
-            tool_scroll: 0.,
+            nav_swipe: None,
             bar_scroll: 0.,
             bar_small: false,
             side: Default::default(),
@@ -2609,7 +2669,7 @@ impl AppView {
 
     /// The account's avatar, or the "Sign in" button (just its icon when `compact`).
     fn account_button(&mut self, compact: bool, cx: &mut Context<Self>) -> AnyElement {
-        let p = pal(cx);
+        let nav_glass = store::settings_snapshot().navigation_glass;
         if crate::incognito::active() {
             return div()
                 .id("account-incognito")
@@ -2619,10 +2679,10 @@ impl AppView {
                 .justify_center()
                 .size(rems(CAPSULE))
                 .rounded_full()
-                .map(|d| p.pane(d, false))
+                .map(|d| liquid::navigation_chrome(d, nav_glass))
                 .cursor_pointer()
-                .hover(move |s| s.bg(p.hover))
-                .child(icon("incognito").size_5().text_color(p.text))
+                .hover(|s| s.opacity(0.93))
+                .child(icon("incognito").size_5().text_color(white()))
                 .on_click(|ev, window, cx| {
                     let items = vec![
                         MenuItem::new("incognito", t("You're incognito"), |_, _| {}),
@@ -2645,13 +2705,13 @@ impl AppView {
                 .when(compact, |d| d.w(rems(CAPSULE)))
                 .when(!compact, |d| d.pl_3().pr_4())
                 .rounded_full()
-                .map(|d| p.pane(d, false))
+                .map(|d| liquid::navigation_chrome(d, nav_glass))
                 .text_sm()
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(p.link)
+                .text_color(white())
                 .cursor_pointer()
-                .hover(move |s| s.bg(p.hover))
-                .child(icon("circle-user").size_5().text_color(p.link))
+                .hover(|s| s.opacity(0.93))
+                .child(icon("circle-user").size_5().text_color(white()))
                 .when(!compact, |d| d.child(t("Sign in")))
                 .when(compact, |d| d.tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(t("Sign in")).build(window, cx)))
                 .on_click(cx.listener(|this, _, _, cx| this.start_sign_in(cx)))
@@ -2666,9 +2726,9 @@ impl AppView {
             .justify_center()
             .size(rems(CAPSULE))
             .rounded_full()
-            .map(|d| p.pane(d, false))
+            .map(|d| liquid::navigation_chrome(d, nav_glass))
             .cursor_pointer()
-            .hover(move |s| s.bg(p.hover))
+            .hover(|s| s.opacity(0.93))
             .child(crate::ui::avatar(acc.avatar.as_deref(), px(30.), &acc.name, cx))
             .on_click(move |ev, window, cx| open_account_menu(ev.position(), window, cx))
             .into_any_element()
@@ -3850,8 +3910,8 @@ impl AppView {
             .size(rems(CAPSULE - 0.5))
             .rounded_full()
             .cursor_pointer()
-            .when(open, |d| d.bg(p.hover))
-            .hover(move |s| s.bg(p.hover))
+            .when(open, |d| d.bg(white().opacity(0.20)))
+            .hover(|s| s.bg(white().opacity(0.12)))
             .on_click(cx.listener(|this, _, _, cx| {
                 let open = this.dl_panel;
                 this.close_panels();
@@ -3864,7 +3924,7 @@ impl AppView {
                     .child(div().text_xs().text_color(white()).child(format!("{:.0}%", prog.clamp(0., 1.) * 100.))))
                 // a still icon: one that moves drew the whole window anew on every
                 // frame for as long as something was downloading
-                .child(icon("download").size_4().text_color(if self.bar_small { p.text } else { white() }))
+                .child(icon("download").size_4().text_color(white()))
                 // progress track under the icon
                 .child(
                     div()
@@ -3874,12 +3934,12 @@ impl AppView {
                         .bottom(px(3.))
                         .h(px(3.))
                         .rounded_full()
-                        .bg(p.border)
+                        .bg(white().opacity(0.20))
                         .child(div().h_full().rounded_full().bg(p.accent).w(relative(prog.clamp(0.04, 1.0)))),
                 )
                 .child(notices::badge(active, cx));
         } else {
-            btn = btn.child(icon("download").text_color(p.text));
+            btn = btn.child(icon("download").text_color(white()));
         }
         btn.into_any_element()
     }
@@ -4601,9 +4661,15 @@ impl AppView {
         let narrow = narrow_bar(window);
         // one capsule of glass for each group of buttons
         let group = |d: Div| p.pane(d.flex().flex_none().items_center().gap(px(2.)).h(rems(CAPSULE)).px(rems(0.25)).rounded_full(), false);
+        let nav_glass = store::settings_snapshot().navigation_glass;
+        let nav_group = |d: Div| liquid::navigation_chrome(d.flex().flex_none().items_center().gap(px(2.)).h(rems(CAPSULE)).px(rems(0.25)), nav_glass);
+        let nav_tool = |id: &'static str, name: &'static str, tip: &'static str| {
+            liquid::navigation_button(id, name).size(rems(CAPSULE - 0.5)).tooltip(move |window, cx| component::tooltip::Tooltip::new(t(tip)).build(window, cx))
+        };
         let tool = |id: &'static str, name: &'static str, tip: &'static str, cx: &App| {
             icon_button(id, name, cx).size(rems(CAPSULE - 0.5)).tooltip(move |window, cx| component::tooltip::Tooltip::new(t(tip)).build(window, cx))
         };
+        let tool_slots = SwipeSlots::default();
         let bar = div()
             .id("topbar")
             .flex()
@@ -4685,26 +4751,11 @@ impl AppView {
                     .gap_2()
                     .children(self.render_update_pill(roomy, cx))
                     .child(
-                        group(div().on_scroll(cx.listener(|this, ev: &ScrollEvent, _, cx| {
-                            // Horizontal touchpad swipes switch between the two flyouts.
-                            let delta = ev.delta.pixel_delta(px(20.));
-                            if delta.x.abs() <= delta.y.abs() { return; }
-                            let dx = f32::from(delta.x);
-                            if dx * this.tool_scroll < 0. { this.tool_scroll = 0.; }
-                            this.tool_scroll = (this.tool_scroll + dx).clamp(-100., 100.);
-                            if this.tool_scroll.abs() >= 40. {
-                                let downloads = this.tool_scroll > 0.;
-                                this.tool_scroll = 0.;
-                                this.close_panels();
-                                if downloads { this.dl_panel = true; } else { this.show_notifications(); }
-                                cx.notify();
-                            }
-                            cx.stop_propagation();
-                        })))
-                            .when(roomy, |d| d.child(tool("transfer-btn", "qr-code", "Move your channels to or from another device", cx).on_click(|_, window, cx| window.defer(cx, open_transfer))))
-                            .child(self.render_dl_button(cx))
-                            .child(self.render_bell(cx))
-                            .when(!narrow, |d| d.child(tool("settings", "settings", "Settings", cx).on_click(cx.listener(|this, _, window, cx| this.go(Route::Settings, window, cx))))),
+                        nav_group(self.swipe_group(div().relative(), tool_slots.clone(), false, cx))
+                            .when(roomy, |d| d.child(swipe_slot(&tool_slots, SwipeTarget::Transfer, nav_tool("transfer-btn", "qr-code", "Move your channels to or from another device").on_click(|_, window, cx| window.defer(cx, open_transfer)))))
+                            .child(swipe_slot(&tool_slots, SwipeTarget::Downloads, self.render_dl_button(cx)))
+                            .child(swipe_slot(&tool_slots, SwipeTarget::Notifications, self.render_bell(cx)))
+                            .when(!narrow, |d| d.child(swipe_slot(&tool_slots, SwipeTarget::Settings, nav_tool("settings", "settings", "Settings").on_click(cx.listener(|this, _, window, cx| this.go(Route::Settings, window, cx))))))
                     )
                     .child(self.account_button(!roomy, cx))
                     .child(drag_gap("drag-c").w_1())
@@ -4898,6 +4949,117 @@ impl AppView {
         cx.notify();
     }
 
+    fn swipe_group(&self, d: Div, slots: SwipeSlots, dock: bool, cx: &mut Context<Self>) -> Div {
+        let press_slots = slots.clone();
+        d.capture_any_mouse_down(cx.listener(move |this, ev: &MouseDownEvent, _, cx| {
+            if ev.button != MouseButton::Left { return; }
+            let slots = press_slots.borrow();
+            if swipe_index(&slots, ev.position).is_none() { return; }
+            this.nav_swipe = Some(NavSwipe { slots: slots.clone(), position: ev.position, start: ev.position, dock, mouse: true, travelled: 0. });
+            // Let the original child receive the press. The swipe overlay is armed only
+            // after a real horizontal movement, preserving ordinary clicks.
+        })).on_mouse_move(cx.listener(move |this, ev: &MouseMoveEvent, _, cx| {
+            let Some(s) = this.nav_swipe.as_mut().filter(|s| s.mouse && s.dock == dock) else { return };
+            if !ev.dragging() { this.nav_swipe = None; cx.notify(); return; }
+            let dx = f32::from(ev.position.x - s.start.x).abs();
+            let dy = f32::from(ev.position.y - s.start.y).abs();
+            if !s.active() && dy > dx && dy > 6. { this.nav_swipe = None; return; }
+            s.travelled = s.travelled.max(dx);
+            s.position = ev.position;
+            if s.active() { cx.notify(); }
+        })).on_mouse_up(MouseButton::Left, cx.listener(|this, ev: &MouseUpEvent, window, cx| {
+            if this.nav_swipe.as_ref().is_some_and(|s| s.mouse && s.active()) {
+                this.finish_nav_swipe(Some(ev.position), window, cx);
+                cx.stop_propagation();
+            } else if this.nav_swipe.as_ref().is_some_and(|s| s.mouse) {
+                this.nav_swipe = None;
+            }
+        })).on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, window, cx| {
+            if this.nav_swipe.as_ref().is_some_and(|s| s.mouse) { this.finish_nav_swipe(None, window, cx); }
+        })).on_scroll(cx.listener(move |this, ev: &ScrollEvent, window, cx| {
+            if this.nav_swipe.as_ref().is_some_and(|s| s.mouse) { return; }
+            let delta = ev.delta.pixel_delta(px(20.));
+            if ev.touch_phase == TouchPhase::Started && delta.x.abs() >= delta.y.abs() {
+                let slots = slots.borrow();
+                if swipe_index(&slots, ev.position).is_some() {
+                    this.nav_swipe = Some(NavSwipe { slots: slots.clone(), position: ev.position, start: ev.position, dock, mouse: false, travelled: 0. });
+                }
+            }
+            let Some(s) = this.nav_swipe.as_mut().filter(|s| !s.mouse && s.dock == dock) else { return };
+            if ev.touch_phase == TouchPhase::Cancelled {
+                this.finish_nav_swipe(None, window, cx);
+            } else if ev.touch_phase == TouchPhase::Ended {
+                let pos = (s.travelled.abs() > 8.).then_some(s.position);
+                this.finish_nav_swipe(pos, window, cx);
+            } else {
+                if delta.y.abs() > delta.x.abs() && s.travelled.abs() < 8. {
+                    this.finish_nav_swipe(None, window, cx);
+                    return;
+                }
+                let dx = f32::from(delta.x);
+                s.travelled += dx;
+                let lo = s.slots.iter().map(|(_, b)| b.origin.x).min_by(|a,b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                let hi = s.slots.iter().map(|(_, b)| b.origin.x + b.size.width).max_by(|a,b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                if let (Some(lo), Some(hi)) = (lo, hi) { s.position.x = (s.position.x + delta.x).max(lo).min(hi - px(1.)); }
+                cx.notify();
+            }
+            cx.stop_propagation();
+        }))
+    }
+
+    fn finish_nav_swipe(&mut self, position: Option<Point<Pixels>>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(swipe) = self.nav_swipe.take() else { return };
+        let target = position.and_then(|pos| swipe_index(&swipe.slots, pos)).map(|index| swipe.slots[index].0.clone());
+        match target {
+            Some(SwipeTarget::Destination(route)) => {
+                if window.modifiers().secondary(cx) { self.new_tab(route, false, window, cx); }
+                else { self.go(route, window, cx); }
+            }
+            Some(SwipeTarget::Transfer) => window.defer(cx, open_transfer),
+            Some(SwipeTarget::Downloads) => { let open = self.dl_panel; self.close_panels(); self.dl_panel = !open; }
+            Some(SwipeTarget::Notifications) => { let open = self.notices.is_some(); self.close_panels(); if !open { self.show_notifications(); } }
+            Some(SwipeTarget::Settings) => self.go(Route::Settings, window, cx),
+            None => {}
+        }
+        cx.notify();
+    }
+
+    fn render_nav_swipe(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let s = self.nav_swipe.as_ref().filter(|s| s.active())?;
+        // The tiny gaps between unequal toolbar slots must not blink the lens off.
+        let index = swipe_index(&s.slots, s.position).or_else(|| {
+            let first = s.slots.iter().map(|(_, b)| b.origin.x).reduce(|a,b| a.min(b))?;
+            let last = s.slots.iter().map(|(_, b)| b.origin.x + b.size.width).reduce(|a,b| a.max(b))?;
+            if s.position.x < first || s.position.x >= last { return None; }
+            s.slots.iter().enumerate().filter(|(_, (_, b))| s.position.y >= b.origin.y && s.position.y < b.origin.y + b.size.height)
+                .min_by(|(_, (_, a)), (_, (_, b))| {
+                    let dist = |bounds: &Bounds<Pixels>| f32::from(s.position.x - (bounds.origin.x + bounds.size.width / 2.)).abs();
+                    dist(a).total_cmp(&dist(b))
+                }).map(|(i, _)| i)
+        });
+        let lens = index.map(|i| {
+            let b = s.slots[i].1;
+            let lo = s.slots.iter().map(|(_, b)| b.origin.x).fold(b.origin.x, |a, x| a.min(x));
+            let hi = s.slots.iter().map(|(_, b)| b.origin.x + b.size.width).fold(b.origin.x + b.size.width, |a, x| a.max(x));
+            let left = (s.position.x - b.size.width / 2.).max(lo).min(hi - b.size.width);
+            div().absolute().left(left).top(b.origin.y).w(b.size.width).h(b.size.height)
+                .rounded_full().bg(white().opacity(0.20)).border_1().border_color(white().opacity(0.28))
+        });
+        let mut layer = div().absolute().inset_0().children(lens);
+        if s.mouse {
+            layer = layer.occlude().cursor(CursorStyle::ClosedHand)
+                .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, window, cx| {
+                    if !ev.dragging() { this.finish_nav_swipe(None, window, cx); return; }
+                    if let Some(s) = this.nav_swipe.as_mut() { s.position = ev.position; cx.notify(); }
+                }))
+                .on_mouse_up(MouseButton::Left, cx.listener(|this, ev: &MouseUpEvent, window, cx| {
+                    this.finish_nav_swipe(Some(ev.position), window, cx); cx.stop_propagation();
+                }))
+                .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, window, cx| this.finish_nav_swipe(None, window, cx)));
+        }
+        Some(deferred(layer).with_priority(4).into_any_element())
+    }
+
     /// Four equal hit areas. Labels are available on hover without resizing the icons.
     fn render_bottom_bar(&mut self, narrow: bool, cx: &mut Context<Self>) -> AnyElement {
         let small = self.bar_small && !matches!(self.route, Route::Shorts(_));
@@ -4918,14 +5080,15 @@ impl AppView {
         let (from, to) = self.bar_lens;
         let from = from.min(n - 1);
         // the lens glides to the chosen place once, then nothing moves
-        let lens = chosen.map(|_| {
-            div().absolute().top_0().bottom_0().w(relative(1. / n as f32)).rounded_full().bg(white().opacity(0.20)).with_animation(
+        let lens = chosen.filter(|_| !self.nav_swipe.as_ref().is_some_and(|s| s.dock && s.active())).map(|_| {
+            div().absolute().top_0().bottom_0().w(relative(1. / n as f32)).rounded_full().bg(linear_gradient(180., linear_color_stop(white().opacity(0.24), 0.), linear_color_stop(white().opacity(0.13), 1.))).with_animation(
                 SharedString::from(format!("bar-lens-{from}-{to}")),
                 Animation::new(std::time::Duration::from_millis(if from == to { 1 } else { 195 })).with_easing(ease_out_quint()),
                 move |d, k| d.left(relative((from as f32 + (to as f32 - from as f32) * k) / n as f32)),
             )
         });
-        let mut row = div().relative().flex().flex_1().h_full().children(lens);
+        let dock_slots = SwipeSlots::default();
+        let mut row = self.swipe_group(div().relative().flex().flex_1().h_full().children(lens), dock_slots.clone(), true, cx);
         for (i, (id, name, label, route)) in places.into_iter().enumerate() {
             let on = chosen == Some(i);
             let size = px(if small { 23. } else { 26. });
@@ -4941,15 +5104,21 @@ impl AppView {
             } else {
                 icon(if !on && id == "b-home" { "house" } else { name }).size(size).text_color(white()).into_any_element()
             };
+            let slots = dock_slots.clone();
+            let target = SwipeTarget::Destination(route.clone());
             row = row.child(Self::bind_sidebar_nav(
                 div().id(id).relative().flex().flex_1().min_w_0().h_full()
                     .items_center().justify_center().rounded_full().cursor_pointer()
                     .when(!on, |d| d.hover(|s| s.bg(white().opacity(0.10))))
                     .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(t(label)).build(window, cx))
-                    .child(mark), route, None, cx,
+                    .child(mark).child(canvas(move |bounds, _, _| {
+                        let mut slots = slots.borrow_mut();
+                        if let Some((_, old)) = slots.iter_mut().find(|(t, _)| t == &target) { *old = bounds; }
+                        else { slots.push((target.clone(), bounds)); }
+                    }, |_, _, _, _| {}).absolute().size_full()), route, None, cx,
             ));
         }
-        let dock = liquid::smoked(div().id("bottom-bar").occlude().relative().flex().w_full().p(px(3.)))
+        let dock = liquid::navigation_chrome(div().id("bottom-bar").occlude().relative().flex().w_full().p(px(3.)), store::settings_snapshot().navigation_glass)
             .shadow_lg().child(row)
             .with_spring("dock-compact", side::spring(if small { 1. } else { 0. }, 0.004), |d, k| {
                 d.max_w(px(368. - 108. * k)).h(px(liquid::BAR_HEIGHT - 6. * k))
@@ -4959,11 +5128,11 @@ impl AppView {
                 .child(dock)
                 .when(narrow, |d| d.child(
                     div().absolute().right_3().bottom(px(liquid::BAR_HEIGHT + liquid::GAP))
-                        .flex().flex_col().occlude()
-                        .child(liquid::voice_bead("b-voice", 3., cx).on_click(|_, window, cx| window.defer(cx, open_voice)))
-                        .child(div().id("b-search").flex().items_center().justify_center().cursor_pointer()
-                            .size(rems(3.)).hover(|s| s.opacity(0.8))
-                            .child(icon("search").size(px(25.)).text_color(pal(cx).text))
+                        .flex().flex_col().gap(px(8.)).items_center().occlude()
+                        .child(liquid::navigation_squircle("b-voice", "mic-wave", store::settings_snapshot().navigation_glass)
+                            .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(t("Search by voice")).build(window, cx))
+                            .on_click(|_, window, cx| window.defer(cx, open_voice)))
+                        .child(liquid::navigation_squircle("b-search", "search", store::settings_snapshot().navigation_glass)
                             .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(t("Search")).build(window, cx))
                             .on_click(cx.listener(|this, _, window, cx| this.focus_search(window, cx)))),
                 )),
@@ -6431,7 +6600,7 @@ impl Render for AppView {
             // deferred: drawn above the player, which `Shell` draws over this view
             root = root.children(self.render_drawer(window, cx).map(deferred));
         }
-        root = root.children(self.render_dl_panel(cx)).children(self.render_notices(window, cx));
+        root = root.children(self.render_dl_panel(cx)).children(self.render_notices(window, cx)).children(self.render_nav_swipe(cx));
         root = root.children(self.render_menu(window, cx)).children(self.render_dialog(cx)).child(deferred(self.render_toasts(cx)).with_priority(5));
         if self.show_suggestions {
             root = root.child(deferred(self.spotlight(window, cx)).with_priority(3));

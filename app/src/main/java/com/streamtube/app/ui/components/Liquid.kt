@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.streamtube.app.ui.LocalSettings
+import com.streamtube.app.ui.NavigationStyle
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeTint
@@ -85,23 +86,58 @@ internal fun beadAccent(dark: Boolean) = if (dark) 0.16f else 0.14f
 
 internal fun liquidBase(dark: Boolean) = if (dark) Color(0xFF15161B) else Color(0xFFF7F7FA)
 
+/** Navigation is its own material: always neutral graphite with white symbols, even on a light page.
+ * Keep this separate from page glass, both visually and to avoid drawing an unnecessary backdrop.
+ */
+internal object NavigationChrome {
+    val base = Color(NavigationStyle.baseArgb)
+    val solid = Color(NavigationStyle.solidArgb)
+    val lensTop = Color(NavigationStyle.selectionTopArgb)
+    val lensBottom = Color(NavigationStyle.selectionBottomArgb)
+    fun tint(writing: Boolean) = NavigationStyle.tint(writing)
+    fun rim(glass: Boolean) = Brush.linearGradient(
+        listOf(Color.White.copy(alpha = if (glass) 0.42f else 0.20f),
+            Color.White.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.55f),
+            Color.White.copy(alpha = if (glass) 0.24f else 0.12f))
+    )
+}
+
+/** Same rounded dark surface when a real backdrop cannot be sampled (top actions, TV,
+ * reduced-cost fallback, or explicitly solid navigation). No extra blur layer. */
+@Composable
+internal fun Modifier.navigationSurface(shape: Shape, glass: Boolean): Modifier {
+    val face = remember(glass) {
+        if (glass) Brush.verticalGradient(listOf(
+            Color(NavigationStyle.surfaceTopArgb), Color(NavigationStyle.surfaceMiddleArgb), Color(NavigationStyle.surfaceBottomArgb)
+        )) else Brush.verticalGradient(listOf(NavigationChrome.solid, NavigationChrome.solid))
+    }
+    val rim = remember(glass) { NavigationChrome.rim(glass) }
+    return background(face, shape).border(1.dp, rim, shape)
+}
+
 /** One pane of clear glass over what [state] sees. Only the glass: what stands on it is drawn on top, unbent. */
 @Composable
 fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = Modifier, sees: Boolean = true, writing: Boolean = true, navigation: Boolean = false) {
-    // Navigation always uses the same neutral, dark material. Page glass
-    // preferences affect the rest of the UI independently.
-    if (!navigation && !LocalSettings.current.glassTheme) {
+    // A solid navigation preference must never make the pill itself disappear.
+    // Page glass and its look do not change the independent navigation material.
+    val settings = LocalSettings.current
+    if (navigation && (!settings.glassBar || !sees)) {
+        Box(modifier.navigationSurface(shape, settings.glassBar))
+        return
+    }
+    if (!navigation && !settings.glassTheme) {
         Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh))
         return
     }
-    val look = LocalSettings.current.glassLook
+    val look = settings.glassLook
     val dark = navigation || MaterialTheme.colorScheme.background.luminance() < 0.5f
     val accent = StreamTubeTheme.extra.glow.last()
     // Android 13 brought the shaders. A driver that refuses this one gets the plain frosted glass.
     val lens = remember(dark) { if (Build.VERSION.SDK_INT >= 33) Lens(dark) else null }
-    val base = if (navigation) Color(0xFF09090C) else liquidBase(dark)
-    val rim = remember(dark, accent, lens) {
-        if (dark) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.22f)))
+    val base = if (navigation) NavigationChrome.base else liquidBase(dark)
+    val rim = remember(dark, accent, lens, navigation) {
+        if (navigation) NavigationChrome.rim(true)
+        else if (dark) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.22f)))
         else Brush.linearGradient(listOf(Color.White, Color.Black.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.06f), Color.White.copy(alpha = 0.9f)))
     }
     Box(modifier.border(0.8.dp, rim, shape).clip(shape)) {
@@ -112,11 +148,11 @@ fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = 
                     if (lens != null && Build.VERSION.SDK_INT >= 33) renderEffect = lens.at(size.width, size.height, corner.toPx(), density)
                 }
                 .hazeEffect(state) {
-                    blurRadius = if (navigation) 7.dp else if (writing) 7.dp else 5.dp
+                    blurRadius = if (navigation) 9.dp else if (writing) 7.dp else 5.dp
                     noiseFactor = 0f
                     inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(0.5f)
                     backgroundColor = base
-                    tints = listOf(HazeTint(base.copy(alpha = if (navigation) 0.71f else liquidTint(look, writing))))
+                    tints = listOf(HazeTint(base.copy(alpha = if (navigation) NavigationChrome.tint(writing) else liquidTint(look, writing))))
                     fallbackTint = HazeTint(base.copy(alpha = 0.95f))
                 },
         )

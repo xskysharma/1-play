@@ -221,6 +221,7 @@ pub fn find_pictures() {
 
 /// Refreshes the feed for all (or filtered) subscriptions. `progress(done, total)` is called from worker threads.
 pub fn refresh(channel_filter: Option<Vec<String>>, progress: impl Fn(usize, usize) + Send + Sync + 'static) -> (Vec<VideoItem>, usize) {
+    let stamp = store::content_stamp();
     find_pictures();
     let s = store::settings_snapshot();
     let full = s.feed_source != "rss";
@@ -236,21 +237,23 @@ pub fn refresh(channel_filter: Option<Vec<String>>, progress: impl Fn(usize, usi
     let failed = Arc::new(AtomicUsize::new(0));
     let changed = Arc::new(AtomicBool::new(false));
     let progress = Arc::new(progress);
-    let workers = 8.min(total.max(1));
+    let workers = crate::memory::network_workers(8).min(total);
     let mut handles = Vec::new();
     for _ in 0..workers {
         let (subs, next, done, failed, changed, progress) = (subs.clone(), next.clone(), done.clone(), failed.clone(), changed.clone(), progress.clone());
+        let stamp = stamp.clone();
         handles.push(std::thread::spawn(move || {
             loop {
                 let i = next.fetch_add(1, Ordering::SeqCst);
                 let Some(sub) = subs.get(i) else { break };
+                if store::content_stamp() != stamp { break; }
                 match fetch_channel(sub, full, shorts, live) {
-                    Some(v) => {
-                        store::feed_cache_put(&sub.channel_id, &v);
+                    Some(v) if store::content_stamp() == stamp => {
+                        store::feed_cache_put(&sub.channel_id, &v, &stamp);
                         changed.fetch_or(note_newest(&v), Ordering::SeqCst);
                         crate::notify::note_channel(&sub.channel_id, &v);
                     }
-                    None => {
+                    _ => {
                         failed.fetch_add(1, Ordering::SeqCst);
                     }
                 }
@@ -261,6 +264,9 @@ pub fn refresh(channel_filter: Option<Vec<String>>, progress: impl Fn(usize, usi
     }
     for h in handles {
         let _ = h.join();
+    }
+    if store::content_stamp() != stamp {
+        return (Vec::new(), total);
     }
     if changed.load(Ordering::SeqCst) {
         // the side menu can be sorted by the newest video

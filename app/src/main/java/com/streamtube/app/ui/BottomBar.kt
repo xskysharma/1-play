@@ -3,8 +3,6 @@ package com.streamtube.app.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.offset
@@ -30,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,6 +58,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.streamtube.app.ui.icons.AppIcons
 import com.streamtube.app.ui.components.LiquidPane
+import com.streamtube.app.ui.components.NavigationChrome
+import com.streamtube.app.ui.components.navigationSurface
 import com.streamtube.app.ui.components.pressScale
 import dev.chrisbanes.haze.HazeState
 
@@ -79,6 +80,7 @@ class BarPlace(val label: String, val short: String, val icon: ImageVector, val 
 internal fun BottomBar(places: List<BarPlace>, chosen: Int, names: Boolean, glass: HazeState?, sees: Boolean = true, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(BarHeight)) {
         if (glass != null) LiquidPane(glass, Round, BarHeight / 2, Modifier.matchParentSize(), sees, writing = names, navigation = true)
+        else Box(Modifier.matchParentSize().navigationSurface(Round, LocalSettings.current.glassBar))
         Places(places, chosen, names)
     }
 }
@@ -110,7 +112,7 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val now by rememberUpdatedState(places)
     val at by rememberUpdatedState(chosen)
-    val tint = remember { Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x29FFFFFF))) }
+    val tint = remember { Brush.verticalGradient(listOf(NavigationChrome.lensTop, NavigationChrome.lensBottom)) }
     // Repaint the highlight independently of the icons and the frosted background.
     Box(Modifier.matchParentSize().padding(horizontal = inset).graphicsLayer().drawBehind {
         val w = size.width / places.size
@@ -119,8 +121,9 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
         val stretch = if (touch.isFinite()) 0f else (kotlin.math.abs(spot.velocity) * 0.008f).coerceAtMost(0.14f)
         val place = if (layoutDirection == LayoutDirection.Rtl) places.size - 1 - position else position
         val grow = 1f + 0.10f * lift.value
-        val width = (w - 4.dp.toPx()).coerceIn(0f, 104.dp.toPx()) * (1f + stretch) * grow
-        val lens = Size(width.coerceAtMost(size.width), (size.height - 8.dp.toPx()).coerceAtLeast(0f) * (1f - stretch * 0.36f) * grow)
+        val width = (w - 2.dp.toPx()).coerceIn(0f, w) * (1f + stretch) * grow
+        val height = ((size.height - 4.dp.toPx()).coerceAtLeast(0f) * (1f - stretch * 0.36f) * grow).coerceAtMost(size.height)
+        val lens = Size(width.coerceAtMost(size.width), height)
         val left = (w * (place + 0.5f) - lens.width / 2).coerceIn(0f, size.width - lens.width)
         val from = Offset(left, (size.height - lens.height) / 2)
         val r = CornerRadius(lens.height / 2)
@@ -128,17 +131,14 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
     })
     Row(
         Modifier.fillMaxSize().padding(horizontal = inset).pointerInput(places.size, rtl) {
-            val last = places.lastIndex
             var over = -1
             fun follow(x: Float) {
-                val slot = x / size.width.coerceAtLeast(1) * (last + 1)
-                val physical = slot.toInt().coerceIn(0, last)
-                val target = if (rtl) last - physical else physical
-                val position = slot - 0.5f
-                finger = (if (rtl) last - position else position).coerceIn(0f, last.toFloat())
-                if (target != over) {
+                val hit = NavigationStyle.sweep(x, size.width.toFloat(), places.size, rtl)
+                if (hit == null) { over = -1; return }
+                finger = hit.position
+                if (hit.selected != over) {
                     if (over >= 0) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
-                    over = target
+                    over = hit.selected
                 }
             }
             fun finish(commit: Boolean) {
@@ -185,7 +185,7 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
             .semantics(mergeDescendants = true) { selected = on; contentDescription = place.label },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        val ink = Color.White.copy(alpha = if (on) 1f else 0.93f)
+        val ink = Color.White.copy(alpha = if (on || names) 1f else 0.93f)
         val mark = Modifier.pressScale(source, 0.90f).graphicsLayer { scaleX = pop.value; scaleY = pop.value }
         if (place.profile != null) {
             val diameter = if (names) 21.dp else 25.dp
@@ -202,25 +202,39 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
 /** Two distinct targets. Moving them together keeps voice directly above search. */
 @Composable
 internal fun SeekButtons(away: Boolean, onSearch: () -> Unit, onVoice: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    // Two independent, softly squared controls with the same material as the dock.
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!away) Lens("Search by voice", AppIcons.Voice, AppIcons.VoiceShadow, onVoice)
         Lens("Search", AppIcons.SearchBold, AppIcons.SearchShadow, onSearch, onVoice)
     }
+}
+
+/** Continuous-corner approximation of a superellipse: no circular backplate and no abrupt corner join. */
+private val SeekSquircle = GenericShape { size, _ ->
+    val w = size.width
+    val h = size.height
+    moveTo(w * 0.5f, 0f)
+    cubicTo(w * 0.94f, 0f, w, h * 0.06f, w, h * 0.5f)
+    cubicTo(w, h * 0.94f, w * 0.94f, h, w * 0.5f, h)
+    cubicTo(w * 0.06f, h, 0f, h * 0.94f, 0f, h * 0.5f)
+    cubicTo(0f, h * 0.06f, w * 0.06f, 0f, w * 0.5f, 0f)
+    close()
 }
 
 @Composable
 private fun Lens(label: String, icon: ImageVector, silhouette: ImageVector, onClick: () -> Unit, onHold: (() -> Unit)? = null) {
     val source = remember { MutableInteractionSource() }
     Box(
-        Modifier.size(SeekSize).pressScale(source, 0.93f).focusRing()
+        Modifier.size(SeekSize).pressScale(source, 0.93f)
+            .navigationSurface(SeekSquircle, LocalSettings.current.glassBar).focusRing(SeekSquircle)
             .combinedClickable(interactionSource = source, indication = null, role = Role.Button, onLongClick = onHold, onLongClickLabel = if (onHold != null) "Search by voice" else null, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        // Only the glyph casts a shadow. The hit area stays clear over the feed.
-        val mark = Modifier.size(26.dp)
-        Icon(silhouette, null, mark.offset(y = 1.dp).blur(3.dp, BlurredEdgeTreatment.Unbounded), tint = Color.Black.copy(alpha = 0.72f))
-        Icon(silhouette, null, mark, tint = Color.Black.copy(alpha = 0.40f))
+        // A separate accessible hit target and a continuous-corner glass shell.
+        val mark = Modifier.size(25.dp)
+        Icon(silhouette, null, mark.offset(y = 1.dp), tint = Color.Black.copy(alpha = 0.40f))
         Icon(icon, null, mark, tint = Color.White)
     }
 }

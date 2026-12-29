@@ -22,7 +22,7 @@ pub struct SearchPage {
     rows: Arc<Vec<SearchRow>>,
     rows_settings: Option<Arc<store::Settings>>,
     row_geometry: (Pixels, Pixels),
-    content_locale: (String, String),
+    content_revision: u64,
     serial: u64,
 }
 
@@ -62,7 +62,7 @@ impl SearchPage {
             rows: Arc::default(),
             rows_settings: None,
             row_geometry: (px(0.), px(0.)),
-            content_locale: Default::default(),
+            content_revision: 0,
             serial: 0,
         };
         s.load(cx);
@@ -70,8 +70,7 @@ impl SearchPage {
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
-        let locale = store::settings_snapshot();
-        self.content_locale = (locale.language.clone(), locale.region.clone());
+        self.content_revision = store::content_stamp().1;
         self.items = Load::Loading;
         self.continuation = None;
         self.loading_more = false;
@@ -82,11 +81,12 @@ impl SearchPage {
         self.rows_settings = None;
         self.serial += 1;
         let serial = self.serial;
+        let content_revision = self.content_revision;
         let (q, f) = (self.query.clone(), self.filter);
         cx.spawn(async move |this, cx| {
             let res = feed_request(move || innertube::search(&q, &f)).await;
             let _ = this.update(cx, |this, cx| {
-                if this.serial != serial {
+                if this.serial != serial || store::content_stamp().1 != content_revision {
                     return;
                 }
                 match res {
@@ -116,10 +116,11 @@ impl SearchPage {
         self.more_failed = false;
         self.idle_pages += 1;
         let serial = self.serial;
+        let content_revision = self.content_revision;
         cx.spawn(async move |this, cx| {
             let res = feed_request(move || innertube::search_continue(&tok)).await;
             let _ = this.update(cx, |this, cx| {
-                if this.serial != serial {
+                if this.serial != serial || store::content_stamp().1 != content_revision {
                     return;
                 }
                 this.loading_more = false;
@@ -239,8 +240,7 @@ impl SearchPage {
 
 impl Render for SearchPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let locale = store::settings_snapshot();
-        if self.content_locale.0 != locale.language || self.content_locale.1 != locale.region {
+        if self.content_revision != store::content_stamp().1 {
             self.load(cx);
         }
         let p = pal(cx);

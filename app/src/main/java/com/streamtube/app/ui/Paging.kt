@@ -35,14 +35,28 @@ class Pager<T>(
     private var next: Page? = null
     private var job: Job? = null
     private var failedAt = 0L
+    private var generation = 0L
+
+    /** Region/language change: old items and continuation tokens must disappear, even offline. */
+    fun invalidateAndLoad() {
+        job?.cancel()
+        next = null
+        failedAt = 0
+        _state.value = ListState()
+        load(refresh = true)
+    }
+
+    fun cancel() { generation++; job?.cancel() }
 
     fun load(refresh: Boolean = false) {
         if (!refresh && (_state.value.loaded || _state.value.loading)) return
         job?.cancel()
+        val serial = ++generation
         _state.update { it.copy(loading = !refresh || it.items.isEmpty(), refreshing = refresh && it.items.isNotEmpty(), error = null, moreError = null, loadingMore = false) }
         job = scope.launch {
             try {
                 val r = first()
+                if (serial != generation) return@launch
                 next = r.nextPage
                 _state.value = ListState(
                     items = r.items.distinctBy(dedupeKey), loaded = true,
@@ -51,7 +65,7 @@ class Pager<T>(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(loading = false, refreshing = false, error = describe(e)) }
+                if (serial == generation) _state.update { it.copy(loading = false, refreshing = false, error = describe(e)) }
             }
         }
     }
@@ -62,10 +76,12 @@ class Pager<T>(
         if (s.loading || s.refreshing || s.loadingMore || s.endReached || page == null) return
         // After an error the list tries again by itself when somebody comes back to its end, but not at once.
         if (s.moreError != null && System.nanoTime() - failedAt < 5_000_000_000L) return
+        val serial = ++generation
         _state.update { it.copy(loadingMore = true, moreError = null) }
         job = scope.launch {
             try {
                 var r = again { more(page) }
+                if (serial != generation) return@launch
                 next = r.nextPage
                 // A page of nothing but what is here already is no reason to stop.
                 val here = _state.value.items.mapTo(HashSet(), dedupeKey)
@@ -73,6 +89,7 @@ class Pager<T>(
                 while (r.items.all { dedupeKey(it) in here } && r.nextPage != null && Page.isValid(r.nextPage) && empty++ < 4) {
                     val from = r.nextPage!!
                     r = again { more(from) }
+                    if (serial != generation) return@launch
                     next = r.nextPage
                 }
                 _state.update {
@@ -86,6 +103,7 @@ class Pager<T>(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (serial != generation) return@launch
                 failedAt = System.nanoTime()
                 _state.update { it.copy(loadingMore = false, moreError = describe(e)) }
             }

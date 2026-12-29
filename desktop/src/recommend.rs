@@ -17,7 +17,7 @@ const KEEP: Duration = Duration::from_secs(20 * 60);
 /// channel being watched, and one busy channel used to fill the feed (#309).
 const PER_CHANNEL: usize = 4;
 
-type Mark = (u64, (String, String, bool));
+type Mark = (u64, ((String, String, bool), u64));
 static CACHE: Mutex<Option<(Vec<Item>, Instant, Mark)>> = Mutex::new(None);
 
 /// Whether there's anything to base recommendations on.
@@ -35,7 +35,8 @@ fn history_mark() -> u64 {
 /// Videos related to the local watch and search history, newest interests first,
 /// without anything already watched. Empty when there's no history.
 pub fn for_you() -> Vec<Item> {
-    let mark = (history_mark(), crate::store::content_key());
+    let stamp = crate::store::content_stamp();
+    let mark = (history_mark(), stamp.clone());
     if let Some((items, at, m)) = CACHE.lock().as_ref() {
         if at.elapsed() < KEEP && *m == mark {
             return items.clone();
@@ -61,17 +62,33 @@ pub fn for_you() -> Vec<Item> {
         seeds.extend(older.choose_multiple(&mut rand::rng(), OLDER_SEEDS).map(|v| v.id.clone()));
     }
     let queries = crate::store::search_history("", SEARCHES);
-    let lists: Vec<Vec<VideoItem>> = std::thread::scope(|s| {
-        let mut hs = Vec::new();
-        for id in &seeds {
-            hs.push(s.spawn(move || innertube::watch_next(id, None).map(|w| videos(w.related)).unwrap_or_default()));
+    // Smaller machines still request the same interests, but process them in
+    // bounded waves so multiple large response parsers do not compete with rendering.
+    let total = seeds.len() + queries.len();
+    let workers = crate::memory::network_workers(total).max(1);
+    let lists: Vec<Vec<VideoItem>> = std::thread::scope(|scope| {
+        let mut lists = Vec::with_capacity(total);
+        for start in (0..total).step_by(workers) {
+            if crate::store::content_stamp() != stamp {
+                break;
+            }
+            let mut handles = Vec::with_capacity(workers);
+            for i in start..(start + workers).min(total) {
+                let seeds = &seeds;
+                let queries = &queries;
+                handles.push(scope.spawn(move || {
+                    if let Some(id) = seeds.get(i) {
+                        innertube::watch_next(id, None).map(|w| videos(w.related)).unwrap_or_default()
+                    } else {
+                        innertube::search(&queries[i - seeds.len()], &Default::default())
+                            .map(|p| videos(p.items).into_iter().take(8).collect()).unwrap_or_default()
+                    }
+                }));
+            }
+            // Joining in input order preserves the recommendation round-robin.
+            lists.extend(handles.into_iter().map(|h| h.join().unwrap_or_default()));
         }
-        for q in &queries {
-            hs.push(s.spawn(move || {
-                innertube::search(q, &Default::default()).map(|p| videos(p.items).into_iter().take(8).collect()).unwrap_or_default()
-            }));
-        }
-        hs.into_iter().map(|h| h.join().unwrap_or_default()).collect()
+        lists
     });
     // round robin across the lists, so every interest shows up near the top
     let mut out = Vec::new();
@@ -99,6 +116,7 @@ pub fn for_you() -> Vec<Item> {
             break;
         }
     }
+    if crate::store::content_stamp() != stamp { return Vec::new(); }
     let out = spread_by_channel(out);
     if !out.is_empty() {
         *CACHE.lock() = Some((out.clone(), Instant::now(), mark));

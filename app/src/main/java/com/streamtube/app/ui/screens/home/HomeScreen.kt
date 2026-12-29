@@ -114,7 +114,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             var previous = c.contentLocale.value
             c.contentLocale.collect { locale ->
                 if (locale != previous && locale != null) {
-                    pagers.values.toList().forEach { it.load(refresh = true) }
+                    pagers.values.toList().forEach { it.invalidateAndLoad() }
                 }
                 previous = locale
             }
@@ -137,8 +137,15 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         when (tab) {
             HomeTab.ForYou -> Pager(
                 viewModelScope,
-                first = { forYou().let { PagedResult(it, morePage()) } },
-                more = { personal.next().let { PagedResult(it, morePage()) } },
+                first = {
+                    val fresh = makePersonal()
+                    personal = fresh
+                    forYou(fresh).let { PagedResult(it, morePage(fresh)) }
+                },
+                more = {
+                    val feed = personal
+                    feed.next().let { PagedResult(it, morePage(feed)) }
+                },
                 dedupeKey = { it.key },
             )
             HomeTab.Recent -> Pager(viewModelScope, first = { PagedResult(recent(), null) }, more = { PagedResult(emptyList(), null) }, dedupeKey = { it.key })
@@ -147,6 +154,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
                 Pager(
                     viewModelScope,
                     first = {
+                        usingSearch = false
                         val r = runCatching { c.youtube.kiosk(tab.kiosk) }.getOrNull()
                         if (r != null && r.items.isNotEmpty()) r else {
                             usingSearch = true
@@ -171,7 +179,8 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         return remember(states, f) { states.flatMap { items -> (f?.apply(items, allowShorts = false) ?: items).filterIsInstance<VideoItem>() } }
     }
 
-    private val personal = com.streamtube.app.data.PersonalFeed(
+    private var personal = makePersonal()
+    private fun makePersonal() = com.streamtube.app.data.PersonalFeed(
         c.db, c.account,
         search = { q -> c.youtube.search(q, SearchFilter.Videos).items },
         every = { com.streamtube.app.data.HomeShare.of(c.settings.current.homeShare).every },
@@ -202,14 +211,15 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
     private var looking: kotlinx.coroutines.Job? = null
 
-    private fun morePage(): org.schabi.newpipe.extractor.Page? =
-        if (personal.hasMore) org.schabi.newpipe.extractor.Page("streamtube:home") else null
+    private fun morePage(feed: com.streamtube.app.data.PersonalFeed): org.schabi.newpipe.extractor.Page? =
+        if (feed.hasMore) org.schabi.newpipe.extractor.Page("streamtube:home") else null
 
     private var builtWith: Set<String> = emptySet()
 
-    private suspend fun forYou(): List<ContentItem> {
+    private suspend fun forYou(feed: com.streamtube.app.data.PersonalFeed): List<ContentItem> {
         val s = c.settings.current
-        builtWith = c.db.subscriptions().list().map { it.channelUrl }.toHashSet()
+        val subscriptions = c.db.subscriptions().list().map { it.channelUrl }.toHashSet()
+        if (personal === feed) builtWith = subscriptions
         if (s.homeFeed == "subscriptions") {
             c.feed.ready(4_000)
             val feed = c.db.feed().latest(200)
@@ -219,12 +229,12 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             }
         }
         // What the user watched and searched for leads, mixed with the account's recommendations.
-        val mine = personal.first()
+        val mine = feed.first()
         if (mine.size >= 8) return mine
         // New install or little history: YouTube's popular feeds, interleaved.
         val mix = if (mine.isEmpty()) popularMix() else runCatching { popularMix() }.getOrDefault(emptyList())
         val popular = mix.filter { p -> mine.none { it.key == p.key } }.shuffled()
-        personal.addShown(popular)
+        feed.addShown(popular)
         return mine + popular
     }
 
@@ -450,8 +460,10 @@ private fun ContinueShelf(videos: List<VideoItem>, progress: Map<String, Float>)
     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items(videos.size, key = { videos[it].id }) { i ->
             val v = videos[i]
-            val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
-            Column(Modifier.width(172.dp).pressable(onClick = { actions.playVideo(v) }, onLongClick = { actions.showVideoMenu(v) }, sink = 0.97f, corner = 18.dp)) {
+            val rounded = LocalSettings.current.roundedThumbnails
+            val corner = if (rounded) 18.dp else 0.dp
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(corner)
+            Column(Modifier.width(172.dp).pressable(onClick = { actions.playVideo(v) }, onLongClick = { actions.showVideoMenu(v) }, sink = 0.97f, corner = corner)) {
                 com.streamtube.app.ui.components.VideoThumbnail(v, Modifier.fillMaxWidth(), shape = shape, progress = progress[v.id] ?: 0f)
                 Text(v.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp))
                 Text(v.channelName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))

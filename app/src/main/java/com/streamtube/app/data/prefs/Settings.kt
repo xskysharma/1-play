@@ -180,6 +180,7 @@ data class AppSettings(
     /** How much watched video to keep for instant rewinds and replays; 0 for none. */
     val mediaCacheMb: Int = 512,
     val highRefresh: Boolean = true,
+    /** Independent glass for navigation and its matching tool buttons; off is a solid pill. */
     val glassBar: Boolean = true,
     /** Menus, sheets and dialogs of frosted glass, too. */
     val glassTheme: Boolean = true,

@@ -171,10 +171,16 @@ fn original(url: &str) -> Option<String> {
     (id.len() == 11 && known && file != "hq720.jpg").then(|| format!("https://i.ytimg.com/vi/{id}/hq720.jpg"))
 }
 
+/// Preserve the user's corner preference while preventing a radius larger than
+/// the picture on a very narrow viewport.
+fn fitted_radius(base: f32, scale: f32, width: f32, height: f32) -> f32 {
+    (base * scale).max(0.).min(width.max(0.).min(height.max(0.)) / 2.)
+}
+
 pub fn thumbnail(v: &VideoItem, url: String, w: Pixels, h: Pixels, radius: Pixels, cx: &App) -> Div {
     let p = pal(cx);
     let progress = watched_progress(&v.id, cx);
-    let radius = radius * thumbnail_corner_scale();
+    let radius = px(fitted_radius(radius.into(), thumbnail_corner_scale(), w.into(), h.into()));
     // small ones in side lists are sharp enough as they are
     let url = if w >= px(if crate::ui::image_cache::compact() { 480. } else { 240. }) && url == v.thumbnail { original(&url).unwrap_or(url) } else { url };
     let art = div()
@@ -184,10 +190,8 @@ pub fn thumbnail(v: &VideoItem, url: String, w: Pixels, h: Pixels, radius: Pixel
         .rounded(radius)
         .overflow_hidden()
         .bg(p.surface)
-        // a little off the page under the pointer, and back down while it is pressed. It moves
-        // itself alone: what stands around it stays where it is
-        .group_hover("card", move |s| s.top(px(-2.)).shadow(p.lift()))
-        .group_active("card", |s| s.top(px(0.)).shadow(vec![]))
+        // Keep the preview and progress overlay stationary during hover. The
+        // polished rim supplies feedback without re-positioning or blurred shadows.
         // the card's ratio: otherwise the image's own (4:3 for letterboxed
         // sddefault/hqdefault) wins over the size, the image ends up taller than
         // the card and shows top-aligned with the bottom cut off
@@ -464,20 +468,15 @@ fn selected_text_item(window: &mut Window, cx: &mut App) -> Vec<MenuItem> {
     })]
 }
 
-/// The lighter rounded background that appears behind a card under the pointer. It
-/// reaches past the card's edges so the thumbnail isn't flush with it, as on YouTube.
-fn hover_backdrop(cx: &App) -> impl IntoElement {
+/// Quiet, footprint-preserving feedback: never draw into the next card's gap.
+fn hover_backdrop(radius: Pixels, cx: &App) -> impl IntoElement {
     let p = pal(cx);
     div()
         .id("card-hover")
         .absolute()
-        .top(px(-8.))
-        .bottom(px(-8.))
-        .left(px(-8.))
-        .right(px(-8.))
-        .rounded_3xl()
+        .inset_0()
+        .rounded(radius)
         .bg(p.wash(0.09))
-        .shadow(p.depth(false))
         .invisible()
         .group_hover("card", |s| s.visible())
 }
@@ -575,6 +574,7 @@ pub fn video_card(v: &VideoItem, width: Pixels, show_channel: bool, cx: &mut App
     let channel_route = v.channel_id.clone().map(Route::Channel);
     let meta = meta_line_with(v, &s);
     let show_avatar = show_channel && !s.hide_channel_avatars;
+    let radius = px(fitted_radius(20., thumbnail_corner_scale(), width.into(), h.into()));
     div()
         .id(SharedString::from(format!("vc-{}", v.id)))
         .on_hover(prefetch_hover(&v.id))
@@ -582,7 +582,7 @@ pub fn video_card(v: &VideoItem, width: Pixels, show_channel: bool, cx: &mut App
         .flex()
         .flex_col()
         .w(width)
-        .gap(px(8.)).pb_2().rounded(px(18.)).bg(p.surface).border_b_1().border_color(p.border)
+        .gap(px(10.)).pb_3().rounded(radius).bg(p.surface).border_b_1().border_color(p.border)
         .cursor_pointer()
         .group("card")
         .on_aux_click(middle_click_tab(route.clone()))
@@ -593,16 +593,16 @@ pub fn video_card(v: &VideoItem, width: Pixels, show_channel: bool, cx: &mut App
             }
             navigate(route.clone(), window, cx)
         })
-        .active(move |s| s.bg(p.pressed()).rounded_xl())
-        .child(hover_backdrop(cx))
+        .active(move |s| s.bg(p.pressed()))
+        .child(hover_backdrop(radius, cx))
         .child(thumbnail(v, thumb, width, h, px(20.), cx))
         .when(s.hide_button_on_cards, |d| d.child(hide_button(SharedString::from(format!("vh-{}", v.id)), v, cx)))
         .child(
             div()
                 .flex()
-                .gap_3()
+                .gap_2()
                 .w_full()
-                .px_2().when(show_avatar, |d| {
+                .px_3().when(show_avatar, |d| {
                     let cr = channel_route.clone();
                     d.child(
                         div()
@@ -682,13 +682,14 @@ fn shorts_card_inner(v: &VideoItem, width: Pixels, extra: MenuExtra, before_open
         Route::Shorts(Some(v.id.clone()))
     };
     let h = width * (16. / 9.);
+    let radius = px(fitted_radius(16., thumbnail_corner_scale(), width.into(), h.into()));
     div()
         .id(SharedString::from(format!("sc-{}", v.id)))
         .relative()
         .flex()
         .flex_col()
         .w(width)
-        .rounded(px(16.)).bg(p.surface).pb_2().border_b_1().border_color(p.border)
+        .rounded(radius).bg(p.surface).pb_3().border_b_1().border_color(p.border)
         .gap_2()
         .cursor_pointer()
         .group("card")
@@ -701,14 +702,15 @@ fn shorts_card_inner(v: &VideoItem, width: Pixels, extra: MenuExtra, before_open
             before_open(cx);
             navigate(route.clone(), window, cx)
         })
-        .active(move |s| s.bg(p.pressed()).rounded_xl())
-        .child(hover_backdrop(cx))
-        .child(thumbnail(v, thumb, width, h, px(12.), cx))
+        .active(move |s| s.bg(p.pressed()))
+        .child(hover_backdrop(radius, cx))
+        .child(thumbnail(v, thumb, width, h, px(16.), cx))
         .when(s.hide_button_on_cards, |d| d.child(hide_button(SharedString::from(format!("sh-{}", v.id)), v, cx)))
         .child(
             div()
                 .flex()
                 .gap_1()
+                .px_2()
                 .child(
                     div()
                         .flex()
@@ -750,7 +752,7 @@ pub fn video_row(v: &VideoItem, thumb_w: Pixels, cx: &mut App) -> AnyElement {
             navigate(route.clone(), window, cx)
         })
         .active(move |s| s.bg(p.pressed()).rounded_xl())
-        .child(hover_backdrop(cx))
+        .child(hover_backdrop(px(12. * thumbnail_corner_scale()), cx))
         .child(thumbnail(v, thumb, thumb_w, thumb_w * (9. / 16.), px(12.), cx))
         .child(
             div()
@@ -1273,17 +1275,45 @@ pub fn grid_row_gap() -> Pixels {
 }
 
 pub fn grid_columns(avail: Pixels, min_card: f32, gap: Pixels) -> (usize, Pixels) {
-    let cfg = store::settings_snapshot().grid_columns as usize;
-    let gap: f32 = gap.into();
-    let w: f32 = avail.into();
-    let cols = if cfg > 0 { cfg } else { (((w + gap) / (min_card + gap)).floor() as usize).clamp(1, 6) };
+    let (cols, card) = fitted_grid(avail.into(), min_card, gap.into(), store::settings_snapshot().grid_columns as usize);
+    (cols, px(card))
+}
+
+/// Explicit column preferences are upper bounds on a narrow window, so text and
+/// card actions never collapse into unusable columns. Keep a pixel of rounding
+/// headroom for the same rem-based gap that the rendered grid uses.
+fn fitted_grid(w: f32, min_card: f32, gap: f32, preferred: usize) -> (usize, f32) {
+    let w = w.max(1.);
+    let gap = gap.max(0.);
+    let fit = |minimum: f32| (((w + gap) / (minimum + gap)).floor() as usize).max(1);
+    let cols = if preferred > 0 { preferred.min(fit(192.)).min(6) } else { fit(min_card.max(1.)).min(6) };
     let card = (w - gap * (cols as f32 - 1.0)) / cols as f32;
-    (cols, px((card.floor() - 1.0).max(1.0)))
+    (cols, (card.floor() - 1.0).max(1.0))
 }
 
 #[cfg(test)]
 mod original_tests {
-    use super::original;
+    use super::{original, fitted_grid, fitted_radius};
+
+    #[test]
+    fn responsive_columns_fit_viewport_and_keep_user_choice_when_possible() {
+        assert_eq!(fitted_grid(400., 334., 16., 6).0, 2);
+        assert_eq!(fitted_grid(1800., 334., 16., 6).0, 6);
+        for w in [240., 400., 720., 1024., 1920., 2560.] {
+            for pref in [0, 3, 4, 5, 6] {
+                let (n, card) = fitted_grid(w, 334., 16., pref);
+                assert!(card * n as f32 + 16. * (n - 1) as f32 <= w);
+                assert!(n == 1 || card >= 191.);
+            }
+        }
+    }
+
+    #[test]
+    fn corners_respect_zero_preference_and_small_surfaces() {
+        assert_eq!(fitted_radius(20., 0., 300., 169.), 0.);
+        assert_eq!(fitted_radius(20., 1.5, 300., 169.), 30.);
+        assert_eq!(fitted_radius(20., 1.5, 18., 12.), 6.);
+    }
 
     #[test]
     fn small_copies_lead_to_the_full_picture() {

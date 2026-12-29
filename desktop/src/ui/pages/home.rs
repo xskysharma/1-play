@@ -192,6 +192,7 @@ pub struct HomePage {
     rows: Arc<Vec<FeedRow>>,
     row_size: (Pixels, Pixels),
     content_locale: (String, String, bool),
+    content_revision: u64,
     serial: u64,
     feed_hidden: bool,
     more_failures: u8,
@@ -202,14 +203,23 @@ pub struct HomePage {
 #[derive(PartialEq)]
 enum FeedRow {
     Cards { indices: Vec<usize>, gap: Pixels },
-    Shorts { indices: Vec<usize>, gap: Pixels },
+    Shorts { indices: Vec<usize>, gap: Pixels, card_width: Pixels },
     Loading { gap: Pixels },
 }
 
+/// Fit complete portrait cards instead of clipping the final one at the edge.
+fn shorts_geometry(width: f32, gap: f32) -> (usize, f32) {
+    let width = width.max(1.);
+    let gap = gap.max(0.);
+    let count = (((width + gap) / (180. + gap)).floor() as usize).clamp(1, 8);
+    let card = ((width - gap * (count - 1) as f32) / count as f32).floor().clamp(1., 240.);
+    (count, card)
+}
+
 fn feed_rows(items: &[Item], settings: &store::Settings, columns: usize, width: Pixels, rem: Pixels, cx: &App) -> Vec<FeedRow> {
-    let shorts_count = ((f32::from(width + rem) / f32::from(px(200.) + rem)).ceil() as usize).clamp(1, 8);
+    let (shorts_count, shorts_width) = shorts_geometry(width.into(), rem.into());
     let row_gap = grid_row_gap();
-    let section_gap = rem * 2.0;
+    let section_gap = row_gap + rem;
     let mut cards = Vec::new();
     let mut shorts = Vec::new();
     for (index, item) in items.iter().enumerate() {
@@ -240,15 +250,17 @@ fn feed_rows(items: &[Item], settings: &store::Settings, columns: usize, width: 
     for (index, row) in first.chunks(columns).enumerate() {
         let gap = if index + 1 < first.len().div_ceil(columns) {
             row_gap
-        } else if !shorts.is_empty() || !rest.is_empty() {
+        } else if !shorts.is_empty() {
             section_gap
+        } else if !rest.is_empty() {
+            row_gap
         } else {
             px(0.)
         };
         rows.push(FeedRow::Cards { indices: row.to_vec(), gap });
     }
     if !shorts.is_empty() {
-        rows.push(FeedRow::Shorts { indices: shorts, gap: if rest.is_empty() { px(0.) } else { section_gap } });
+        rows.push(FeedRow::Shorts { indices: shorts, gap: if rest.is_empty() { px(0.) } else { section_gap }, card_width: px(shorts_width) });
     }
     for (index, row) in rest.chunks(columns).enumerate() {
         let gap = if index + 1 < rest.len().div_ceil(columns) { row_gap } else { px(0.) };
@@ -263,7 +275,7 @@ fn render_feed_row(row: &FeedRow, items: &[Item], card_width: Pixels, cx: &mut A
             indices.iter().map(|&index| grid_item(&items[index], card_width, true, cx)).collect(),
             card_width,
         ).flex_nowrap().pb(*gap).into_any_element(),
-        FeedRow::Shorts { indices, gap } => {
+        FeedRow::Shorts { indices, gap, card_width } => {
             let p = pal(cx);
             div()
                 .flex()
@@ -273,7 +285,7 @@ fn render_feed_row(row: &FeedRow, items: &[Item], card_width: Pixels, cx: &mut A
                 .pb(*gap)
                 .child(div().flex().items_center().gap_2().child(icon("zap").text_color(p.accent)).child(section_title("Shorts", cx)))
                 .child(div().flex().gap_4().overflow_hidden().children(
-                    indices.iter().filter_map(|&index| items[index].as_video()).map(|video| shorts_card(video, px(200.), cx)),
+                    indices.iter().filter_map(|&index| items[index].as_video()).map(|video| shorts_card(video, *card_width, cx)),
                 ))
                 .into_any_element()
         }
@@ -293,6 +305,7 @@ impl HomePage {
             rows: Arc::default(),
             row_size: (px(0.), px(0.)),
             content_locale: Default::default(),
+            content_revision: 0,
             serial: 0,
             feed_hidden: false,
             more_failures: 0,
@@ -307,8 +320,7 @@ impl HomePage {
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
-        let locale = store::settings_snapshot();
-        self.content_locale = (locale.language.clone(), locale.region.clone(), locale.restricted_mode);
+        (self.content_locale, self.content_revision) = store::content_stamp();
         self.items = Load::Loading;
         self.continuation = None;
         self.loading_more = false;
@@ -317,6 +329,7 @@ impl HomePage {
         self.rows = Arc::default();
         self.serial += 1;
         let serial = self.serial;
+        let content_revision = self.content_revision;
         let chip = self.chip;
         self.feed_hidden = chip == 0 && store::settings_snapshot().hide_home_feed;
         if self.feed_hidden {
@@ -449,7 +462,7 @@ impl HomePage {
             })
             .await;
             let _ = this.update(cx, |this, cx| {
-                if this.serial != serial {
+                if this.serial != serial || store::content_stamp().1 != content_revision {
                     return;
                 }
                 crate::perf::mark("home feed fetched");
@@ -488,6 +501,7 @@ impl HomePage {
             return;
         };
         let serial = self.serial;
+        let content_revision = self.content_revision;
         cx.spawn(async move |this, cx| {
             let res = feed_request(move || {
                 if let Some(t) = tok.strip_prefix(WEB) {
@@ -512,7 +526,7 @@ impl HomePage {
             })
             .await;
             let _ = this.update(cx, |this, cx| {
-                if this.serial != serial {
+                if this.serial != serial || store::content_stamp().1 != content_revision {
                     return;
                 }
                 if res.is_err() && this.more_failures < MORE_TRIES {
@@ -581,8 +595,7 @@ impl HomePage {
 
 impl Render for HomePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let locale = store::settings_snapshot();
-        if self.content_locale.0 != locale.language || self.content_locale.1 != locale.region || self.content_locale.2 != locale.restricted_mode {
+        if self.content_revision != store::content_stamp().1 {
             self.load(cx);
         }
         let p = pal(cx);
@@ -717,7 +730,19 @@ fn first_video(items: &[Item]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{item_key, unique};
+    use super::{item_key, unique, shorts_geometry};
+
+    #[test]
+    fn all_portrait_cards_fit_at_each_viewport_width() {
+        for width in [160., 320., 400., 640., 800., 1024., 1920., 2560.] {
+            for gap in [12., 16., 20.] {
+                let (count, card) = shorts_geometry(width, gap);
+                assert!(card * count as f32 + gap * (count - 1) as f32 <= width);
+                assert!((1..=8).contains(&count));
+                assert!(card <= 240.);
+            }
+        }
+    }
     use crate::api::types::{Item, VideoItem};
 
     fn video(id: &str) -> Item {

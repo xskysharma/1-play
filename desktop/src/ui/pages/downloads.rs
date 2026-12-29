@@ -187,7 +187,8 @@ fn hero(jobs: &[Job], graph: &[f64], dir: String, cx: &App) -> Div {
                 .items_center()
                 .gap_3()
                 .flex_wrap()
-                .child(liquid::glass_tile("download", 3.25, cx))
+                .child(liquid::navigation_chrome(div().flex().flex_none().items_center().justify_center().size(rems(3.25)), store::settings_snapshot().glass_theme)
+                    .rounded(rems(1.125)).child(icon("download").size(rems(1.6)).text_color(white())))
                 .child(
                     div()
                         .flex()
@@ -323,8 +324,8 @@ fn job_card(j: &Job, cx: &App) -> Div {
                 ),
         )
         .when(running, |d| {
-            d.child(tip(icon_button(SharedString::from(format!("dlp-{id}")), "pause", cx), "Pause").on_click(move |_, _, cx| crate::downloads::pause(id, cx)))
-                .child(tip(icon_button(SharedString::from(format!("dlc-{id}")), "x", cx), "Cancel").on_click(move |_, _, cx| crate::downloads::cancel(id, cx)))
+            d.child(tip(download_control(SharedString::from(format!("dlp-{id}")), "pause"), "Pause").on_click(move |_, _, cx| crate::downloads::pause(id, cx)))
+                .child(tip(download_control(SharedString::from(format!("dlc-{id}")), "x"), "Cancel").on_click(move |_, _, cx| crate::downloads::cancel(id, cx)))
         })
         .when(paused || matches!(j.status, JobStatus::Failed(_) | JobStatus::Cancelled), |d| {
             d.child(
@@ -340,11 +341,18 @@ fn job_card(j: &Job, cx: &App) -> Div {
             d.child(pill(SharedString::from(format!("dlo-{id}")), Some("play"), if here { "Play" } else { "Open" }, cx).on_click(move |_, window, cx| {
                 if here && std::path::Path::new(&file).is_file() { play(&vid, window, cx) } else { crate::downloads::open_file(&file, cx) }
             }))
-                .when(here, |d| d.child(tip(icon_button(SharedString::from(format!("dle-{id}")), "external-link", cx), "Open in another player").on_click(move |_, _, cx| crate::downloads::open_file(&path, cx))))
-                .child(tip(icon_button(SharedString::from(format!("dlf-{id}")), "folder-open", cx), "Show in folder").on_click(move |_, _, cx| crate::ui::app::reveal_in_folder(&p2, cx)))
-                .child(tip(icon_button(SharedString::from(format!("dld-{id}")), "trash-2", cx), "Delete file").on_click(move |_, _, cx| crate::downloads::delete_file(id, cx)))
+                .when(here, |d| d.child(tip(download_control(SharedString::from(format!("dle-{id}")), "external-link"), "Open in another player").on_click(move |_, _, cx| crate::downloads::open_file(&path, cx))))
+                .child(tip(download_control(SharedString::from(format!("dlf-{id}")), "folder-open"), "Show in folder").on_click(move |_, _, cx| crate::ui::app::reveal_in_folder(&p2, cx)))
+                .child(tip(download_control(SharedString::from(format!("dld-{id}")), "trash-2"), "Delete file").on_click(move |_, _, cx| crate::downloads::delete_file(id, cx)))
         })
-        .when(!running, |d| d.child(tip(icon_button(SharedString::from(format!("dlr-{id}")), "x", cx), "Remove from the list").on_click(move |_, _, cx| crate::downloads::remove(id, cx))))
+        .when(!running, |d| d.child(tip(download_control(SharedString::from(format!("dlr-{id}")), "x"), "Remove from the list").on_click(move |_, _, cx| crate::downloads::remove(id, cx))))
+}
+
+// A compact graphite face uses the page's glass setting; navigation glass is
+// independent. Existing tooltips and callbacks are attached by the callers.
+fn download_control(id: impl Into<ElementId>, name: &str) -> Stateful<Div> {
+    liquid::navigation_chrome(liquid::navigation_button(id, name), store::settings_snapshot().glass_theme)
+        .hover(|s| s.opacity(0.92)).active(|s| s.opacity(0.82))
 }
 
 fn tip(button: Stateful<Div>, text: &'static str) -> Stateful<Div> {

@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -109,8 +110,8 @@ private fun Modifier.posterRim(shape: Shape, light: PosterLight?): Modifier {
             start = Offset.Zero, end = Offset(size.width, size.height),
         )
         // A centred stroke loses its outer half to the thumbnail clip.
-        val hairline = Stroke(1.5.dp.toPx())
-        val inset = Stroke(4.dp.toPx())
+        val hairline = Stroke(1.2.dp.toPx())
+        val inset = Stroke(2.5.dp.toPx())
         onDrawWithContent {
             drawContent()
             drawOutline(outline, bevel, style = inset)
@@ -232,66 +233,86 @@ fun VideoCard(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val branding = rememberBranding(video)
     val rounded = s.roundedThumbnails
-    val side = if (!rounded) 0.dp else if (edgeToEdge) 4.dp else 12.dp
     val light = remember { PosterLight() }
-    Column(
-        modifier.fillMaxWidth().posterDivider(fullCard = true).padding(start = side, end = side, bottom = 14.dp)
-            .then(if (rounded) Modifier.clip(RoundedCornerShape(22.dp))
-                .background(Brush.verticalGradient(listOf(
-                    MaterialTheme.colorScheme.surfaceContainerLow,
-                    MaterialTheme.colorScheme.surfaceContainerHigh,
-                ))).padding(bottom = 10.dp) else Modifier)
-            .pressable(
-            onClick = { if (video.isShort && !s.shortsInRegularPlayer) actions.openShort(video) else actions.playVideo(video, queue) },
-            onLongClick = { actions.showVideoMenu(video) },
-            sink = 0.98f, corner = 22.dp, posterLight = light,
-        ),
-    ) {
-        VideoThumbnail(video, light = light, shape = if (rounded) RoundedCornerShape(20.dp) else RectangleShape, thumbnailOverride = branding.thumbnail, progress = progress)
-        Row(Modifier.padding(start = 12.dp, top = 10.dp)) {
-            if (!s.hideChannelAvatars) {
-                val openChannel: () -> Unit = when {
-                    video.channelUrl.isNotBlank() -> ({ actions.openChannel(video.channelUrl, video.channelName) })
-                    else -> ({
-                        scope.launch {
-                            val url = runCatching { c.youtube.video(video.id).channelUrl }.getOrNull()
-                            if (!url.isNullOrBlank()) actions.openChannel(url, video.channelName)
-                            else actions.toast("Couldn't open the channel")
-                        }
-                    })
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val style = feedCardStyle(maxWidth.value, rounded, edgeToEdge)
+        val outer = RoundedCornerShape(style.outerRadius.dp)
+        val poster = if (rounded) RoundedCornerShape(style.posterRadius.dp) else RectangleShape
+        val colours = MaterialTheme.colorScheme
+        val surface = if (rounded) Modifier.clip(outer)
+            .background(Brush.verticalGradient(listOf(colours.surfaceContainerLow, colours.surfaceContainerHigh)))
+            .border(1.dp, colours.onSurface.copy(alpha = 0.10f), outer)
+            .padding(style.inset.dp)
+            else Modifier
+        val openChannel: () -> Unit = when {
+            video.channelUrl.isNotBlank() -> ({ actions.openChannel(video.channelUrl, video.channelName) })
+            else -> ({
+                scope.launch {
+                    val url = runCatching { c.youtube.video(video.id).channelUrl }.getOrNull()
+                    if (!url.isNullOrBlank()) actions.openChannel(url, video.channelName)
+                    else actions.toast("Couldn't open the channel")
                 }
-                Box(
-                    Modifier.offset(x = (-4).dp).size(44.dp)
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .clickable(onClickLabel = "Open ${video.channelName}", onClick = openChannel),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // Some feeds send no avatar for a few channels: look it up instead of leaving a blank circle.
-                    val avatar by androidx.compose.runtime.produceState(video.channelAvatar ?: c.youtube.knownAvatar(video.channelUrl), video.channelUrl) {
-                        if (value == null) value = c.youtube.channelAvatar(video.channelUrl)
-                    }
-                    Avatar(avatar, 40.dp, name = video.channelName)
+            })
+        }
+        val avatarTarget: @Composable () -> Unit = {
+            if (!s.hideChannelAvatars) Box(
+                Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .clickable(onClickLabel = "Open ${video.channelName}", onClick = openChannel),
+                contentAlignment = Alignment.Center,
+            ) {
+                val avatar by androidx.compose.runtime.produceState(video.channelAvatar ?: c.youtube.knownAvatar(video.channelUrl), video.channelUrl) {
+                    if (value == null) value = c.youtube.channelAvatar(video.channelUrl)
                 }
-                Spacer(Modifier.width(4.dp))
-            } else if (!rounded) Spacer(Modifier.width(4.dp))
-            Column(Modifier.weight(1f).padding(top = 3.dp)) {
-                Text(
-                    branding.title ?: video.title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, lineHeight = 20.sp, letterSpacing = (-0.1).sp, fontWeight = FontWeight.SemiBold),
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(4.dp))
-                // The channel has a line of its own: beside the views and the age most names were cut.
-                val rest = metaLine(video, s.hideViewCounts, includeChannel = false)
-                if (video.channelName.isNotBlank()) Text(video.channelName, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (rest.isNotBlank()) Text(rest, style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.86f), maxLines = 1)
+                Avatar(avatar, 38.dp, name = video.channelName)
             }
-            if (s.dlButtons && !video.isLive) IconButton(onClick = { actions.download(video) }, modifier = Modifier.offset(x = 12.dp, y = (-6).dp).size(40.dp, 48.dp)) {
-                Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Download", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val controls: @Composable () -> Unit = {
+            if (s.dlButtons && !video.isLive) IconButton(onClick = { actions.download(video) }, modifier = Modifier.size(48.dp)) {
+                Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Download", Modifier.size(20.dp), tint = colours.onSurfaceVariant)
             }
-            IconButton(onClick = { actions.showVideoMenu(video) }, modifier = Modifier.offset(x = 12.dp, y = (-6).dp).size(40.dp, 48.dp)) {
-                Icon(Icons.Filled.MoreVert, "More", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            IconButton(onClick = { actions.showVideoMenu(video) }, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Filled.MoreVert, "More", Modifier.size(20.dp), tint = colours.onSurfaceVariant)
             }
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = style.side.dp, vertical = style.gap.dp)
+                .then(if (!rounded) Modifier.posterDivider(fullCard = true) else Modifier)
+                .pressable(
+                    onClick = { if (video.isShort && !s.shortsInRegularPlayer) actions.openShort(video) else actions.playVideo(video, queue) },
+                    onLongClick = { actions.showVideoMenu(video) },
+                    sink = 0.985f, corner = style.outerRadius.dp, posterLight = light,
+                ).then(surface),
+        ) {
+            VideoThumbnail(video, light = light, shape = poster, thumbnailOverride = branding.thumbnail, progress = progress)
+            Row(
+                Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp, top = 3.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                if (!style.stacked && !s.hideChannelAvatars) {
+                    avatarTarget()
+                    Spacer(Modifier.width(4.dp))
+                }
+                Column(Modifier.weight(1f).padding(top = 8.dp, bottom = 6.dp)) {
+                    Text(
+                        branding.title ?: video.title,
+                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    val rest = metaLine(video, s.hideViewCounts, includeChannel = false)
+                    if (video.channelName.isNotBlank()) Text(video.channelName, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp), color = colours.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (rest.isNotBlank()) Text(rest, style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp), color = colours.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (!style.compact) controls()
+            }
+            // On narrow multi-column layouts give the title room, rather than
+            // shrinking or overlapping the accessible 48 dp action targets.
+            if (style.stacked) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                // Very narrow, explicitly selected dense grids need an extra
+                // row per action to retain usable hit targets.
+                avatarTarget()
+                controls()
+            } else if (style.compact) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { controls() }
         }
     }
 }
@@ -365,7 +386,7 @@ fun ShortCard(video: VideoItem, list: List<VideoItem>, modifier: Modifier = Modi
     val s = LocalSettings.current
     val branding = rememberBranding(video)
     val light = remember { PosterLight() }
-    val shape = RoundedCornerShape(24.dp)
+    val shape = if (s.roundedThumbnails) RoundedCornerShape(24.dp) else RectangleShape
     Box(
         // The remote's Menu key opens what holding OK opens, as on every other video.
         modifier.onPreviewKeyEvent {
@@ -376,7 +397,7 @@ fun ShortCard(video: VideoItem, list: List<VideoItem>, modifier: Modifier = Modi
             .pressable(
                 onClick = { if (s.shortsInRegularPlayer) actions.playVideo(video) else actions.openShort(video, list) },
                 onLongClick = { actions.showVideoMenu(video) },
-                sink = 0.96f, corner = 24.dp, highlight = false, posterLight = light,
+                sink = 0.96f, corner = if (s.roundedThumbnails) 24.dp else 0.dp, highlight = false, posterLight = light,
             ).clip(shape).posterRim(shape, light).background(StreamTubeTheme.extra.skeleton)
     ) {
         AsyncImage(
@@ -531,19 +552,26 @@ fun ContentItemRow(item: ContentItem, progress: Map<String, Float>, videos: List
 
 @Composable
 fun VideoCardSkeleton(rounded: Boolean = LocalSettings.current.roundedThumbnails) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
-        Box(Modifier.padding(horizontal = if (rounded) 12.dp else 0.dp).fillMaxWidth().aspectRatio(16f / 9f).shimmer(if (rounded) RoundedCornerShape(16.dp) else RectangleShape))
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Box(Modifier.size(36.dp).shimmer(RoundedCornerShape(50)))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Box(Modifier.fillMaxWidth(0.92f).height(14.dp).shimmer())
-                Spacer(Modifier.height(8.dp))
-                Box(Modifier.fillMaxWidth(0.6f).height(12.dp).shimmer())
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val style = feedCardStyle(maxWidth.value, rounded, false)
+        val outer = RoundedCornerShape(style.outerRadius.dp)
+        val surface = if (rounded) Modifier.clip(outer).background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f), outer).padding(style.inset.dp) else Modifier
+        Column(Modifier.fillMaxWidth().padding(horizontal = style.side.dp, vertical = style.gap.dp).then(surface)) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).shimmer(if (rounded) RoundedCornerShape(style.posterRadius.dp) else RectangleShape))
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+                Box(Modifier.size(36.dp).shimmer(RoundedCornerShape(50)))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Box(Modifier.fillMaxWidth(0.92f).height(14.dp).shimmer())
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.fillMaxWidth(0.6f).height(12.dp).shimmer())
+                }
             }
         }
     }
 }
+
 
 @Composable
 fun VideoRowSkeleton() {

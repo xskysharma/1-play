@@ -230,7 +230,9 @@ internal fun TvTransferCapsule(t: TvTransfers, modifier: Modifier, chosen: Boole
                 else if (b != null) drawRect(Brush.linearGradient(glow.map { it.copy(alpha = 0.24f) }))
                 else if (chosen) drawRect(scheme.onSurface.copy(alpha = 0.18f))
             }
-            .then(if (b != null && !focused) Modifier.border(1.dp, glassRim(StreamTubeTheme.extra.isDark, glow.last()), CircleShape) else Modifier)
+            .then(if (focused) Modifier.border(1.5.dp, scheme.onSurface.copy(alpha = 0.90f), CircleShape)
+                else if (b != null) Modifier.border(1.dp, glassRim(StreamTubeTheme.extra.isDark, glow.last()), CircleShape)
+                else Modifier)
             .pressable(onClick = { if (t.any) t.open = true else page() }, corner = 19.dp, highlight = false, ring = false)
             .semantics { contentDescription = if (b == null) "Downloads" else "Downloads, ${b.text}" }.padding(start = if (b == null) 0.dp else 6.dp, end = if (b == null) 0.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,

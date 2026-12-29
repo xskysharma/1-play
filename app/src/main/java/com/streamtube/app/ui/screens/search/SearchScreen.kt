@@ -178,8 +178,10 @@ class SearchViewModel(private val c: AppContainer) : ViewModel() {
                 com.streamtube.app.data.model.PagedResult(r.items, r.continuation?.let { org.schabi.newpipe.extractor.Page(it) })
             Pager(viewModelScope, { page(web.search(q, adv)) }, { pg -> page(web.searchMore(pg.url)) }, { it.key })
         }
-        pager = p
+        pager?.cancel()
         collectJob?.cancel()
+        _results.value = ListState()
+        pager = p
         collectJob = viewModelScope.launch { p.state.collect { _results.value = it } }
         p.load()
     }

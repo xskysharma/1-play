@@ -259,7 +259,10 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
                     .faceted(shape).padding(horizontal = 16.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Download", Modifier.weight(1f).semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = palette.onSurface)
+                    Box(Modifier.size(36.dp).navigationSurface(RoundedCornerShape(13.dp), LocalSettings.current.glassTheme), contentAlignment = Alignment.Center) {
+                        Icon(com.streamtube.app.ui.icons.AppIcons.Download, null, Modifier.size(21.dp), tint = Color.White)
+                    }
+                    Text("Download", Modifier.weight(1f).padding(start = 10.dp).semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = palette.onSurface)
                     androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") }
                 }
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -433,7 +436,9 @@ private fun SaveTo() {
         Modifier.fillMaxWidth().pressable(onClick = pick, corner = 18.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)).padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Rounded.Folder, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(Modifier.size(36.dp).navigationSurface(RoundedCornerShape(12.dp), s.glassTheme), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Folder, null, Modifier.size(20.dp), tint = Color.White)
+        }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(place, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // One line from the start, so the free space moves nothing when it is known.
@@ -445,16 +450,15 @@ private fun SaveTo() {
 
 @Composable
 private fun MainPill(label: String, chosen: String, enabled: Boolean, onClick: () -> Unit) {
-    val primary = MaterialTheme.colorScheme.primary
-    val ink = MaterialTheme.colorScheme.onPrimary
+    val ink = Color.White.copy(alpha = if (enabled) 1f else 0.48f)
     Row(
         Modifier.fillMaxWidth().height(54.dp).pressable(onClick = onClick, enabled = enabled, corner = 27.dp).clip(CircleShape)
-            .background(primary.copy(alpha = if (enabled) 1f else 0.35f)).faceted(CircleShape).padding(start = 14.dp, end = 8.dp),
+            .navigationSurface(CircleShape, LocalSettings.current.glassTheme).padding(start = 14.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(com.streamtube.app.ui.icons.AppIcons.Download, null, Modifier.size(22.dp), tint = ink)
         Text(label, Modifier.weight(1f).padding(start = 10.dp), color = ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(chosen, Modifier.widthIn(max = 126.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.30f)).padding(horizontal = 12.dp, vertical = 7.dp), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(chosen, Modifier.widthIn(max = 126.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.30f)).padding(horizontal = 12.dp, vertical = 7.dp), color = ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

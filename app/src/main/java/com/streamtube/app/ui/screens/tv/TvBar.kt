@@ -1,5 +1,8 @@
 package com.streamtube.app.ui.screens.tv
 
+import com.streamtube.app.ui.LocalSettings
+import com.streamtube.app.ui.components.navigationSurface
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -64,10 +67,24 @@ internal fun TvBar(
     here: FocusRequester, transfers: TvTransfers, above: () -> Boolean, edgeX: Dp = 0.dp, edgeY: Dp = 0.dp, onLeave: () -> Unit,
 ) {
     val page = MaterialTheme.colorScheme.background
-    val onEnd = (before + after).any { it.key == current }
     val glass = LocalTvWallpaper.current != null
     val lens = rememberTvLens()
-    val capsule = remember { FocusRequester() }
+    val kept = places.filterNot { it.key == "downloads" }
+    val download = places.firstOrNull { it.key == "downloads" }
+    // Stable directional order independent of the visual widths of icons,
+    // selected labels, or the scaling on smaller screens.
+    val ordered = (before + kept + after + listOfNotNull(download)).map { it.key }
+    val landing = current?.takeIf { it in ordered } ?: kept.firstOrNull()?.key ?: ordered.firstOrNull()
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val requesters = remember(ordered) { ordered.associateWith { FocusRequester() } }
+    fun target(key: String): FocusRequester = if (key == landing) here else requesters.getValue(key)
+    fun Modifier.at(key: String): Modifier {
+        val index = ordered.indexOf(key)
+        return focusRequester(target(key)).focusProperties {
+            left = ordered.getOrNull(index + if (rtl) 1 else -1)?.let(::target) ?: FocusRequester.Cancel
+            right = ordered.getOrNull(index + if (rtl) -1 else 1)?.let(::target) ?: FocusRequester.Cancel
+        }
+    }
     var inBar by remember { mutableStateOf(false) }
     BoxWithConstraints(
         modifier.fillMaxWidth().height(edgeY + TvBarHeight + 14.dp)
@@ -77,7 +94,7 @@ internal fun TvBar(
                 val first = it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0
                 when (it.key) {
                     Key.DirectionDown -> { if (first) onLeave(); true }
-                    Key.DirectionUp -> { if (first && !above() && transfers.any) runCatching { capsule.requestFocus() }; true }
+                    Key.DirectionUp -> { if (first && !above() && transfers.any && download != null) runCatching { target(download.key).requestFocus() }; true }
                     else -> false
                 }
             }
@@ -85,15 +102,12 @@ internal fun TvBar(
             .focusProperties { onEnter = { runCatching { here.requestFocus() } } }.focusGroup(),
     ) {
         val room = maxWidth - edgeX * 2
-        val kept = places.filterNot { it.key == "downloads" }
-        val download = places.firstOrNull { it.key == "downloads" }
         // With a large interface the pages are icons too, all but the open one; they say their names to the remote.
         val compact = room < 760.dp
-        fun Modifier.at(key: String) = if (key == current) focusRequester(here) else this
         com.streamtube.app.ui.theme.DarkOverlay {
             Row(
                 // One pane of glass across the top, and one light that glides along it.
-                Modifier.padding(start = edgeX + 22.dp, end = edgeX + 22.dp, top = edgeY + 9.dp).fillMaxWidth().height(52.dp).background(androidx.compose.ui.graphics.Color(0xFF0B0C10).copy(alpha = 0.90f), RoundedCornerShape(26.dp)).border(1.dp, androidx.compose.ui.graphics.Color(0x55FFFFFF), RoundedCornerShape(26.dp))
+                Modifier.padding(start = edgeX + 22.dp, end = edgeX + 22.dp, top = edgeY + 9.dp).fillMaxWidth().height(52.dp).navigationSurface(RoundedCornerShape(26.dp), LocalSettings.current.glassBar)
                     .lensHost(lens).padding(horizontal = 18.dp).fits(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -105,10 +119,9 @@ internal fun TvBar(
                 // The remote goes left from Home to Time to spare, Search and Now playing.
                 BarPane(glass) { before.forEach { TvBarIcon(lens, it, it.key == current, Modifier.at(it.key)) } }
                 Spacer(Modifier.width(8.dp))
-                kept.forEachIndexed { i, p ->
+                kept.forEach { p ->
                     val chosen = p.key == current
-                    val lands = chosen || (i == 0 && !onEnd && current != "downloads" && kept.none { it.key == current })
-                    val m = if (lands) Modifier.focusRequester(here) else Modifier
+                    val m = Modifier.at(p.key)
                     if (compact && !chosen) TvBarIcon(lens, p, false, m) else TvBarName(lens, p, chosen, m)
                 }
                 Spacer(Modifier.width(8.dp)); Spacer(Modifier.weight(1f))
@@ -116,7 +129,7 @@ internal fun TvBar(
                     after.forEach { TvBarIcon(lens, it, it.key == current, Modifier.at(it.key)) }
                     if (download != null) Box {
                         var reached by remember { mutableStateOf(false) }
-                        TvTransferCapsule(transfers, Modifier.focusRequester(capsule).at("downloads").lensSpot(lens), current == "downloads", { reached = it }, download.open)
+                        TvTransferCapsule(transfers, Modifier.at("downloads").lensSpot(lens), current == "downloads", { reached = it }, download.open)
                         if (reached) Tip(if (transfers.any) transfers.title() else download.label, toEnd = transfers.any)
                         else if (inBar && transfers.any) Tip("Press up", toEnd = true)
                     }
@@ -165,6 +178,7 @@ private fun TvBarName(lens: TvLens, p: TvPlace, chosen: Boolean, modifier: Modif
                     drawRoundRect(Brush.horizontalGradient(glow, size.width / 2 - w / 2, size.width / 2 + w / 2), androidx.compose.ui.geometry.Offset(size.width / 2 - w / 2, size.height - h - 4.dp.toPx()), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(h / 2))
                 }
             }
+            .border(1.5.dp, ink.copy(alpha = if (focused) 0.90f else 0f), CircleShape)
             .pressable(onClick = p.open, corner = 19.dp, highlight = false, ring = false)
             .semantics { contentDescription = p.label; selected = chosen }.padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
@@ -184,6 +198,7 @@ private fun TvBarIcon(lens: TvLens, place: TvPlace, chosen: Boolean, modifier: M
         Box(
             modifier.onFocusChanged { focused = it.isFocused }.lensSpot(lens).graphicsLayer { scaleX = grow.value; scaleY = grow.value }.size(38.dp).clip(CircleShape)
                 .drawBehind { if (chosen && !focused) drawRoundRect(ink, androidx.compose.ui.geometry.Offset(size.width / 2 - 5.dp.toPx(), size.height - 4.dp.toPx()), androidx.compose.ui.geometry.Size(10.dp.toPx(), 2.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(1.dp.toPx())) }
+                .border(1.5.dp, ink.copy(alpha = if (focused) 0.90f else 0f), CircleShape)
                 .pressable(onClick = place.open, corner = 19.dp, highlight = false, ring = false).semantics { contentDescription = place.label; selected = chosen },
             contentAlignment = Alignment.Center,
         ) { Icon(place.icon, null, Modifier.size(22.dp), tint = lensInk(focused, rest)) }

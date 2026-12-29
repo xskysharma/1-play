@@ -36,7 +36,7 @@
     <string name="settings_account_signed_in">Аккаунт Google, синхронизация и выход</string>
     <string name="settings_account_signed_out">Войдите в аккаунт YouTube, чтобы ставить отметки «Нравится», подписываться и оставлять комментарии</string>
     <string name="settings_app_language">Язык приложения</string>
-    <string name="settings_app_language_picker">Выберите язык интерфейса в настройках Android.</string>
+    <string name="settings_app_language_picker">Выберите язык приложения. Android применит его сразу.</string>
     <string name="settings_app_language_system">Приложение использует язык устройства.</string>
     <string name="settings_app_language_unavailable">Настройки языка недоступны на этом устройстве.</string>
     <string name="settings_language_group">Язык и регион</string>
@@ -110,4 +110,9 @@
         <item quantity="many">%1$d столбцов</item>
         <item quantity="other">%1$d столбца</item>
     </plurals>
+    <string name="settings_reload_interface">Перезапустить интерфейс</string>
+    <string name="settings_reload_interface_summary">Откройте экран заново, если текст интерфейса ещё не обновился.</string>
+    <string name="settings_navigation_glass">Стеклянная навигация</string>
+    <string name="settings_navigation_glass_on">Плавающая навигация, верхние инструменты и кнопки поиска используют отдельный стиль графитового стекла</string>
+    <string name="settings_navigation_glass_off">Плавающая навигация остаётся видимой на сплошном графитовом фоне</string>
 </resources>
