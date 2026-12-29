@@ -400,6 +400,7 @@ pub enum Stopped {
 pub fn download_resumed(url: &str, part: &std::path::Path, size: u64, mut progress: impl FnMut(u64) -> bool) -> std::result::Result<(), Stopped> {
     use std::io::{Seek, Write};
     let broken = |e: std::io::Error| Stopped::Broken(e.into());
+    let invalid = |reason: &str| Stopped::Broken(anyhow!("{reason}"));
     // not opened to append: Windows then refuses to shorten the file
     let mut file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(part).map_err(broken)?;
     let mut have = file.seek(std::io::SeekFrom::End(0)).map_err(broken)?;
@@ -408,6 +409,7 @@ pub fn download_resumed(url: &str, part: &std::path::Path, size: u64, mut progre
         file.rewind().map_err(broken)?;
         have = 0;
     }
+    if !progress(have) { return Err(Stopped::Cancelled); }
     if size > 0 && have == size {
         return Ok(());
     }
@@ -420,21 +422,50 @@ pub fn download_resumed(url: &str, part: &std::path::Path, size: u64, mut progre
         .timeout_send_request(Some(REQUEST_TIMEOUT))
         .timeout_recv_response(Some(REQUEST_TIMEOUT))
         .timeout_per_read(Some(REQUEST_TIMEOUT))
-        .build();
+        .build()
+        // Range offsets must refer to exactly the bytes written to disk.
+        .header("Accept-Encoding", "identity");
     if have > 0 {
         request = request.header("Range", format!("bytes={have}-"));
     }
     let mut resp = request.call().map_err(|e| Stopped::Broken(e.into()))?;
-    let goes_on = resp.status().as_u16() == 206
-        && resp.headers().get("content-range").and_then(|v| v.to_str().ok()).is_some_and(|v| v.starts_with(&format!("bytes {have}-")));
-    if have > 0 && !goes_on {
-        // the server starts over, or has nothing after this
+    let code = resp.status().as_u16();
+    // A server explicitly rejecting our Range can be retried from the start. A
+    // temporary failure (e.g. 503 or 429) must not erase already received bytes.
+    if code == 416 && have > 0 {
+        file.set_len(0).map_err(broken)?;
+        return Err(Stopped::Broken(anyhow!("HTTP {}", resp.status())));
+    }
+    if !matches!(code, 200 | 206) {
+        return Err(Stopped::Broken(anyhow!("HTTP {}", resp.status())));
+    }
+    if resp.headers().get("content-encoding").and_then(|v| v.to_str().ok())
+        .is_some_and(|encoding| !encoding.eq_ignore_ascii_case("identity")) {
+        return Err(invalid("unexpected encoding for update download"));
+    }
+    // Parse and validate the complete Content-Range, not just its first bytes. A
+    // mismatching range response cannot be appended to a previously saved file.
+    let response_end = if code == 206 {
+        let range = resp.headers().get("content-range").and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("bytes ")).and_then(|v| v.split_once('/'))
+            .and_then(|(bounds, total)| bounds.split_once('-').map(|(start, end)| (start, end, total)))
+            .and_then(|(start, end, total)| Some((start.parse::<u64>().ok()?, end.parse::<u64>().ok()?, total.parse::<u64>().ok()?)))
+            .filter(|&(start, end, total)| start == have && start <= end && end < total && (size == 0 || total == size));
+        let Some((_, end, _)) = range else { return Err(invalid("invalid update Content-Range")); };
+        Some(end + 1)
+    } else {
+        (size > 0).then_some(size)
+    };
+    if let (Some(end), Some(length)) = (response_end, resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok())) {
+        let start = if code == 200 { 0 } else { have };
+        if length != end - start { return Err(invalid("unexpected update Content-Length")); }
+    }
+    if code == 200 && have > 0 {
+        // The server supplied a whole file in place of the requested range. Only
+        // truncate now that the response has been validated.
         file.set_len(0).map_err(broken)?;
         file.rewind().map_err(broken)?;
         have = 0;
-    }
-    if !matches!(resp.status().as_u16(), 200 | 206) || (resp.status().as_u16() == 206 && !goes_on) {
-        return Err(Stopped::Broken(anyhow!("HTTP {}", resp.status())));
     }
     let mut reader = resp.body_mut().with_config().limit(u64::MAX).reader();
     let mut buf = vec![0u8; 256 * 1024];
@@ -446,13 +477,14 @@ pub fn download_resumed(url: &str, part: &std::path::Path, size: u64, mut progre
         if n == 0 {
             break;
         }
-        file.write_all(&buf[..n]).map_err(broken)?;
-        have += n as u64;
-        if size > 0 && have > size {
-            break; // not the file that was announced; its checksum fails
+        let next = have.checked_add(n as u64).ok_or_else(|| invalid("update response is too large"))?;
+        if response_end.is_some_and(|end| next > end) {
+            return Err(invalid("update response is larger than announced"));
         }
+        file.write_all(&buf[..n]).map_err(broken)?;
+        have = next;
     }
-    if size > 0 && have < size {
+    if response_end.is_some_and(|end| have < end) || (size > 0 && have < size) {
         return Err(Stopped::Broken(anyhow!("the download is incomplete")));
     }
     Ok(())

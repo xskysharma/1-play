@@ -2394,8 +2394,11 @@ impl AppView {
             .text_color(p.link)
             .cursor_pointer()
             .hover(|s| s.underline())
-            .child(t("Use a cookies.txt file instead"))
+            .child(t("Advanced: import sensitive session file"))
             .on_click(|_, _, cx| import_web_cookies(cx));
+        col = col.child(div().text_xs().text_color(p.text3).child(t(
+            "Legacy account connection: session cookies can grant access to your account. Never share a cookie file. If Google refuses sign-in, cancel and keep using your local library."
+        )));
         let cancel = pill("wsi-cancel", None, "Cancel", cx).on_click(cx.listener(|this, _, _, cx| {
             if let Some(c) = this.web_login.cancel.take() {
                 c.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -2408,8 +2411,7 @@ impl AppView {
                 div()
                     .flex()
                     .items_center()
-                    .justify_between()
-                    .child(cookies_link)
+                    .justify_end()
                     .child(
                         div()
                             .flex()
@@ -2451,7 +2453,7 @@ impl AppView {
                             div()
                                 .text_xs()
                                 .text_color(p.text3)
-                                .child(t("If Google says the browser or app may not be secure, use a cookies.txt file exported from a browser where you're signed in.")),
+                                .child(t("If Google says the browser or app may not be secure, cancel sign-in. Your local library stays available.")),
                         ),
                 )
                 .child(
@@ -2481,6 +2483,9 @@ impl AppView {
                 .child(icon("circle-user").size_6().text_color(p.text))
                 .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(t("Sign in to YouTube"))),
         );
+        col = col.child(div().text_xs().text_color(p.text3).child(t(
+            "This is a legacy TV account connection, not an independently registered Google Sign-In client. If Google refuses access, cancel. Your local library remains available."
+        )));
         if let Some(err) = &self.login.error {
             col = col.child(div().text_sm().text_color(p.text2).child(err.clone())).child(
                 div()

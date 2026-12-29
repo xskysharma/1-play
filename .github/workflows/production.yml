@@ -64,8 +64,8 @@ jobs:
             ./gradlew --no-daemon --max-workers=2 :app:prepareRobolectricDependencies && break
             if [ "$delay" = 90 ]; then exit 1; fi
           done
-          ./gradlew --no-daemon --max-workers=2 :app:testPhoneDebugUnitTest --tests '*Release105Test' --tests '*AdaptiveTest' --tests '*WidgetsTest' --tests '*LiveRewindTest' --tests '*AppUpdaterTest' --tests '*ShortsDeckTest' --tests '*WindowSizeTest' --tests '*FloatingResizeTest' --tests '*TimeToSpareTest'
-          ./gradlew --no-daemon --max-workers=2 :app:testTvDebugUnitTest --tests '*TelevisionTest' --tests '*TvScreensTest'
+          ./gradlew --no-daemon --max-workers=2 :app:testPhoneDebugUnitTest --tests '*Release105Test' --tests '*AdaptiveTest' --tests '*WidgetsTest' --tests '*LiveRewindTest' --tests '*AppUpdaterTest' --tests '*ShortsDeckTest' --tests '*WindowSizeTest' --tests '*FloatingResizeTest' --tests '*TimeToSpareTest' --tests '*TransferTest' --tests '*ExternalLinkPrivacyTest' --tests '*NoticesTest'
+          ./gradlew --no-daemon --max-workers=2 :app:testTvDebugUnitTest --tests '*TelevisionTest' --tests '*TvScreensTest' --tests '*AppUpdaterTest' --tests '*ExternalLinkPrivacyTest' --tests '*NoticesTest'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

@@ -692,7 +692,7 @@ fn youtube_cookies(list: &[Value]) -> BTreeMap<String, String> {
 /// the selected channel over the private DevTools pipes.
 pub fn browser_sign_in(cancel: Arc<AtomicBool>, ready: Arc<AtomicBool>, confirmed: Arc<AtomicBool>) -> Result<String> {
     let (_, exe) = find_browser().ok_or_else(|| {
-        anyhow!("No supported browser found. Install Google Chrome, Microsoft Edge, Brave, Vivaldi or Chromium, or import a cookies.txt file instead.")
+        anyhow!("No supported browser found. You can continue without connecting your account.")
     })?;
     // the profile folder older versions used
     let _ = std::fs::remove_dir_all(crate::store::data_dir().join("signin-browser"));
@@ -990,7 +990,7 @@ fn read_signed_in_profile(exe: &std::path::Path, profile: &std::path::Path, canc
             }
         }
         if started.elapsed() > Duration::from_secs(30) {
-            break Err(anyhow!("Couldn't read the YouTube sign-in from the browser. Try again, or import a cookies.txt file instead."));
+            break Err(anyhow!("Couldn't safely read the YouTube sign-in. Cancel if Google refused access; your local library is still available."));
         }
     };
     cdp.close_browser();

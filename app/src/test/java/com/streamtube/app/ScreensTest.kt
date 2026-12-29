@@ -412,7 +412,7 @@ class ScreensTest {
         host { com.streamtube.app.ui.screens.account.AccountScreen(onWebSignIn = { opened += "web-sign-in" }) }
         settle(800)
         shot("account_signed_out")
-        compose.onNode(hasText("Sign in with Google")).performClick()
+        compose.onNode(hasText("Connect legacy browser session")).performClick()
         assert("web-sign-in" in opened)
     }
 
@@ -420,7 +420,7 @@ class ScreensTest {
     @Test fun accountCodeLive() {
         assumeLiveScreens()
         host { com.streamtube.app.ui.screens.account.AccountScreen(onWebSignIn = {}) }
-        compose.onNode(hasText("Sign in with a code")).performClick()
+        compose.onNode(hasText("Connect with legacy TV code")).performClick()
         waitFor(60_000, "the YouTube sign-in code") { exists("youtube.com/activate") && exists("Waiting for you to approve") }
         settle(1000)
         shot("account_code")

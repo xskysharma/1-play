@@ -19,6 +19,7 @@ mod media_session;
 #[cfg(target_os = "linux")]
 mod mpris;
 mod perf;
+mod privacy;
 mod player;
 mod notify;
 mod recommend;

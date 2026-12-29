@@ -84,6 +84,19 @@ class TransferTest {
         assertTrue(runCatching { TransferWire(key).unlock(sealed, TransferWire.HOST) }.isFailure)
     }
 
+    @Test fun authenticatedReplaysAreRejectedWithoutCountingForgedPackets() {
+        val wire = TransferWire(ByteArray(10) { 7 })
+        val bytes = """{"op":"hello"}""".toByteArray()
+        val first = wire.lock(bytes, TransferWire.GUEST, ByteArray(12) { 1 })
+        val second = wire.lock(bytes, TransferWire.GUEST, ByteArray(12) { 2 })
+        val forged = second.copyOf()
+        forged[forged.lastIndex] = (forged.last().toInt() xor 1).toByte()
+        assertTrue(runCatching { wire.decode(forged, TransferWire.GUEST) }.isFailure)
+        assertEquals("hello", wire.decode(first, TransferWire.GUEST).op)
+        assertTrue(runCatching { wire.decode(first, TransferWire.GUEST) }.isFailure)
+        assertEquals("hello", wire.decode(second, TransferWire.GUEST).op)
+    }
+
     @Test fun codesAreReadHoweverTheyAreTyped() {
         val code = TransferCode.new(InetAddress.getByAddress(byteArrayOf(10, 0, 0, 7)), 50000)
         for (t in listOf(code.link, code.typed, code.text.lowercase(), code.text.chunked(5).joinToString("-"))) assertArrayEquals(code.key, TransferCode.read(t)!!.key)

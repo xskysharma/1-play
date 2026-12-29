@@ -21,6 +21,8 @@ const LETTERS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const KEY_BYTES: usize = 10;
 const MAX_BYTES: usize = 4 * 1024 * 1024;
 const MOST: usize = 10_000;
+// A pairing is short-lived. Never evict authenticated nonces: doing so would permit replays.
+const MAX_RECEIVED_NONCES: usize = 4096;
 const GUEST: &str = "guest";
 const HOST: &str = "host";
 
@@ -126,12 +128,12 @@ struct Message {
     added: usize,
 }
 
-struct Wire(LessSafeKey);
+struct Wire(LessSafeKey, parking_lot::Mutex<HashSet<[u8; 12]>>);
 
 impl Wire {
     fn new(key: &[u8; KEY_BYTES]) -> Self {
         let secret = Sha256::new().chain_update(b"bbm-tube transfer 1").chain_update(key).finalize();
-        Self(LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &secret).expect("a key of 32 bytes")))
+        Self(LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &secret).expect("a key of 32 bytes")), parking_lot::Mutex::new(HashSet::new()))
     }
 
     fn lock(&self, plain: &[u8], from: &str, nonce: [u8; 12]) -> Vec<u8> {
@@ -147,6 +149,17 @@ impl Wire {
         let n = self.0.open_in_place(nonce, Aad::from(from.as_bytes()), &mut b).map_err(|_| anyhow!("wrong code"))?.len();
         b.truncate(n);
         Ok(b)
+    }
+
+    fn decode(&self, sealed: &[u8], from: &str) -> Result<Message> {
+        // Authenticate and parse before recording: strangers cannot fill the replay cache.
+        let message: Message = serde_json::from_slice(&self.unlock(sealed, from)?)?;
+        let nonce: [u8; 12] = sealed[..12].try_into()?;
+        let mut seen = self.1.lock();
+        ensure!(!seen.contains(&nonce), "repeated pairing message");
+        ensure!(seen.len() < MAX_RECEIVED_NONCES, "pairing expired; open a fresh code");
+        seen.insert(nonce);
+        Ok(message)
     }
 
     fn send(&self, to: &mut TcpStream, m: &Message, from: &str) -> Result<()> {
@@ -173,7 +186,7 @@ impl Wire {
         };
         let size = u32::from_be_bytes(read(4)?.try_into().unwrap()) as usize;
         ensure!((29..=MAX_BYTES).contains(&size), "not a BBM-Tube device");
-        Ok(serde_json::from_slice(&self.unlock(&read(size)?, from)?)?)
+        self.decode(&read(size)?, from)
     }
 }
 
@@ -451,6 +464,20 @@ mod tests {
         assert_eq!(sealed.iter().map(|b| format!("{b:02x}")).collect::<String>(), "000000000000000000000000881106fd215e5eb78249aece9052b6e4579757a9c5");
         assert_eq!(Wire::new(&code.key).unlock(&sealed, GUEST).unwrap(), b"hello");
         assert!(Wire::new(&code.key).unlock(&sealed, HOST).is_err());
+    }
+
+    #[test]
+    fn authenticated_replays_are_rejected_without_counting_forged_packets() {
+        let w = Wire::new(&[7; 10]);
+        let message = serde_json::to_vec(&Message { op: "hello".into(), ..Default::default() }).unwrap();
+        let first = w.lock(&message, GUEST, [1; 12]);
+        let second = w.lock(&message, GUEST, [2; 12]);
+        let mut forged = second.clone();
+        *forged.last_mut().unwrap() ^= 1;
+        assert!(w.decode(&forged, GUEST).is_err());
+        assert!(w.decode(&first, GUEST).is_ok());
+        assert!(w.decode(&first, GUEST).is_err());
+        assert!(w.decode(&second, GUEST).is_ok());
     }
 
     #[test]
