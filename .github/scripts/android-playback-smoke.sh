@@ -30,13 +30,19 @@ if [[ "$mode" == prepare ]]; then
   grep -F "package: name='$package'" "$work/badging.txt"
   grep -F "'x86_64'" "$work/badging.txt"
   ! grep -q application-debuggable "$work/badging.txt"
+  python3 .github/scripts/check-release-dex.py "$work/test.apk"
   exit 0
 fi
 [[ "$mode" == exercise ]]
+expected_sdk=${3:?Expected Android API level}
+[[ "$expected_sdk" =~ ^[0-9]+$ ]]
 : "${ANDROID_SERIAL:?Emulator action must supply an emulator serial}"
 [[ "$ANDROID_SERIAL" == emulator-* ]]
 cd "$(git rev-parse --show-toplevel)"
 checker=.github/scripts/check-playback-ui.py
+actual_sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+[[ "$actual_sdk" == "$expected_sdk" ]] || { echo "Expected API $expected_sdk, got $actual_sdk" >&2; exit 1; }
+echo "Emulator API $actual_sdk, Android $(adb shell getprop ro.build.version.release | tr -d '\r')"
 pid_of() { adb shell pidof "$package" | tr -d '\r' | xargs; }
 assert_pid() {
   local seen
@@ -48,6 +54,9 @@ assert_no_crash() {
   adb logcat -b crash -d -v brief > "$crashlog"
   adb logcat -b events -d -v brief > "$events"
   # A fresh emulator has no user data. Filter the events to this app.
+  if adb logcat -d --pid="$pid" -v brief | grep -Ei 'java\.lang\.VerifyError|Verifier rejected class' > "$work/verifier.txt"; then
+    cat "$work/verifier.txt" >&2; return 1
+  fi
   if grep -Fq "$package" "$crashlog" || grep -E 'am_crash|am_anr' "$events" | grep -Fq "$package"; then
     echo "App crash/ANR recorded" >&2; return 1
   fi
@@ -78,6 +87,10 @@ adb shell settings get global airplane_mode_on | tr -d '\r' | grep -qx 1
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb logcat -c -b all
+# Ask ART to verify DEX before entry, then still exercise the actual player.
+# A successful pre-verification alone is not a substitute for runtime linkage.
+adb shell cmd package compile -m verify -f "$package" | tr -d '\r' | tee "$work/compile.txt"
+grep -Eiq '^Success([ :]|$)' "$work/compile.txt"
 adb shell am start -W -n "$package/com.streamtube.app.MainActivity" -a android.intent.action.VIEW -d 'https://youtu.be/00000000000'
 for _ in $(seq 1 20); do pid=$(pid_of) || true; [[ "$pid" =~ ^[0-9]+$ ]] && break; sleep 1; done
 [[ "$pid" =~ ^[0-9]+$ ]]
@@ -111,4 +124,4 @@ wait_route player
 wait_route recovery
 sleep 3
 assert_pid; assert_no_crash
-echo "PASS: $device optimized app entered player and missing-media recovery twice in process $pid; no real media playback claimed."
+echo "PASS: $device API $actual_sdk non-minified release-mode app entered player and missing-media recovery twice in process $pid; no real media playback claimed."

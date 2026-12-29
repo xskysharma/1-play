@@ -9,24 +9,43 @@ concurrency:
   cancel-in-progress: true
 jobs:
   smoke:
-    name: Optimized APK emulator (${{ matrix.device }})
+    name: Release-mode non-minified APK (${{ matrix.device }}, API ${{ matrix.sdk }})
     runs-on: ubuntu-latest
     timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
         include:
+          # Android 17 (OPPO verifier regression): Google publishes android-37.0,
+          # not android-37. The phone emulator requires at least 4 GiB RAM.
           - device: phone
+            sdk: 37
+            platform: '37.2'
+            image: '37.0'
+            ram: 4096M
             target: google_apis
             profile: pixel_5
+          - device: phone
+            sdk: 34
+            platform: '34'
+            image: '34'
+            ram: 3072M
+            target: google_apis
+            profile: pixel_5
+          # The official x86_64 Android TV catalog currently offers API 36,
+          # not API 34. Legacy API 34 is covered by the phone above.
           - device: tv
+            sdk: 36
+            platform: '36'
+            image: '36'
+            ram: 3072M
             target: android-tv
             profile: tv_1080p
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Prepare Java, compile SDK and optimized smoke APK
+      - name: Prepare SDK and non-minified release-mode smoke APK
         env:
           DEVICE: ${{ matrix.device }}
         run: |
@@ -45,11 +64,13 @@ jobs:
       - name: Exercise installed release-mode APK on emulator
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 34
+          api-level: ${{ matrix.platform }}
+          system-image-api-level: ${{ matrix.image }}
+          ram-size: ${{ matrix.ram }}
           target: ${{ matrix.target }}
           arch: x86_64
           profile: ${{ matrix.profile }}
           disable-linux-hw-accel: false
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash .github/scripts/android-playback-smoke.sh exercise ${{ matrix.device }}
+          script: bash .github/scripts/android-playback-smoke.sh exercise ${{ matrix.device }} ${{ matrix.sdk }}

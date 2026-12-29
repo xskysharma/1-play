@@ -79,8 +79,11 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // Recovery for the released 3.0.10 ART VerifyError on Android 17.
+            // Do not ship R8-transformed DEX until the release verifier is reproduced
+            // and fixed. Keep the release variant non-debuggable and signed as before.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             isDebuggable = false
             isJniDebuggable = false

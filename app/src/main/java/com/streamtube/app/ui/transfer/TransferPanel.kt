@@ -195,8 +195,8 @@ private fun Backups() {
             return@Column
         }
         Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FileTile(Icons.Rounded.Subscriptions, "Save channels", if (count == 0) "None yet" else channels(count), Modifier.weight(1f), enabled = busy == null && count > 0) { pick { saveChannels.launch("bbm_tube_subscriptions.json") } }
-            FileTile(Icons.Rounded.Inventory2, "Save everything", "History, playlists, settings", Modifier.weight(1f), enabled = busy == null) { pick { saveAll.launch("bbm_tube_backup.json") } }
+            FileTile(Icons.Rounded.Subscriptions, "Save channels", if (count == 0) "None yet" else channels(count), Modifier.weight(1f), enabled = busy == null && count > 0) { pick { saveChannels.launch("1-play_subscriptions.json") } }
+            FileTile(Icons.Rounded.Inventory2, "Save everything", "History, playlists, settings", Modifier.weight(1f), enabled = busy == null) { pick { saveAll.launch("1-play_backup.json") } }
         }
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(StreamTubeTheme.extra.glow.map { it.copy(alpha = 0.22f) }))

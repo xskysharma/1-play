@@ -1582,11 +1582,11 @@ impl SettingsPage {
                 card(cx)
                     .child(row(
                         "Import",
-                        "A backup from 1-play or BBM-Tube on your phone or PC, Takeout, NewPipe, FreeTube or OPML",
+                        "A backup from 1-play on your phone or PC (including older versions), Takeout, NewPipe, FreeTube or OPML",
                         import_button("imp", cx),
                         cx,
                     ))
-                    .child(row("Export full backup", "", export_button("exp-all", "bbm-tube-backup.json", ExportKind::Backup, cx), cx))
+                    .child(row("Export full backup", "", export_button("exp-all", "1-play-backup.json", ExportKind::Backup, cx), cx))
                     .child({
                         let days = store::settings_snapshot().auto_backup_days;
                         let mut choices = div().flex().gap_2();
@@ -1720,7 +1720,7 @@ impl SettingsPage {
                 pill("about-updates", Some("refresh-cw"), "Open", cx).on_click(cx.listener(|this, _, window, cx| {
                     this.select_section(Section::Updates, window, cx);
                 })), cx))
-            .child(row("A new home for YouTube", "BBM-Tube is now 1-play",
+            .child(row("A new home for YouTube", "1-play",
                 pill("welcome-again", None, "Welcome", cx).on_click(|_, window, cx| {
                     window.defer(cx, |window, cx| crate::ui::app::open_dialog(crate::ui::app::Dialog::Welcome, window, cx));
                 }), cx))

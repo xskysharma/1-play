@@ -324,7 +324,7 @@ class ScreenSizesTest {
         compose.mainClock.autoAdvance = false
         compose.setContent { com.streamtube.app.ui.theme.StreamTubeTheme(c.settings.current) { androidx.compose.runtime.CompositionLocalProvider(com.streamtube.app.ui.LocalContainer provides c, com.streamtube.app.ui.LocalSettings provides c.settings.current) { com.streamtube.app.ui.LinkSetupPanel {} } } }
         settle(1_500); shotTop("links")
-        compose.onNodeWithText("Give them to BBM-Tube").assertExists()
+        compose.onNodeWithText("Give them to 1-play").assertExists()
     }
     /** A panel lives in a window of its own: the topmost one is the picture. */
     private fun shotTop(name: String) { compose.onAllNodes(androidx.compose.ui.test.isRoot()).let { it[it.fetchSemanticsNodes().size - 1] }.captureRoboImage("screenshots/size_$name.png") }
@@ -588,7 +588,7 @@ class ScreenSizesTest {
             c.db.notices().clear()
             c.db.notices().upsertAll(listOf(
                 n(0, "video", videos[0].title, "Rick Astley", 0, false), n(1, "video", videos[1].title, "officialpsy", 1, false), n(2, "download", videos[2].title, "Downloaded, 214 MB", 2, false),
-                n(3, "failed", videos[3].title, "This video is private", 26, true), n(4, "video", videos[4].title, "Ed Sheeran", 30, true), n(5, "update", "BBM-Tube 2.0.5 is ready", "Open to install it", 200, true),
+                n(3, "failed", videos[3].title, "This video is private", 26, true), n(4, "video", videos[4].title, "Ed Sheeran", 30, true), n(5, "update", "1-play 2.0.5 is ready", "Open to install it", 200, true),
             ))
         }
         update(com.streamtube.app.data.update.UpdateState.Downloading(release, 0.62f, false))

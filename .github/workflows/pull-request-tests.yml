@@ -33,9 +33,9 @@ jobs:
           set -euo pipefail
           # Match the offline production suite. Live network probes depend on external services.
           if [ "$DEVICE" = Phone ]; then
-            suite=(Release105Test AdaptiveTest WidgetsTest LiveRewindTest AppUpdaterTest ShortsDeckTest WindowSizeTest FloatingResizeTest TimeToSpareTest NavigationStyleTest FeedCardStyleTest RefreshMotionTest ContentLocaleTest AutomaticChannelLocaleTest NoticesTest PlayerToolbarOrderTest ScreenSizesTest.watchShortcuts ScreenSizesTest.narrowPlayerKeepsDirectSpeedAndSettings ScreenSizesTest.opensVideoSurfaceFromAlreadyRenderedHome ScreenSizesTest.pipReturnsToWatchPage ScreenSizesTest.collapsedBarShowsOneAccessibleExpandTarget ScreenSizesTest.barDragCommitsOnlyOnRelease Playback308Test)
+            suite=(Release105Test AdaptiveTest WidgetsTest LiveRewindTest AppUpdaterTest ShortsDeckTest WindowSizeTest FloatingResizeTest TimeToSpareTest NavigationStyleTest FeedCardStyleTest RefreshMotionTest ContentLocaleTest AutomaticChannelLocaleTest CrashLogTest NoticesTest PlayerToolbarOrderTest ScreenSizesTest.watchShortcuts ScreenSizesTest.narrowPlayerKeepsDirectSpeedAndSettings ScreenSizesTest.opensVideoSurfaceFromAlreadyRenderedHome ScreenSizesTest.pipReturnsToWatchPage ScreenSizesTest.collapsedBarShowsOneAccessibleExpandTarget ScreenSizesTest.barDragCommitsOnlyOnRelease Playback308Test)
           else
-            suite=(TelevisionTest Playback308Test WindowSizeTest TvScreensTest AppUpdaterTest NoticesTest NavigationStyleTest FeedCardStyleTest RefreshMotionTest ContentLocaleTest AutomaticChannelLocaleTest PlayerToolbarOrderTest)
+            suite=(TelevisionTest Playback308Test WindowSizeTest TvScreensTest AppUpdaterTest NoticesTest NavigationStyleTest FeedCardStyleTest RefreshMotionTest ContentLocaleTest AutomaticChannelLocaleTest CrashLogTest PlayerToolbarOrderTest)
           fi
           args=()
           for test in "${suite[@]}"; do args+=(--tests "*$test"); done

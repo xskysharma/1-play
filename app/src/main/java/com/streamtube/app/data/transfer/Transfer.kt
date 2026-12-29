@@ -120,7 +120,7 @@ internal class TransferWire(key: ByteArray) {
     fun receive(socket: Socket, from: String): TransferMessage {
         val input = DataInputStream(socket.getInputStream().buffered())
         val size = input.readInt()
-        if (size !in 29..MAX_BYTES) throw IOException("Not a BBM-Tube device")
+        if (size !in 29..MAX_BYTES) throw IOException("Not a 1-play device")
         // Read bit by bit: a stranger's large number must not reserve memory for something never sent.
         val b = input.readExactly(size)
         return json.decodeFromString(TransferMessage.serializer(), unlock(b, from).toString(Charsets.UTF_8))

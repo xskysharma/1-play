@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Verify Gradle distribution and build optimized APK
+      - name: Verify Gradle distribution and build non-minified release APK
         run: |
           set -euo pipefail
           export JAVA_HOME="$JAVA_HOME_21_X64"
@@ -31,7 +31,8 @@ jobs:
           for device in phone tv; do
             apk=unsigned-$device.apk
             cp "app/build/outputs/apk/$device/release/app-$device-release-unsigned.apk" "$apk"
-            test -s "app/build/outputs/mapping/${device}Release/mapping.txt"
+            # The recovery release deliberately bypasses R8 and resource shrinking.
+            test ! -s "app/build/outputs/mapping/${device}Release/mapping.txt"
             "$tools/zipalign" -c -P 16 4 "$apk"
             "$tools/aapt" dump badging "$apk" > "info-$device.txt"
             "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "manifest-$device.txt"
@@ -41,6 +42,9 @@ jobs:
             grep -F "versionCode='$code'" "info-$device.txt"
             grep 'native-code:' "info-$device.txt"
             ! grep -q 'application-debuggable' "info-$device.txt" || exit 1
+            # Verify the expected application class and player bytecode are not obfuscated.
+            "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" dex packages "$apk" > "dex-$device.txt"
+            grep -F 'com.streamtube.app.player.PlayerManager' "dex-$device.txt"
           done
           grep -F "package: name='app.bbmtube.player'" info-phone.txt
           grep -F "package: name='app.bbmtube.tv'" info-tv.txt
@@ -66,8 +70,8 @@ jobs:
             ./gradlew --no-daemon --max-workers=2 :app:prepareRobolectricDependencies && break
             if [ "$delay" = 90 ]; then exit 1; fi
           done
-          ./gradlew --no-daemon --max-workers=2 :app:testPhoneDebugUnitTest --tests '*Release105Test' --tests '*AdaptiveTest' --tests '*WidgetsTest' --tests '*LiveRewindTest' --tests '*AppUpdaterTest' --tests '*ShortsDeckTest' --tests '*WindowSizeTest' --tests '*FloatingResizeTest' --tests '*TimeToSpareTest' --tests '*NavigationStyleTest' --tests '*FeedCardStyleTest' --tests '*RefreshMotionTest' --tests '*ContentLocaleTest' --tests '*AutomaticChannelLocaleTest' --tests '*NoticesTest' --tests '*PlayerToolbarOrderTest' --tests '*ScreenSizesTest.watchShortcuts' --tests '*ScreenSizesTest.narrowPlayerKeepsDirectSpeedAndSettings' --tests '*ScreenSizesTest.opensVideoSurfaceFromAlreadyRenderedHome' --tests '*ScreenSizesTest.pipReturnsToWatchPage' --tests '*ScreenSizesTest.collapsedBarShowsOneAccessibleExpandTarget' --tests '*ScreenSizesTest.barDragCommitsOnlyOnRelease' --tests '*Playback308Test'
-          ./gradlew --no-daemon --max-workers=2 :app:testTvDebugUnitTest --tests '*TelevisionTest' --tests '*Playback308Test' --tests '*WindowSizeTest' --tests '*TvScreensTest' --tests '*AppUpdaterTest' --tests '*NoticesTest' --tests '*NavigationStyleTest' --tests '*FeedCardStyleTest' --tests '*RefreshMotionTest' --tests '*ContentLocaleTest' --tests '*AutomaticChannelLocaleTest' --tests '*PlayerToolbarOrderTest'
+          ./gradlew --no-daemon --max-workers=2 :app:testPhoneDebugUnitTest --tests '*Release105Test' --tests '*AdaptiveTest' --tests '*WidgetsTest' --tests '*LiveRewindTest' --tests '*AppUpdaterTest' --tests '*ShortsDeckTest' --tests '*WindowSizeTest' --tests '*FloatingResizeTest' --tests '*TimeToSpareTest' --tests '*NavigationStyleTest' --tests '*FeedCardStyleTest' --tests '*RefreshMotionTest' --tests '*ContentLocaleTest' --tests '*AutomaticChannelLocaleTest' --tests '*CrashLogTest' --tests '*NoticesTest' --tests '*PlayerToolbarOrderTest' --tests '*ScreenSizesTest.watchShortcuts' --tests '*ScreenSizesTest.narrowPlayerKeepsDirectSpeedAndSettings' --tests '*ScreenSizesTest.opensVideoSurfaceFromAlreadyRenderedHome' --tests '*ScreenSizesTest.pipReturnsToWatchPage' --tests '*ScreenSizesTest.collapsedBarShowsOneAccessibleExpandTarget' --tests '*ScreenSizesTest.barDragCommitsOnlyOnRelease' --tests '*Playback308Test'
+          ./gradlew --no-daemon --max-workers=2 :app:testTvDebugUnitTest --tests '*TelevisionTest' --tests '*Playback308Test' --tests '*WindowSizeTest' --tests '*TvScreensTest' --tests '*AppUpdaterTest' --tests '*NoticesTest' --tests '*NavigationStyleTest' --tests '*FeedCardStyleTest' --tests '*RefreshMotionTest' --tests '*ContentLocaleTest' --tests '*AutomaticChannelLocaleTest' --tests '*CrashLogTest' --tests '*PlayerToolbarOrderTest'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- BBM-Tube for Android TV: installs from a TV's launcher, driven by the remote. -->
+<!-- 1-play for Android TV: installs from a TV's launcher, driven by the remote. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
@@ -7,7 +7,7 @@
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
     <uses-feature android:name="android.software.leanback" android:required="true" tools:replace="android:required" />
 
-    <application android:banner="@drawable/tv_banner_art" tools:replace="android:banner">
+    <application>
         <receiver android:name="com.streamtube.app.NowPlayingWidget" tools:node="remove" />
         <receiver android:name="com.streamtube.app.SearchWidget" tools:node="remove" />
     </application>

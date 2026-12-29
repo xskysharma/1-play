@@ -126,7 +126,7 @@ pub fn watch_freezes(cx: &mut gpui_kit::App) {
             told = beat;
             let s = crate::store::settings_snapshot();
             let text = format!(
-                "BBM-Tube {} stopped answering\n{} {}\n{}\nLast: {}\nGlass: {} ({}), decoder: {}\n",
+                "1-play {} stopped answering\n{} {}\n{}\nLast: {}\nGlass: {} ({}), decoder: {}\n",
                 env!("CARGO_PKG_VERSION"),
                 std::env::consts::OS,
                 std::env::consts::ARCH,

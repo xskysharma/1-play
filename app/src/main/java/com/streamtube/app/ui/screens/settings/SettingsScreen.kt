@@ -251,7 +251,7 @@ enum class ExportKind(val fileName: String, val mime: String) {
     NewPipe("newpipe_subscriptions.json", "application/json"),
     Opml("subscriptions.opml", "text/x-opml"),
     Takeout("subscriptions.csv", "text/csv"),
-    Full("bbm_tube_backup.json", "application/json"),
+    Full("1-play_backup.json", "application/json"),
 }
 
 private fun qualityIndex(list: List<Pair<Int, String>>, v: Int) = list.indexOfFirst { it.first == v }.coerceAtLeast(0)

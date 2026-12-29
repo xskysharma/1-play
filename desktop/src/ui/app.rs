@@ -6049,7 +6049,7 @@ impl AppView {
                     .child(div().text_center().text_xl().font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.text).child(t("A new home for YouTube"))))
                 .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).text_color(p.text)
-                    .child(t("BBM-Tube is now 1-play")))
+                    .child(t("Welcome")))
                 .child(div().text_sm().text_color(p.text2)
                     .child(t("If you’ve updated, your subscriptions, playlists and watch history are still here. You can keep watching without signing in.")))
                 .child(div().text_sm().text_color(p.text2)
