@@ -36,8 +36,8 @@ android {
         applicationId = "app.bbmtube.player"
         minSdk = 26
         targetSdk = 36
-        versionCode = 310
-        versionName = "3.0.10"
+        versionCode = 309
+        versionName = "3.0.9"
         // Where in-app updates come from, as owner/name; it can also be set in the app (Settings › About).
         buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("xskysharma/1-play")}\"")
         vectorDrawables { useSupportLibrary = true }
