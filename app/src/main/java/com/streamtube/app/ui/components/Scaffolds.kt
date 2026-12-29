@@ -235,7 +235,9 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
             }
         }
         // Search and the microphone are in the bar at the foot of the screen.
-        val shape = RoundedCornerShape(25.dp)
+        val television = com.streamtube.app.ui.LocalTelevision.current
+        val actionFace = if (television) 50.dp else NavigationStyle.mobileActionFaceDp.dp
+        val shape = RoundedCornerShape(actionFace / 2)
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val current by rememberUpdatedState(actions)
         var over by remember { mutableIntStateOf(-1) }
@@ -273,18 +275,21 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
                 val margin = 3.dp.toPx()
                 val w = ((size.width - margin * 2) / 4).coerceAtLeast(0f)
                 val at = if (rtl) 3f - pos else pos
-                drawRoundRect(selectionInk, Offset(margin + at * w, 2.dp.toPx()), Size(w, (size.height - 4.dp.toPx()).coerceAtLeast(0f)), CornerRadius((size.height - 4.dp.toPx()).coerceAtLeast(0f) / 2))
+                val h = (actionFace.toPx() - 4.dp.toPx()).coerceAtLeast(0f)
+                drawRoundRect(selectionInk, Offset(margin + at * w, (size.height - h) / 2), Size(w, h), CornerRadius(h / 2))
             }
         }
-        Box(Modifier.height(50.dp)) {
-            if (backdrop != null && navGlass) LiquidPane(backdrop, shape, 25.dp, Modifier.matchParentSize(),
+        Box(Modifier.height(if (television) 50.dp else NavigationStyle.mobileActionTouchDp.dp)) {
+            // Exact same four 48dp action cells and sweep track; only the visible shell is slimmer.
+            val face = Modifier.align(Alignment.Center).width((48 * 4 + 6).dp).height(actionFace)
+            if (backdrop != null && navGlass) LiquidPane(backdrop, shape, actionFace / 2, face,
                 writing = false, navigation = true, adaptivePhone = true)
-            else Box(Modifier.matchParentSize().navigationSurface(shape, navGlass, adaptivePhone = true))
-            Row(Modifier.height(50.dp).then(island).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { actions.openDownloads() }, Modifier.size(48.dp)) { Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Downloads", Modifier.size(23.dp), tint = navInk) }
-                IconButton(onClick = { actions.moveChannels() }, Modifier.size(48.dp)) { Icon(Icons.Outlined.QrCodeScanner, "Move channels by QR code", Modifier.size(22.dp), tint = navInk) }
+            else Box(face.navigationSurface(shape, navGlass, adaptivePhone = true))
+            Row(Modifier.height(if (television) 50.dp else NavigationStyle.mobileActionTouchDp.dp).then(island).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { actions.openDownloads() }, Modifier.size(48.dp)) { Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Downloads", Modifier.size(if (television) 23.dp else 21.dp), tint = navInk) }
+                IconButton(onClick = { actions.moveChannels() }, Modifier.size(48.dp)) { Icon(Icons.Outlined.QrCodeScanner, "Move channels by QR code", Modifier.size(if (television) 22.dp else 20.dp), tint = navInk) }
                 NoticeBell()
-                IconButton(onClick = { actions.openSettings() }, Modifier.size(48.dp)) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings), Modifier.size(22.dp), tint = navInk) }
+                IconButton(onClick = { actions.openSettings() }, Modifier.size(48.dp)) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings), Modifier.size(if (television) 22.dp else 20.dp), tint = navInk) }
             }
         }
     }
@@ -314,7 +319,7 @@ private fun NoticeBell() {
             },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(if (news > 0) Icons.Filled.Notifications else Icons.Outlined.Notifications, if (news > 0) "Notifications, $news new" else if (available) "Notifications, update available" else "Notifications", Modifier.size(if (getting != null) 18.dp else 22.dp), tint = navInk)
+            Icon(if (news > 0) Icons.Filled.Notifications else Icons.Outlined.Notifications, if (news > 0) "Notifications, $news new" else if (available) "Notifications, update available" else "Notifications", Modifier.size(if (getting != null) 18.dp else if (com.streamtube.app.ui.LocalTelevision.current) 22.dp else 20.dp), tint = navInk)
             if (available && news == 0) Box(Modifier.align(Alignment.TopEnd).size(10.dp)
                 .clip(androidx.compose.foundation.shape.CircleShape).background(accent))
             if (news > 0) Box(

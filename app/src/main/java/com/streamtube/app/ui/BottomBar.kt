@@ -71,10 +71,10 @@ import com.streamtube.app.ui.components.pressScale
 import dev.chrisbanes.haze.HazeState
 
 /** The bar's own height; [BarGap] is what it keeps from the screen's lower edge as glass. */
-internal val BarHeight = 52.dp
+internal val BarHeight = NavigationStyle.mobileBarTouchDp.dp
 internal val BarGap = 8.dp
 /** The tap target for search and voice, and what it keeps from the bar and the screen's side. */
-internal val SeekSize = 50.dp
+internal val SeekSize = NavigationStyle.mobileSeekTouchDp.dp
 internal val SeekWidth = SeekSize
 internal val SeekGap = 12.dp
 
@@ -86,9 +86,13 @@ class BarPlace(val label: String, val short: String, val icon: ImageVector, val 
 @Composable
 internal fun BottomBar(places: List<BarPlace>, chosen: Int, names: Boolean, glass: HazeState?, sees: Boolean = true, modifier: Modifier = Modifier, collapsed: Boolean = false, onExpand: () -> Unit = {}) {
     if (places.isEmpty()) return
+    val television = LocalTelevision.current
+    val faceHeight = if (television) BarHeight else NavigationStyle.mobileBarFaceDp(names, androidx.compose.ui.platform.LocalDensity.current.fontScale).dp
+    val round = RoundedCornerShape(faceHeight / 2)
     Box(modifier.fillMaxWidth().height(BarHeight)) {
-        if (glass != null) LiquidPane(glass, Round, BarHeight / 2, Modifier.matchParentSize(), sees, writing = names, navigation = true, adaptivePhone = true)
-        else Box(Modifier.matchParentSize().navigationSurface(Round, LocalSettings.current.glassBar, adaptivePhone = true))
+        val face = Modifier.align(Alignment.Center).fillMaxWidth().height(faceHeight)
+        if (glass != null) LiquidPane(glass, round, faceHeight / 2, face, sees, writing = names, navigation = true, adaptivePhone = true)
+        else Box(face.navigationSurface(round, LocalSettings.current.glassBar, adaptivePhone = true))
         if (collapsed) {
             val active = places.getOrNull(chosen)
             val expandLabel = stringResource(R.string.nav_expand)
@@ -98,16 +102,14 @@ internal fun BottomBar(places: List<BarPlace>, chosen: Int, names: Boolean, glas
                     .semantics { contentDescription = expandLabel; stateDescription = active.label },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(active.iconSelected, null, Modifier.size(26.dp), tint = adaptiveNavigationInk())
+                Icon(active.iconSelected, null, Modifier.size(if (television) 26.dp else 24.dp), tint = adaptiveNavigationInk())
             }
-        } else Places(places, chosen, names)
+        } else Places(places, chosen, names, faceHeight)
     }
 }
 
-private val Round = RoundedCornerShape(BarHeight / 2)
-
 @Composable
-private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
+private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean, faceHeight: Dp) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val inset = 3.dp
     val each = (maxWidth - inset * 2).coerceAtLeast(0.dp) / places.size
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -138,7 +140,7 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
     val track = (maxWidth - inset * 2).coerceAtLeast(0.dp)
     Box(Modifier.matchParentSize().padding(horizontal = inset)) {
         Box(Modifier.align(if (rtl) Alignment.CenterEnd else Alignment.CenterStart)
-            .width((each - 2.dp).coerceAtLeast(0.dp)).height(BarHeight - 4.dp)
+            .width((each - 2.dp).coerceAtLeast(0.dp)).height(faceHeight - 4.dp)
             .graphicsLayer {
                 val touch = finger
                 val position = if (touch.isFinite()) touch else spot.value
@@ -146,7 +148,7 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
                 val grow = 1f + 0.10f * lift.value
                 val span = track.toPx().coerceAtLeast(size.width)
                 scaleX = ((1f + stretch) * grow).coerceAtMost(span / size.width.coerceAtLeast(1f))
-                scaleY = ((1f - stretch * 0.36f) * grow).coerceAtMost(BarHeight.toPx() / size.height.coerceAtLeast(1f))
+                scaleY = ((1f - stretch * 0.36f) * grow).coerceAtMost(faceHeight.toPx() / size.height.coerceAtLeast(1f))
                 val place = if (rtl) places.size - 1 - position else position
                 val half = (size.width * scaleX / 2f).coerceAtMost(span / 2f)
                 val center = (span * (place + 0.5f) / places.size).coerceIn(half, span - half)
@@ -228,12 +230,12 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
         val ink = adaptiveNavigationInk().copy(alpha = if (on || names) 1f else 0.93f)
         val mark = Modifier.pressScale(source, 0.90f).graphicsLayer { scaleX = pop.value; scaleY = pop.value }
         if (place.profile != null) {
-            val diameter = if (names) 21.dp else 25.dp
+            val diameter = if (names) 21.dp else if (LocalTelevision.current) 25.dp else 24.dp
             Box(mark.size(diameter).background(Color(0xFF788E9C), CircleShape), contentAlignment = Alignment.Center) {
                 if (place.picture != null) com.streamtube.app.ui.components.Avatar(place.picture, diameter, name = place.profile)
                 else Text(place.profile.take(1).uppercase(), color = Color.White, fontSize = if (names) 12.sp else 14.sp, lineHeight = 16.sp)
             }
-        } else Icon(if (on) place.iconSelected else place.icon, null, mark.size(if (names) 23.dp else 26.dp), tint = ink)
+        } else Icon(if (on) place.iconSelected else place.icon, null, mark.size(if (names) 22.dp else if (LocalTelevision.current) 26.dp else 24.dp), tint = ink)
         // The whole word where there is room for it.
         if (names) Text(if (room.value >= 98f * density.fontScale) place.label else place.short, Modifier.padding(top = 1.dp), color = ink, fontSize = if (room >= 68.dp) 13.sp else 12.sp, lineHeight = 16.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, letterSpacing = 0.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
@@ -241,12 +243,12 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
 
 /** Two distinct targets. Moving them together keeps voice directly above search. */
 @Composable
-internal fun SeekButtons(away: Boolean, onSearch: () -> Unit, onVoice: () -> Unit, modifier: Modifier = Modifier, glass: HazeState? = null) {
-    // Two independent, softly squared controls with the same material as the dock.
+internal fun SeekButtons(away: Boolean, onSearch: () -> Unit, onVoice: () -> Unit, modifier: Modifier = Modifier) {
+    // Separate, plate-free glyphs; each retains its full touch and accessibility region.
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (!away) Lens("Search by voice", AppIcons.Voice, AppIcons.VoiceShadow, onVoice, glass = glass)
-        Lens("Search", AppIcons.SearchBold, AppIcons.SearchShadow, onSearch, onVoice, glass)
+        if (!away) Lens("Search by voice", AppIcons.Voice, AppIcons.VoiceShadow, onVoice)
+        Lens("Search", AppIcons.SearchBold, AppIcons.SearchShadow, onSearch, onVoice)
     }
 }
 
@@ -263,7 +265,7 @@ private val SeekSquircle = GenericShape { size, _ ->
 }
 
 @Composable
-private fun Lens(label: String, icon: ImageVector, silhouette: ImageVector, onClick: () -> Unit, onHold: (() -> Unit)? = null, glass: HazeState? = null) {
+private fun Lens(label: String, icon: ImageVector, silhouette: ImageVector, onClick: () -> Unit, onHold: (() -> Unit)? = null) {
     val source = remember { MutableInteractionSource() }
     Box(
         Modifier.size(SeekSize).pressScale(source, 0.93f)
@@ -272,10 +274,12 @@ private fun Lens(label: String, icon: ImageVector, silhouette: ImageVector, onCl
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        if (glass != null) LiquidPane(glass, SeekSquircle, 15.dp, Modifier.matchParentSize(), writing = false, navigation = true, adaptivePhone = true)
-        else Box(Modifier.matchParentSize().navigationSurface(SeekSquircle, LocalSettings.current.glassBar, adaptivePhone = true))
-        val mark = Modifier.size(25.dp)
-        Icon(silhouette, null, mark.offset(y = 1.dp), tint = Color.Black.copy(alpha = 0.40f))
-        Icon(icon, null, mark, tint = adaptiveNavigationInk())
+        // Opposite-contrast halo follows the actual vector stroke, not a rectangular backplate.
+        // No Haze, render effect or sampling layer is needed for these two controls.
+        val dark = adaptiveNavigationInk() == Color.White
+        val paint = NavigationStyle.mobileSeekInk(dark)
+        val mark = Modifier.size(NavigationStyle.mobileSeekGlyphDp.dp)
+        Icon(silhouette, null, mark, tint = Color(paint.outline))
+        Icon(icon, null, mark, tint = Color(paint.foreground))
     }
 }

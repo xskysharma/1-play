@@ -106,6 +106,33 @@ class NavigationStyleTest {
         }
     }
 
+    @Test fun mobileVisibleShellShrinksWithoutShrinkingTouchRegionOrLargeLabels() {
+        assertEquals(44, NavigationStyle.mobileBarFaceDp(false))
+        assertEquals(48, NavigationStyle.mobileBarFaceDp(true))
+        assertEquals(52, NavigationStyle.mobileBarFaceDp(true, 1.5f))
+        assertEquals(52, NavigationStyle.mobileBarTouchDp)
+        assertEquals(50, NavigationStyle.mobileSeekTouchDp)
+        assertEquals(48, NavigationStyle.mobileActionTouchDp)
+        assertEquals(24, NavigationStyle.mobileSeekGlyphDp)
+        assertEquals(40, NavigationStyle.mobileActionFaceDp)
+        assertTrue(NavigationStyle.mobileBarFaceDp(false) < NavigationStyle.mobileBarTouchDp)
+        assertTrue(NavigationStyle.mobileSeekGlyphDp < NavigationStyle.mobileSeekTouchDp)
+        assertTrue(NavigationStyle.mobileActionFaceDp < NavigationStyle.mobileActionTouchDp)
+    }
+
+    @Test fun plateFreeGlyphsHaveOppositeOpaqueStrokesRegardlessOfBackdrop() {
+        for (dark in listOf(false, true)) {
+            val p = NavigationStyle.mobileSeekInk(dark)
+            assertEquals(1.0, alpha(p.foreground), 0.001)
+            assertEquals(1.0, alpha(p.outline), 0.001)
+            assertEquals(21.0, contrast(rgb(p.foreground), rgb(p.outline)), 0.001)
+            for (value in 0..255) {
+                val backdrop = List(3) { value / 255.0 }
+                assertTrue(maxOf(contrast(rgb(p.foreground), backdrop), contrast(rgb(p.outline), backdrop)) >= 4.5)
+            }
+        }
+    }
+
     @Test fun sampledGlassRequiresSafeMobileHardwareAndNoPlayback() {
         assertTrue(NavigationStyle.useMobileBackdrop(true, true, false, false, false, 31))
         assertTrue(NavigationStyle.useMobileBackdrop(true, true, false, false, false, 37))

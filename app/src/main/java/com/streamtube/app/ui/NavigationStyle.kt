@@ -18,15 +18,30 @@ internal object NavigationStyle {
     const val mobileSurfaceMiddleArgb = 0xF0313945L
     const val mobileSurfaceBottomArgb = 0xEA222B37L
 
+    // Only the visible shell shrinks; existing layout reserves and touch regions stay put.
+    const val mobileBarTouchDp = 52
+    const val mobileSeekTouchDp = 50
+    const val mobileActionTouchDp = 48
+    const val mobileSeekGlyphDp = 24
+    data class SeekInk(val foreground: Long, val outline: Long)
+    fun mobileSeekInk(dark: Boolean) = if (dark) SeekInk(0xFFFFFFFFL, 0xFF000000L)
+        else SeekInk(0xFF000000L, 0xFFFFFFFFL)
+    const val mobileActionFaceDp = 40
+    fun mobileBarFaceDp(labels: Boolean, fontScale: Float = 1f) = when {
+        !labels -> 44
+        fontScale >= 1.4f -> mobileBarTouchDp
+        else -> 48
+    }
+
     /** Theme-aware mobile chrome only. TV and other existing graphite surfaces retain their material. */
     data class MobilePalette(
         val dark: Boolean, val base: Long, val solid: Long, val top: Long, val middle: Long, val bottom: Long,
         val ink: Long, val selectionTop: Long, val selectionBottom: Long,
     ) {
         fun tint(writing: Boolean) = when {
-            !dark -> if (writing) 0.65f else 0.58f
-            base == 0xFF050608L -> if (writing) 0.73f else 0.63f
-            else -> if (writing) 0.74f else 0.64f
+            !dark -> if (writing) 0.62f else 0.52f
+            base == 0xFF050608L -> if (writing) 0.73f else 0.61f
+            else -> if (writing) 0.74f else 0.62f
         }
     }
 
