@@ -1,4 +1,4 @@
-name: BBM-Tube release checks
+name: 1-play release checks
 on:
   workflow_dispatch:
   push:
