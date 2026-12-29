@@ -1,0 +1,65 @@
+#!/bin/bash
+# Disposable CI emulator, no user accounts or personal data.
+set -euo pipefail
+sdk=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+export PATH=$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
+phase="checking release packages"
+trap 'rc=$?; if ((rc)); then echo "::error::Failed during $phase. $device image ${image:-none}"; fi; adb emu kill >/dev/null 2>&1 || true' EXIT
+if [[ "$device" == phone ]]; then
+  pkg=app.bbmtube.player; old=1-play-3.0.8.apk; new=1-play-3.0.9.apk
+  prev=7870f1c36e44006279cd0e6d3616d42e15664ecb01dfe5853fab18c4314364a8
+else
+  pkg=app.bbmtube.tv; old=1-play-Android-TV-3.0.8.apk; new=1-play-Android-TV-3.0.9.apk
+  prev=a959bc87d8a621e7f3b56a62e6bdd55f25d56168255a8a47c82ce32b35e6c8fd
+fi
+gh release download v3.0.8 --pattern "$old"
+echo "$prev  $old" |sha256sum -c -
+cat release-files/"$device"-* > "$new"
+grep -F "  $new" release-files/SHA256SUMS.txt|sha256sum -c -
+verify() {
+  "$sdk/apksigner" verify --print-certs "$1" | grep -F 'certificate SHA-256 digest: ffa386eedfb46e2431ec1b3be727c57a66ee3ecbf636c5b4039051adb5edb5ba'
+  "$sdk/aapt2" dump badging "$1" > badging
+  grep -F "package: name='$pkg' versionCode='$2' versionName='$3'" badging
+}
+verify "$old" 308 3.0.8
+verify "$new" 309 3.0.9
+phase="installing emulator"
+sudo chmod 666 /dev/kvm
+image='system-images;android-34;google_apis;x86_64'
+if [[ $device = tv ]]; then
+  sdkmanager --list >available
+  tv=$(awk -F'|' '{gsub(/ /,"",$1);print $1}' available |grep -E '^system-images;android-(3[0-5]);android-tv;x86_64$'|sort -Vr|head -1 || true)
+  if [[ -n "$tv" ]]; then image=$tv; fi
+fi
+echo "::notice::Testing $device on $image"
+sdkmanager --install "emulator" "$image" >/dev/null
+echo no | avdmanager create avd -f -n upgrade -k "$image"
+phase="booting"
+emulator @upgrade -writable-system -no-snapshot -no-boot-anim -no-audio -no-window -gpu swiftshader_indirect -accel on -memory 3072 -cores 2 >boot.log 2>&1 &
+pid=$!
+timeout 120 adb wait-for-device
+for i in {1..100}; do
+  if [[ "$(adb shell getprop sys.boot_completed|tr -d '\r')" == "1" ]]; then break; fi
+  kill -0 "$pid"
+  sleep 3
+done
+test "$(adb shell getprop sys.boot_completed|tr -d '\r')" = 1
+phase="starting emulator fixture"
+adb root
+adb wait-for-device
+adb shell id|grep 'uid=0'
+adb shell settings put global device_provisioned 1
+adb shell settings put secure user_setup_complete 1
+adb shell input keyevent 82 || true
+abi=$(adb shell getprop ro.product.cpu.abilist)
+echo "::notice::Supported ABIs $abi"
+export pkg
+phase="installing the published 3.0.8 APK ($abi)"
+adb install -g "$old"
+phase="starting 3.0.8 and seeding synthetic user records"
+python3 release-files/fixture.py seed
+phase="installing 3.0.9 in place with adb install -r"
+adb install -r "$new"
+phase="checking 3.0.9 package identity and user data after restart"
+python3 release-files/fixture.py verify
+echo "::notice::$pkg 3.0.8 to 3.0.9 passed. UID, settings, playlist, subscription, history entry and position retained."
