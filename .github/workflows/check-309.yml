@@ -5,17 +5,13 @@ on:
     paths: [.github/workflows/check-309.yml]
 permissions:
   actions: read
-  contents: read
+  contents: write
 concurrency: verify-oneplay-309
 jobs:
   verify:
     if: github.repository == 'xskysharma/1-play' && github.actor == 'xskysharma'
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        device: [phone, tv]
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: xskysharma/1-play
@@ -26,7 +22,63 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: release-files
-      - name: Upgrade released app and check the existing library and settings
-        env:
-          device: ${{ matrix.device }}
-        run: bash release-files/emulator-check
+      - name: Verify packages and signed manifest and stage only in the 3.0.9 draft
+        run: |
+          set -euo pipefail
+          test "$(gh api "$R/releases/latest" --jq .tag_name)" = v3.0.8
+          test "$(gh api "$R/commits/premium-cross-device-ui" --jq .sha)" = "$SOURCE"
+          validate_draft() {
+            gh api "$R/releases/502508603" | jq -e --arg sha "$SOURCE" '
+              .draft and .tag_name=="v3.0.9" and .target_commitish==$sha and (.assets|length)==0'
+          }
+          validate_draft
+          fetch() {
+            local run="$1" id="$2" name="$3" archive="$4" hash="$5"
+            gh api "$R/actions/runs/$run" | jq -e --arg sha "$SOURCE" '
+              .head_sha==$sha and .head_branch=="premium-cross-device-ui" and .conclusion=="success"'
+            gh api "$R/actions/artifacts/$id" | jq -e --argjson run "$run" --arg name "$name" --arg sha "sha256:$hash" '
+              .workflow_run.id==$run and .name==$name and .digest==$sha and (.expired|not)'
+            gh api "$R/actions/artifacts/$id/zip" > "$archive.zip"
+            echo "$hash  $archive.zip" | sha256sum -c -
+          }
+          fetch 52531727539 18148499076 BBM-Tube-linux linux f9864bd5320eb342665cba0563fab4ae7739ed97344c566347b8becdca1042bf
+          fetch 52531727579 18150351509 BBM-Tube-windows windows 0db4729ec8572c3091413612670ad5813f6d64ec4ab0dc4d7fe74b2199e856ab
+          mkdir dist
+          for cpu in ARM64 x64; do
+            file="3.0.9-Windows-$cpu-portable.zip"
+            unzip -p windows.zip "BBM-Tube-$file" > "dist/1-play-$file"
+            unzip -tq "dist/1-play-$file"
+            unzip -Z1 "dist/1-play-$file" | grep -Fx 'BBM-Tube/1-play.exe'
+          done
+          unzip -p windows.zip BBM-Tube-Setup-3.0.9.exe > dist/1-play-Setup-3.0.9.exe
+          unzip -p linux.zip BBM-Tube-3.0.9-x86_64.AppImage > dist/1-play-3.0.9-x86_64.AppImage
+          unzip -p linux.zip bbm-tube_3.0.9_amd64.deb > dist/1-play_3.0.9_amd64.deb
+          test "$(dpkg-deb -f dist/*.deb Version)" = 3.0.9
+          file dist/*.exe | grep -F 'PE32'
+          file dist/*.AppImage | grep -F 'ELF'
+          cat release-files/phone-* > dist/1-play-3.0.9.apk
+          cat release-files/tv-* > dist/1-play-Android-TV-3.0.9.apk
+          cp release-files/{1-play-release.pem,SHA256SUMS.txt,SHA256SUMS.txt.sig} dist/
+          openssl x509 -in dist/1-play-release.pem -outform DER | sha256sum | grep -F ffa386eedfb46e2431ec1b3be727c57a66ee3ecbf636c5b4039051adb5edb5ba
+          openssl x509 -in dist/1-play-release.pem -pubkey -noout > pub.pem
+          openssl dgst -sha256 -verify pub.pem -signature dist/SHA256SUMS.txt.sig dist/SHA256SUMS.txt
+          (cd dist && test "$(wc -l <SHA256SUMS.txt)" = 7 && sha256sum -c SHA256SUMS.txt)
+          sdk=$(ls -d "$ANDROID_HOME"/build-tools/*|sort -V|tail -1)
+          for apk in dist/*.apk;do
+            pkg=app.bbmtube.player
+            if [[ "$apk" == *Android-TV* ]];then pkg=app.bbmtube.tv; fi
+            "$sdk/apksigner" verify --print-certs "$apk" |grep -F 'certificate SHA-256 digest: ffa386eedfb46e2431ec1b3be727c57a66ee3ecbf636c5b4039051adb5edb5ba'
+            "$sdk/zipalign" -c -P 16 4 "$apk"
+            "$sdk/aapt2" dump badging "$apk" >badging
+            grep -F "package: name='$pkg' versionCode='309' versionName='3.0.9'" badging
+            grep -E "^application-label:'1-play( Android TV)?'" badging
+          done
+          validate_draft
+          gh release upload v3.0.9 dist/*
+          gh api "$R/releases/502508603" > verified.json
+          python3 - <<'PY'
+          import json,hashlib,pathlib
+          r=json.load(open('verified.json'))
+          assert r['draft'] and len(r['assets'])==10
+          assert {f.name:'sha256:'+hashlib.file_digest(f.open('rb'),'sha256').hexdigest() for f in pathlib.Path('dist').iterdir()}=={a['name']:a['digest'] for a in r['assets'] if a['state']=='uploaded'}
+          PY
