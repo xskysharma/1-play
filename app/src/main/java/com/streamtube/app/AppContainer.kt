@@ -58,8 +58,7 @@ class AppContainer(val context: Context) {
     init {
         // Before anything is requested, so that nothing goes around a proxy at start.
         NetworkOptions.use(settings.current)
-        val initial = settings.current
-        youtube.setLocale(initial.contentLanguage, initial.region, initial.restrictedMode)
+        applyAutomaticLocale()
         proxyLogin
         com.streamtube.app.player.MediaCache.init(context, settings.current.mediaCacheMb)
         // The other pages' icons are read once the first page is up and still.
@@ -82,7 +81,7 @@ class AppContainer(val context: Context) {
         }
         // A new version is offered each time the app is opened, once its first screen is up.
         androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
-            override fun onStart(owner: androidx.lifecycle.LifecycleOwner) { scope.launch { kotlinx.coroutines.delay(1_200); updater.opened() }; looking?.cancel(); looking = scope.launch { kotlinx.coroutines.delay(1_500); bells.watch() } }
+            override fun onStart(owner: androidx.lifecycle.LifecycleOwner) { applyAutomaticLocale(); scope.launch { kotlinx.coroutines.delay(1_200); updater.opened() }; looking?.cancel(); looking = scope.launch { kotlinx.coroutines.delay(1_500); bells.watch() } }
             override fun onStop(owner: androidx.lifecycle.LifecycleOwner) { looking?.cancel(); looking = null }
             private var looking: kotlinx.coroutines.Job? = null
         })
@@ -109,6 +108,7 @@ class AppContainer(val context: Context) {
                     online = network
                     scope.launch {
                         kotlinx.coroutines.delay(1500)
+                        applyAutomaticLocale()
                         if (androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
                             updater.reconnected()
                         }
@@ -117,11 +117,22 @@ class AppContainer(val context: Context) {
             })
         }
         scope.launch {
-            settings.settings.map { Triple(it.contentLanguage, it.region, it.restrictedMode) }.distinctUntilChanged().collect { (lang, region, restricted) ->
-                val wasRestricted = com.streamtube.app.data.innertube.InnerTube.restricted
-                youtube.setLocale(lang, region, restricted)
-                if (!wasRestricted && restricted && player.state.value.current != null) player.stop()
-                appliedLocale.value = Triple(lang, region, restricted)
+            settings.settings.map { it.restrictedMode }.distinctUntilChanged().collect { applyAutomaticLocale() }
+        }
+        // Android notifies us about system locale changes; existing saved preferences
+        // remain intact, but no longer override the automatically chosen content locale.
+        context.registerComponentCallbacks(object : android.content.ComponentCallbacks {
+            override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+                scope.launch { applyAutomaticLocale() }
+            }
+            override fun onLowMemory() {}
+        })
+        // Mobile-network country can change without a connectivity callback.
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(30_000)
+                if (androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState
+                        .isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) applyAutomaticLocale()
             }
         }
         scope.launch {
@@ -141,6 +152,18 @@ class AppContainer(val context: Context) {
             if (settings.current.sbUserId.isBlank()) settings.set(K.sbUserId, SponsorBlock.newUserId())
         }
     }
+
+    private fun applyAutomaticLocale() {
+        val (language, region) = com.streamtube.app.data.innertube.AutomaticContentLocale.from(context)
+        val restricted = settings.current.restrictedMode
+        val effective = Triple(language, region, restricted)
+        if (appliedLocale.value == effective) return
+        val wasRestricted = com.streamtube.app.data.innertube.InnerTube.restricted
+        youtube.setLocale(language, region, restricted)
+        if (appliedLocale.value != null && !wasRestricted && restricted && player.state.value.current != null) player.stop()
+        appliedLocale.value = effective
+    }
+
 }
 
 /** Work that can wait gives the first screen the processor to itself. */

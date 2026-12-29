@@ -11,6 +11,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.streamtube.app.AppContainer
 import com.streamtube.app.data.model.VideoDetails
 import com.streamtube.app.data.model.VideoItem
+import com.streamtube.app.player.finiteVideoAspect
 import com.streamtube.app.player.MediaSources
 import com.streamtube.app.player.applySilentVideo
 import kotlinx.coroutines.Dispatchers
@@ -187,7 +188,7 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
             override fun onRenderedFirstFrame() { _ready.value = true }
 
             override fun onVideoSizeChanged(size: VideoSize) {
-                if (size.width > 0 && size.height > 0) _shape.value = size.height / (size.width * size.pixelWidthHeightRatio)
+                if (size.width > 0 && size.height > 0) _shape.value = finiteVideoAspect(size.height / (size.width * size.pixelWidthHeightRatio))
             }
 
             override fun onPlaybackStateChanged(state: Int) = onChange(this@ShortPlayer, state)

@@ -1423,15 +1423,49 @@ pub fn set_profile_channel(profile_id: i64, channel_id: &str, member: bool) {
 
 // ───────────────────────── feed cache ─────────────────────────
 
+/// Effective network locale is independent of the legacy persisted fields.
+pub fn content_settings_snapshot() -> Arc<Settings> {
+    let raw = settings_snapshot();
+    #[cfg(test)]
+    { return raw; } // Existing setting/transport tests use an explicit deterministic fixture.
+    #[cfg(not(test))]
+    {
+        let locale = crate::locale::system_locale();
+        // Reuse the immutable snapshot while both the raw preferences and locale are unchanged.
+        static CACHE: OnceLock<Mutex<Option<(Arc<Settings>, Arc<Settings>)>>> = OnceLock::new();
+        let mut cache = CACHE.get_or_init(|| Mutex::new(None)).lock();
+        if let Some((old_raw, effective)) = &*cache {
+            if Arc::ptr_eq(old_raw, &raw) && effective.language == locale.language
+                && effective.region == locale.region && effective.app_language == locale.interface_language {
+                return effective.clone();
+            }
+            if effective.language != locale.language || effective.region != locale.region {
+                CONTENT_REVISION.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        let mut effective = (*raw).clone();
+        effective.language = locale.language;
+        effective.region = locale.region;
+        effective.app_language = locale.interface_language;
+        let effective = Arc::new(effective);
+        *cache = Some((raw, effective.clone()));
+        effective
+    }
+}
+
 pub fn content_key() -> (String, String, bool) {
-    let s = settings_snapshot();
+    let s = content_settings_snapshot();
     (s.language.clone(), s.region.clone(), s.restricted_mode)
 }
 
 /// Captures locale and revision together, including A -> B -> A transitions.
 pub fn content_stamp() -> ((String, String, bool), u64) {
-    let s = settings_lock().read();
-    ((s.language.clone(), s.region.clone(), s.restricted_mode), CONTENT_REVISION.load(Ordering::Relaxed))
+    loop {
+        let before = CONTENT_REVISION.load(Ordering::Relaxed);
+        let key = content_key();
+        let after = CONTENT_REVISION.load(Ordering::Relaxed);
+        if before == after { return (key, after); }
+    }
 }
 
 pub fn feed_cache_get(channel_id: &str) -> Option<(Vec<VideoItem>, i64)> {

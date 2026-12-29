@@ -10,12 +10,37 @@ internal object NavigationStyle {
     const val surfaceMiddleArgb = 0xD9242931L
     const val surfaceBottomArgb = 0xCF15181FL
 
+    // Phone/tablet frosted graphite: lighter than the television material without losing
+    // the contrast needed for white text even over a bright video thumbnail.
+    const val mobileBaseArgb = 0xFF181E28L
+    const val mobileSolidArgb = 0xFF303743L
+    const val mobileSurfaceTopArgb = 0xF53E4652L
+    const val mobileSurfaceMiddleArgb = 0xF0313945L
+    const val mobileSurfaceBottomArgb = 0xEA222B37L
+
+    fun mobileTint(writing: Boolean) = if (writing) 0.85f else 0.74f
+
     /** Smaller text keeps a stronger dark veil than monochrome glyphs alone. */
     fun tint(writing: Boolean) = if (writing) 0.81f else 0.69f
 
     /** No backdrop recording on TV, Shorts, pages without a floating dock or solid-navigation mode. */
     fun captureBackdrop(glassBar: Boolean, floating: Boolean, inShorts: Boolean): Boolean =
         glassBar && floating && !inShorts
+
+    /** Only a user's vertical movement can change the collapsed dock. */
+    data class Scroll(val compact: Boolean, val distanceDp: Float)
+    fun scroll(previous: Scroll, deltaDp: Float): Scroll {
+        if (!deltaDp.isFinite() || deltaDp == 0f) return previous
+        val distance = if (previous.distanceDp * deltaDp < 0f) deltaDp
+            else (previous.distanceDp + deltaDp).coerceIn(-400f, 400f)
+        val next = when {
+            distance < -32f -> true
+            distance > 14f -> false
+            else -> previous.compact
+        }
+        // Reset after transition so old momentum never delays reversing direction.
+        return Scroll(next, if (next != previous.compact) 0f else distance)
+    }
 
     data class Sweep(val selected: Int, val position: Float)
 

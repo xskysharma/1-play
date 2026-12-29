@@ -87,15 +87,20 @@ fun TvDock(manager: PlayerManager, state: PlayerState, picture: Dp, focus: Focus
     val glow = StreamTubeTheme.extra.glow
     val light = com.streamtube.app.ui.components.TvLight
     val rim = MaterialTheme.colorScheme.onSurface
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val lowMemory = remember(context) {
+        context.getSystemService(android.app.ActivityManager::class.java)?.let { it.isLowRamDevice || it.memoryClass in 1..128 } == true
+    }
     val isLive = state.current?.isLive == true
     // At rest the bar keeps to itself; with the remote on it, it lights up as one.
-    val near = animateFloatAsState(if (reached) 1f else 0f, spring(dampingRatio = 1f, stiffness = 420f), label = "dock")
-    val quiet = Modifier.graphicsLayer { alpha = 0.78f + 0.22f * near.value }
+    val near = animateFloatAsState(if (reached) 1f else 0f, if (lowMemory) androidx.compose.animation.core.snap() else spring(dampingRatio = 1f, stiffness = 420f), label = "dock")
+    val wash = remember(light) { Brush.horizontalGradient(light.map { it.copy(alpha = 0.16f) }) }
+    val quiet = if (lowMemory) Modifier else Modifier.graphicsLayer { alpha = 0.78f + 0.22f * near.value }
     val live by remember(progress, isLive) { derivedStateOf { progress.value.live || isLive } }
     Row(
-        modifier.relief(32.dp).tvGlass(RoundedCornerShape(32.dp))
+        modifier.then(if (lowMemory) Modifier else Modifier.relief(32.dp)).tvGlass(RoundedCornerShape(32.dp))
             .background(Brush.horizontalGradient(light.map { it.copy(alpha = 0.06f) }))
-            .drawBehind { if (near.value > 0f) drawRect(Brush.horizontalGradient(light.map { it.copy(alpha = 0.16f * near.value) })) }
+            .drawBehind { if (near.value > 0f) drawRect(wash, alpha = near.value) }
             .drawWithContent {
                 drawContent()
                 if (near.value > 0f) drawRoundRect(rim.copy(alpha = 0.85f * near.value), Offset(1.dp.toPx(), 1.dp.toPx()), Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), CornerRadius(31.dp.toPx()), style = Stroke(2.dp.toPx()))

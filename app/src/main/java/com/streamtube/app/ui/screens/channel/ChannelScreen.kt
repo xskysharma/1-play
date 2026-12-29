@@ -7,6 +7,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -133,43 +135,100 @@ class ChannelViewModel(private val c: AppContainer, private val url: String) : V
     val filter = combine(c.settings.settings, c.library.hiddenWatched(c.settings.settings)) { s, watched ->
         ContentFilter(s, emptySet(), watched)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    private val pagers = HashMap<String, Pager<ContentItem>>()
+    private val pagers = HashMap<Pair<String, String?>, Pager<ContentItem>>()
+    private val _sorts = MutableStateFlow<List<com.streamtube.app.data.innertube.ChannelSort>>(emptyList())
+    val sorts = _sorts.asStateFlow()
+    private val _epoch = MutableStateFlow(0L)
+    val epoch = _epoch.asStateFlow()
     private val _home = MutableStateFlow(HomeState())
     internal val home: StateFlow<HomeState> = _home.asStateFlow()
     private var homeJob: kotlinx.coroutines.Job? = null
+    private var detailsJob: kotlinx.coroutines.Job? = null
 
     internal fun loadHome(channelId: String, force: Boolean = false) {
         if (!force && (_home.value.home != null || homeJob?.isActive == true)) return
         _home.value = HomeState()
+        val epoch = _epoch.value
+        homeJob?.cancel()
         homeJob = viewModelScope.launch {
-            _home.value = try {
+            val result = try {
                 HomeState(com.streamtube.app.data.innertube.YouTubeWeb.channelHome(channelId))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 HomeState(error = describe(e))
             }
+            if (epoch == _epoch.value) _home.value = result
         }
     }
 
-    init { load() }
-
-    fun load() {
-        _error.value = null
+    init {
+        load()
         viewModelScope.launch {
-            try {
-                val d = c.youtube.channel(url)
-                _details.value = d
-                // Keep the stored avatar and name fresh for subscribed channels.
-                if (subscribed.value && d.avatar != null) c.db.subscriptions().setAvatar(lasting, d.avatar)
-            } catch (e: Exception) {
-                _error.value = describe(e)
+            var previous = c.contentLocale.value
+            c.contentLocale.collect { locale ->
+                if (previous != null && previous != locale) {
+                    pagers.values.forEach { it.cancel() }
+                    pagers.clear()
+                    _sorts.value = emptyList()
+                    val refreshHome = _home.value.home != null || homeJob?.isActive == true
+                    homeJob?.cancel()
+                    _home.value = HomeState()
+                    _epoch.value++
+                    load()
+                    if (refreshHome) _details.value?.id?.let { loadHome(it, force = true) }
+                }
+                previous = locale
             }
         }
     }
 
-    fun pager(tab: ChannelTab): Pager<ContentItem> = pagers.getOrPut(tab.name) {
-        Pager(viewModelScope, { c.youtube.channelTab(tab.handler!!) }, { p -> c.youtube.channelTabMore(tab.handler!!, p) }, { it.key })
+    fun load() {
+        _error.value = null
+        detailsJob?.cancel()
+        val epoch = _epoch.value
+        detailsJob = viewModelScope.launch {
+            try {
+                val d = c.youtube.channel(url)
+                if (epoch != _epoch.value) return@launch
+                _details.value = d
+                // Keep the stored avatar and name fresh for subscribed channels.
+                if (subscribed.value && d.avatar != null) c.db.subscriptions().setAvatar(lasting, d.avatar)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (epoch == _epoch.value) _error.value = describe(e)
+            }
+        }
+    }
+
+    fun pager(tab: ChannelTab, sortToken: String? = null): Pager<ContentItem> = pagers.getOrPut(tab.name to sortToken) {
+        val handler = requireNotNull(tab.handler)
+        val epoch = _epoch.value
+        val web = com.streamtube.app.data.innertube.YouTubeWeb
+        var webPaging = false
+        fun page(r: com.streamtube.app.data.innertube.ItemPage) =
+            com.streamtube.app.data.model.PagedResult(r.items, r.continuation?.let { org.schabi.newpipe.extractor.Page(it) })
+        Pager(viewModelScope, {
+            if (tab.name != "Videos") c.youtube.channelTab(handler)
+            else if (sortToken != null) {
+                webPaging = true
+                page(web.channelVideoMore(sortToken))
+            } else {
+                val response = try { web.channelVideos(requireNotNull(_details.value).id) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { null }
+                if (response != null && response.sorts.isNotEmpty()) {
+                    webPaging = true
+                    if (_epoch.value == epoch) _sorts.value = response.sorts
+                    page(response.page)
+                } else {
+                    webPaging = false
+                    if (_epoch.value == epoch) _sorts.value = emptyList()
+                    c.youtube.channelTab(handler)
+                }
+            }
+        }, { p -> if (webPaging) page(web.channelVideoMore(p.url)) else c.youtube.channelTabMore(handler, p) }, { it.key })
     }
 
     fun toggleSubscribe() {
@@ -259,7 +318,7 @@ fun ChannelScreen(url: String, name: String?) {
             d == null -> Column { ChannelHeaderSkeleton(); repeat(3) { VideoCardSkeleton() } }
             else -> BoxWithConstraints(Modifier.fillMaxSize().nestedScroll(connection).clip(RoundedCornerShape(0.dp))) {
                 val tabs = remember(d) { listOf(ChannelTab("Home", null)) + d.tabs.filter { it.name != "Home" } + ChannelTab("About", null) }
-                val pagerState = rememberPagerState { tabs.size }
+                val pagerState = rememberPagerState(initialPage = tabs.indexOfFirst { it.name == "Videos" }.coerceAtLeast(0)) { tabs.size }
                 val scope = rememberCoroutineScope()
                 val full = maxHeight
                 val density = LocalDensity.current
@@ -362,7 +421,10 @@ private fun SubscribeButtonWide(subscribed: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun TabContent(vm: ChannelViewModel, tab: ChannelTab, d: ChannelDetails) {
-    val pager = vm.pager(tab)
+    val epoch by vm.epoch.collectAsState()
+    val sorts by vm.sorts.collectAsState()
+    var token by remember(epoch, tab) { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val pager = remember(tab, token, epoch) { vm.pager(tab, token) }
     LaunchedEffect(pager) { pager.load() }
     val state by pager.state.collectAsState()
     val progress by vm.progress.collectAsState()
@@ -374,8 +436,21 @@ private fun TabContent(vm: ChannelViewModel, tab: ChannelTab, d: ChannelDetails)
             .filter { f == null || f.allows(it, allowShorts = true) }
     }
     val isShorts = tab.name == "Shorts"
-    val gridState = rememberLazyGridState()
+    val gridState = androidx.compose.runtime.key(token, epoch) { rememberLazyGridState() }
     gridState.OnNearEnd { pager.loadMore() }
+    Column(Modifier.fillMaxSize()) {
+        if (tab.name == "Videos" && sorts.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                sorts.forEach { sort ->
+                    androidx.compose.material3.FilterChip(
+                        selected = token == sort.token,
+                        onClick = { token = sort.token },
+                        label = { Text(sort.title) },
+                    )
+                }
+            }
+        }
+        Box(Modifier.weight(1f)) {
     when {
         state.loading && items.isEmpty() -> Column { repeat(4) { if (isShorts) VideoRowSkeleton() else VideoCardSkeleton() } }
         state.error != null && items.isEmpty() -> ErrorState(state.error!!, onRetry = { pager.load(refresh = true) })
@@ -404,6 +479,8 @@ private fun TabContent(vm: ChannelViewModel, tab: ChannelTab, d: ChannelDetails)
                 }
                 if (state.moreError != null) item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(state.moreError!!, onRetry = { pager.retryMore() }) }
             }
+        }
+    }
         }
     }
 }

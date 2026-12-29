@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.streamtube.app.ui.LocalSettings
+import com.streamtube.app.ui.LocalTelevision
 import com.streamtube.app.ui.NavigationStyle
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import dev.chrisbanes.haze.HazeState
@@ -106,12 +107,18 @@ internal object NavigationChrome {
  * reduced-cost fallback, or explicitly solid navigation). No extra blur layer. */
 @Composable
 internal fun Modifier.navigationSurface(shape: Shape, glass: Boolean): Modifier {
-    val face = remember(glass) {
-        if (glass) Brush.verticalGradient(listOf(
+    val mobile = !LocalTelevision.current
+    val face = remember(glass, mobile) {
+        if (glass) Brush.verticalGradient(if (mobile) listOf(
+            Color(NavigationStyle.mobileSurfaceTopArgb), Color(NavigationStyle.mobileSurfaceMiddleArgb), Color(NavigationStyle.mobileSurfaceBottomArgb)
+        ) else listOf(
             Color(NavigationStyle.surfaceTopArgb), Color(NavigationStyle.surfaceMiddleArgb), Color(NavigationStyle.surfaceBottomArgb)
-        )) else Brush.verticalGradient(listOf(NavigationChrome.solid, NavigationChrome.solid))
+        )) else {
+            val solid = if (mobile) Color(NavigationStyle.mobileSolidArgb) else NavigationChrome.solid
+            Brush.verticalGradient(listOf(solid, solid))
+        }
     }
-    val rim = remember(glass) { NavigationChrome.rim(glass) }
+    val rim = remember(glass, mobile) { NavigationChrome.rim(glass) }
     return background(face, shape).border(1.dp, rim, shape)
 }
 
@@ -134,7 +141,8 @@ fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = 
     val accent = StreamTubeTheme.extra.glow.last()
     // Android 13 brought the shaders. A driver that refuses this one gets the plain frosted glass.
     val lens = remember(dark) { if (Build.VERSION.SDK_INT >= 33) Lens(dark) else null }
-    val base = if (navigation) NavigationChrome.base else liquidBase(dark)
+    val mobileNavigation = navigation && !LocalTelevision.current
+    val base = if (mobileNavigation) Color(NavigationStyle.mobileBaseArgb) else if (navigation) NavigationChrome.base else liquidBase(dark)
     val rim = remember(dark, accent, lens, navigation) {
         if (navigation) NavigationChrome.rim(true)
         else if (dark) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.22f)))
@@ -152,8 +160,8 @@ fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = 
                     noiseFactor = 0f
                     inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(0.5f)
                     backgroundColor = base
-                    tints = listOf(HazeTint(base.copy(alpha = if (navigation) NavigationChrome.tint(writing) else liquidTint(look, writing))))
-                    fallbackTint = HazeTint(if (navigation) Color(NavigationStyle.surfaceMiddleArgb) else base.copy(alpha = 0.95f))
+                    tints = listOf(HazeTint(base.copy(alpha = if (mobileNavigation) NavigationStyle.mobileTint(writing) else if (navigation) NavigationChrome.tint(writing) else liquidTint(look, writing))))
+                    fallbackTint = HazeTint(if (mobileNavigation) Color(NavigationStyle.mobileSurfaceMiddleArgb) else if (navigation) Color(NavigationStyle.surfaceMiddleArgb) else base.copy(alpha = 0.95f))
                 },
         )
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.White.copy(alpha = if (dark) 0.07f else 0.5f), 0.5f to Color.Transparent)))

@@ -196,6 +196,23 @@ class ScreenSizesTest {
     @Test @Config(qualifiers = "w360dp-h760dp-420dpi") fun barNarrow() { bar("bar_narrow"); compose.onNodeWithText("Premium").assertIsDisplayed() }
     @Test @Config(qualifiers = TABLET) fun barTablet() = bar("bar_tablet")
 
+    @Test @Config(qualifiers = PHONE) fun collapsedBarShowsOneAccessibleExpandTarget() {
+        val opened = mutableListOf<Int>()
+        val tabs = List(4) { i -> BarPlace("Tab $i", "$i", AppIcons.DockShorts, AppIcons.DockShorts) { opened.add(i) } }
+        var collapsed by androidx.compose.runtime.mutableStateOf(true)
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(com.streamtube.app.ui.LocalSettings provides c.settings.current) {
+                BottomBar(tabs, 0, true, null, collapsed = collapsed, onExpand = { collapsed = false })
+            }
+        }
+        compose.onNodeWithContentDescription("Tab 0").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Tab 3").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Expand navigation").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Tab 0").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Tab 3").performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals(listOf(3), opened) }
+    }
+
     @Test @Config(qualifiers = PHONE) fun barDragCommitsOnlyOnRelease() {
         val opened = mutableListOf<Int>()
         val tabs = List(4) { i ->
@@ -327,6 +344,29 @@ class ScreenSizesTest {
         org.junit.Assert.assertFalse(hooks.full)
         compose.onNodeWithContentDescription("Fullscreen").assertIsDisplayed()
         compose.onNodeWithContentDescription("Exit full screen").assertDoesNotExist()
+    }
+
+    /** Opening a regular video after Home is already drawn must attach a video
+     * surface, not just show the seeded audio-only poster. Repeat the handoff
+     * across PiP and a stop so an uncaught layout/surface error fails the test. */
+    @Test @Config(qualifiers = PHONE) fun opensVideoSurfaceFromAlreadyRenderedHome() {
+        show("video_open_home")
+        compose.runOnUiThread { playing(audioOnly = false) }
+        settle(1000)
+        compose.onNodeWithContentDescription("Fullscreen").assertIsDisplayed()
+
+        compose.runOnUiThread { hooks.isInPictureInPicture = true }
+        settle(500)
+        compose.runOnUiThread { hooks.isInPictureInPicture = false }
+        settle(1000)
+        compose.onNodeWithContentDescription("Fullscreen").assertIsDisplayed()
+        org.junit.Assert.assertFalse(hooks.full)
+
+        compose.runOnUiThread { c.player.stop() }
+        settle(500)
+        compose.runOnUiThread { playing(audioOnly = false) }
+        settle(1000)
+        compose.onNodeWithContentDescription("Fullscreen").assertIsDisplayed()
     }
 
     @Test @Config(qualifiers = PHONE) fun watchPhone() { playing(); show("watch_phone") }

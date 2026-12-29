@@ -109,7 +109,25 @@ impl Pal {
         if !crate::memory::compact() {
             shadows.push(BoxShadow { offset: point(px(-2.), px(-3.)), ..soft(highlight, -3., 8., -2.) });
         }
-        d.bg(linear_gradient(155., linear_color_stop(top, 0.), linear_color_stop(base, 1.))).shadow(shadows)
+        let d = d.bg(linear_gradient(155., linear_color_stop(top, 0.), linear_color_stop(base, 1.)));
+        // Compact mode avoids blurred shadows on every virtualized feed card.
+        if crate::memory::compact() {
+            d.shadow(vec![edge(highlight, 1., 1.)])
+        } else {
+            d.shadow(shadows)
+        }
+    }
+
+    /// Opaque, rounded floating player with one short shadow. Do not tint the
+    /// video itself, or add expensive shadows in compact mode.
+    pub(super) fn floating_player<E: Styled>(&self, d: E) -> E {
+        let base = over(self.surface, self.bg);
+        let top = over(white().opacity(if self.dark { 0.06 } else { 0.42 }), base);
+        let d = d.bg(linear_gradient(160., linear_color_stop(top, 0.), linear_color_stop(base, 1.)))
+            .border_1().border_color(self.border);
+        if crate::memory::compact() { d } else {
+            d.shadow(vec![soft(black().opacity(if self.dark { 0.42 } else { 0.19 }), 5., 14., -3.), edge(white().opacity(if self.dark { 0.2 } else { 0.8 }), 1., 1.)])
+        }
     }
 
     fn ink(&self) -> Hsla {
@@ -426,16 +444,16 @@ pub fn tile(name: &str, size: f32, cx: &App) -> Div {
 pub fn smoked<E: Styled>(d: E) -> E {
     d.rounded_full()
         .bg(linear_gradient(180.,
-            linear_color_stop(Hsla::from(rgb(0x343942)).opacity(0.93), 0.),
-            linear_color_stop(Hsla::from(rgb(0x15181f)).opacity(0.81), 1.)))
+            linear_color_stop(Hsla::from(rgb(0x3e434c)).opacity(0.96), 0.),
+            linear_color_stop(Hsla::from(rgb(0x252932)).opacity(0.90), 1.)))
         .border_1().border_color(white().opacity(0.24))
 }
 
 fn navigation_body(glass: bool) -> [Hsla; 2] {
     if glass {
-        [Hsla::from(rgb(0x343942)).opacity(0.93), Hsla::from(rgb(0x15181f)).opacity(0.81)]
+        [Hsla::from(rgb(0x3e434c)).opacity(0.96), Hsla::from(rgb(0x252932)).opacity(0.90)]
     } else {
-        [Hsla::from(rgb(0x282b32)); 2]
+        [Hsla::from(rgb(0x30343c)); 2]
     }
 }
 
@@ -445,8 +463,8 @@ pub fn navigation_chrome<E: Styled>(d: E, glass: bool) -> E {
     let [top, bottom] = navigation_body(glass);
     let d = d.bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(bottom, 1.)))
         .border_color(white().opacity(if glass { 0.33 } else { 0.18 }));
-    if glass {
-        d.shadow(vec![edge(white().opacity(0.18), 0., 1.), soft(black().opacity(0.23), 3., 8., -2.)])
+    if glass && !crate::memory::compact() {
+        d.shadow(vec![edge(white().opacity(0.24), 0., 1.), soft(black().opacity(0.20), 3., 8., -2.)])
     } else { d }
 }
 

@@ -15,8 +15,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.res.stringResource
+import com.streamtube.app.R
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +52,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
@@ -76,11 +80,23 @@ class BarPlace(val label: String, val short: String, val icon: ImageVector, val 
  * The four places share a floating pane. Slide along the pane and let go to select a place.
  */
 @Composable
-internal fun BottomBar(places: List<BarPlace>, chosen: Int, names: Boolean, glass: HazeState?, sees: Boolean = true, modifier: Modifier = Modifier) {
+internal fun BottomBar(places: List<BarPlace>, chosen: Int, names: Boolean, glass: HazeState?, sees: Boolean = true, modifier: Modifier = Modifier, collapsed: Boolean = false, onExpand: () -> Unit = {}) {
+    if (places.isEmpty()) return
     Box(modifier.fillMaxWidth().height(BarHeight)) {
         if (glass != null) LiquidPane(glass, Round, BarHeight / 2, Modifier.matchParentSize(), sees, writing = names, navigation = true)
         else Box(Modifier.matchParentSize().navigationSurface(Round, LocalSettings.current.glassBar))
-        Places(places, chosen, names)
+        if (collapsed) {
+            val active = places.getOrNull(chosen)
+            val expandLabel = stringResource(R.string.nav_expand)
+            if (active != null) Box(
+                Modifier.align(Alignment.Center).size(BarHeight).focusRing(CircleShape)
+                    .clickable(role = Role.Button, onClick = onExpand)
+                    .semantics { contentDescription = expandLabel; stateDescription = active.label },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(active.iconSelected, null, Modifier.size(26.dp), tint = Color.White)
+            }
+        } else Places(places, chosen, names)
     }
 }
 
@@ -89,7 +105,7 @@ private val Round = RoundedCornerShape(BarHeight / 2)
 @Composable
 private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val inset = 3.dp
-    val each = (maxWidth - inset * 2) / places.size
+    val each = (maxWidth - inset * 2).coerceAtLeast(0.dp) / places.size
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
     val spot = remember(places.size, rtl) { Animatable(chosen.toFloat()) }
     // During a swipe only the drawing layer observes the position. Starting a new spring
@@ -114,7 +130,7 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
     val tint = remember { Brush.verticalGradient(listOf(NavigationChrome.lensTop, NavigationChrome.lensBottom)) }
     // Keep the lens display list intact. Only its transform changes as a
     // finger moves, even when the page behind the dock is being blurred.
-    val track = maxWidth - inset * 2
+    val track = (maxWidth - inset * 2).coerceAtLeast(0.dp)
     Box(Modifier.matchParentSize().padding(horizontal = inset)) {
         Box(Modifier.align(if (rtl) Alignment.CenterEnd else Alignment.CenterStart)
             .width((each - 2.dp).coerceAtLeast(0.dp)).height(BarHeight - 4.dp)
@@ -142,7 +158,7 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
                 var commit = false
                 var lastTick = down.uptimeMillis
                 while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Main)
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (change.isConsumed || event.changes.size != 1) break
                     if (!dragging) {

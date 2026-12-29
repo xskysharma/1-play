@@ -21,6 +21,7 @@ pub struct ChannelPage {
     search: Entity<InputState>,
     searching: Option<String>,
     serial: u64,
+    content_revision: u64,
     more_failures: u8,
     /// the channel description is shown in full
     about_open: bool,
@@ -60,6 +61,7 @@ impl ChannelPage {
             search,
             searching: None,
             serial: 0,
+            content_revision: 0,
             more_failures: 0,
             about_open: false,
             _sub: sub,
@@ -69,11 +71,23 @@ impl ChannelPage {
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
+        self.content_revision = store::content_stamp().1;
+        self.serial += 1;
+        self.data = Load::Loading;
+        self.tab_items = Load::Loading;
+        self.searching = None;
+        self.sort_chips.clear();
+        self.continuation = None;
+        self.loading_more = false;
+        self.more_failures = 0;
+        let serial = self.serial;
+        let content_revision = self.content_revision;
         let id = self.id.clone();
         cx.spawn(async move |this, cx| {
             // Videos tab first (most useful), header comes with it
             let res = blocking(move || innertube::channel(&id, Some(crate::feed::VIDEOS_TAB))).await;
             let _ = this.update(cx, |this, cx| {
+                if this.serial != serial || store::content_stamp().1 != content_revision { return; }
                 match res {
                     Ok(cp) => {
                         let tabs: Vec<ChannelTab> = cp
@@ -108,13 +122,17 @@ impl ChannelPage {
         self.tab_items = Load::Loading;
         self.sort_chips.clear();
         self.continuation = None;
+        self.loading_more = false;
+        self.more_failures = 0;
+        self.scroll.set_offset(Default::default());
         self.serial += 1;
         let serial = self.serial;
+        let content_revision = self.content_revision;
         let id = self.id.clone();
         cx.spawn(async move |this, cx| {
             let res = blocking(move || innertube::channel(&id, t.params.as_deref())).await;
             let _ = this.update(cx, |this, cx| {
-                if this.serial != serial {
+                if this.serial != serial || store::content_stamp().1 != content_revision {
                     return;
                 }
                 match res {
@@ -134,19 +152,27 @@ impl ChannelPage {
 
     /// Reloads the tab sorted by the chip at `idx`.
     fn select_sort(&mut self, idx: usize, cx: &mut Context<Self>) {
-        let Some(token) = self.sort_chips.get(idx).filter(|c| !c.selected).map(|c| c.token.clone()) else { return };
+        let Some(token) = self.sort_chips.get(idx).filter(|c| !c.selected || matches!(self.tab_items, Load::Error(_))).map(|c| c.token.clone()) else { return };
+        if token.is_empty() {
+            self.select_tab(self.tab, cx);
+            return;
+        }
         for (i, c) in self.sort_chips.iter_mut().enumerate() {
             c.selected = i == idx;
         }
         self.tab_items = Load::Loading;
         self.continuation = None;
+        self.loading_more = false;
+        self.more_failures = 0;
+        self.scroll.set_offset(Default::default());
         self.serial += 1;
         let serial = self.serial;
+        let content_revision = self.content_revision;
         let info = self.data.ready().map(|d| d.info.clone());
         cx.spawn(async move |this, cx| {
             let res = blocking(move || innertube::browse_continue(&token)).await;
             let _ = this.update(cx, |this, cx| {
-                if this.serial != serial {
+                if this.serial != serial || store::content_stamp().1 != content_revision {
                     return;
                 }
                 match res {
@@ -180,13 +206,17 @@ impl ChannelPage {
         self.searching = Some(q.clone());
         self.tab_items = Load::Loading;
         self.continuation = None;
+        self.loading_more = false;
+        self.more_failures = 0;
+        self.scroll.set_offset(Default::default());
         self.serial += 1;
         let serial = self.serial;
+        let content_revision = self.content_revision;
         let id = self.id.clone();
         cx.spawn(async move |this, cx| {
             let res = blocking(move || innertube::channel_search(&id, &q)).await;
             let _ = this.update(cx, |this, cx| {
-                if this.serial != serial {
+                if this.serial != serial || store::content_stamp().1 != content_revision {
                     return;
                 }
                 match res {
@@ -223,13 +253,13 @@ impl ChannelPage {
         };
         let info = self.data.ready().map(|d| d.info.clone());
         let serial = self.serial;
+        let content_revision = self.content_revision;
         cx.spawn(async move |this, cx| {
-            let res = blocking(move || innertube::browse_continue(&tok)).await;
+            let request_token = tok.clone();
+            let res = blocking(move || innertube::browse_continue(&request_token)).await;
             let _ = this.update(cx, |this, cx| {
                 // another tab, order or search was chosen since: this belongs to the old list
-                if this.serial != serial {
-                    this.loading_more = false;
-                    cx.notify();
+                if this.serial != serial || store::content_stamp().1 != content_revision {
                     return;
                 }
                 if res.is_err() && this.more_failures < MORE_TRIES {
@@ -237,7 +267,9 @@ impl ChannelPage {
                     this.more_failures += 1;
                     cx.spawn(async move |this, cx| {
                         cx.background_executor().timer(MORE_PAUSE).await;
-                        let _ = this.update(cx, |this, cx| this.load_more(cx));
+                        let _ = this.update(cx, |this, cx| {
+                            if this.serial == serial && store::content_stamp().1 == content_revision { this.load_more(cx); }
+                        });
                     })
                     .detach();
                     return;
@@ -259,7 +291,7 @@ impl ChannelPage {
                         if let Some(items) = this.tab_items.ready_mut() {
                             items.extend(p.items);
                         }
-                        this.continuation = p.continuation;
+                        this.continuation = p.continuation.filter(|t| t != &tok);
                     }
                     Err(_) => this.continuation = None,
                 }
@@ -272,6 +304,9 @@ impl ChannelPage {
 
 impl Render for ChannelPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.content_revision != store::content_stamp().1 {
+            self.load(cx);
+        }
         localize_placeholder(&self.search, "Search channel", window, cx);
         let p = pal(cx);
         let has_more = self.continuation.is_some();

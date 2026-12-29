@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# Runs on a fresh CI emulator only. No production signer or external media is used.
+set -euo pipefail
+mode=${1:?prepare or exercise}
+device=${2:?phone or tv}
+case "$device" in
+  phone) task=Phone; package=app.bbmtube.player ;;
+  tv) task=Tv; package=app.bbmtube.tv ;;
+  *) echo "Unknown device flavor" >&2; exit 2 ;;
+esac
+: "${RUNNER_TEMP:?GitHub runner temp is required}"
+work="$RUNNER_TEMP/oneplay-smoke-$device"
+if [[ "$mode" == prepare ]]; then
+  mkdir -p "$work"
+  # This release-mode build explicitly bypasses the production signing config.
+  bash gradlew --no-daemon --max-workers=2 -Pabi=x86_64 -PunsignedForOfflineSigning ":app:assemble${task}Release"
+  tools="${ANDROID_HOME:?}/build-tools/37.0.0"
+  unsigned="app/build/outputs/apk/$device/release/app-$device-release-unsigned.apk"
+  test -s "$unsigned"
+  "$tools/zipalign" -P 16 -f 4 "$unsigned" "$work/aligned.apk"
+  # Disposable key is generated inside the runner, never uploaded or reused.
+  keytool -genkeypair -keystore "$work/smoke.jks" -storepass smoke-only -keypass smoke-only \
+    -alias smoke -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Disposable smoke test'
+  "$tools/apksigner" sign --ks "$work/smoke.jks" --ks-pass pass:smoke-only --key-pass pass:smoke-only \
+    --ks-key-alias smoke --out "$work/test.apk" "$work/aligned.apk"
+  rm -f "$work/smoke.jks" "$work/aligned.apk"
+  "$tools/apksigner" verify "$work/test.apk"
+  "$tools/zipalign" -c -P 16 4 "$work/test.apk"
+  "$tools/aapt" dump badging "$work/test.apk" > "$work/badging.txt"
+  grep -F "package: name='$package'" "$work/badging.txt"
+  grep -F "'x86_64'" "$work/badging.txt"
+  ! grep -q application-debuggable "$work/badging.txt"
+  exit 0
+fi
+[[ "$mode" == exercise ]]
+: "${ANDROID_SERIAL:?Emulator action must supply an emulator serial}"
+[[ "$ANDROID_SERIAL" == emulator-* ]]
+cd "$(git rev-parse --show-toplevel)"
+checker=.github/scripts/check-playback-ui.py
+pid_of() { adb shell pidof "$package" | tr -d '\r' | xargs; }
+assert_pid() {
+  local seen
+  seen=$(pid_of) || true
+  if [[ "$seen" != "$pid" ]]; then echo "App process changed (expected $pid, saw $seen)" >&2; return 1; fi
+}
+assert_no_crash() {
+  local crashlog="$work/crash.txt" events="$work/events.txt"
+  adb logcat -b crash -d -v brief > "$crashlog"
+  adb logcat -b events -d -v brief > "$events"
+  # A fresh emulator has no user data. Filter the events to this app.
+  if grep -Fq "$package" "$crashlog" || grep -E 'am_crash|am_anr' "$events" | grep -Fq "$package"; then
+    echo "App crash/ANR recorded" >&2; return 1
+  fi
+}
+diagnostics() {
+  local code=$?
+  trap - EXIT
+  if (( code != 0 )); then
+    echo 'Smoke route failed; emulator diagnostics follow.' >&2
+    adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
+    adb logcat -b crash -d -v threadtime | tail -n 150 || true
+    adb logcat -b events -d -v brief | grep -E 'am_crash|am_anr|am_proc_died' | tail -n 100 || true
+    if [[ -s "$work/ui.xml" ]]; then python3 "$checker" "$work/ui.xml" "$package" "$device" labels || true; fi
+  fi
+  exit "$code"
+}
+trap diagnostics EXIT
+adb install -r "$work/test.apk"
+# Keep this a missing-media route smoke: force the emulator offline BEFORE starting the app.
+# Fail closed rather than following a synthetic ID to any real remote video.
+adb shell cmd connectivity airplane-mode enable
+adb shell svc wifi disable
+adb shell svc data disable
+sleep 3
+adb shell dumpsys connectivity | tr -d '\r' > "$work/connectivity.txt"
+grep -Ei 'Active default network: (none|null)' "$work/connectivity.txt" >/dev/null || { echo 'Could not verify emulator has no active network' >&2; exit 1; }
+adb shell settings get global airplane_mode_on | tr -d '\r' | grep -qx 1
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+adb logcat -c -b all
+adb shell am start -W -n "$package/com.streamtube.app.MainActivity" -a android.intent.action.VIEW -d 'https://youtu.be/00000000000'
+for _ in $(seq 1 20); do pid=$(pid_of) || true; [[ "$pid" =~ ^[0-9]+$ ]] && break; sleep 1; done
+[[ "$pid" =~ ^[0-9]+$ ]]
+wait_route() {
+  local requirement=$1 deadline=$((SECONDS + 100))
+  while (( SECONDS < deadline )); do
+    assert_pid; assert_no_crash
+    # UIAutomator can transiently fail while Compose is drawing; stale dumps never count.
+    rm -f "$work/ui.xml"
+    adb shell rm -f /sdcard/oneplay-smoke.xml
+    if timeout 15 adb shell uiautomator dump /sdcard/oneplay-smoke.xml >/dev/null 2>&1 && adb pull /sdcard/oneplay-smoke.xml "$work/ui.xml" >/dev/null 2>&1; then
+      if python3 "$checker" "$work/ui.xml" "$package" "$device" "$requirement"; then return 0; fi
+    fi
+    sleep 1
+  done
+  echo "Required player UI ($requirement) never appeared" >&2; return 1
+}
+wait_route player
+wait_route recovery
+# Back should be safely handled by the player. Reopen with a distinct synthetic ID,
+# and insist the same process reaches the player and its offline recovery UI again.
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+assert_pid; assert_no_crash
+# A neutral in-app screen between opens rules out passing on a stale first player.
+# TV may keep the player minimized; Home is the existing safe route.
+adb shell am start -W -n "$package/com.streamtube.app.MainActivity" -a android.intent.action.VIEW -d 'streamtube://open/home'
+wait_route away
+adb shell am start -W -n "$package/com.streamtube.app.MainActivity" -a android.intent.action.VIEW -d 'https://youtu.be/00000000004'
+wait_route player
+wait_route recovery
+sleep 3
+assert_pid; assert_no_crash
+echo "PASS: $device optimized app entered player and missing-media recovery twice in process $pid; no real media playback claimed."

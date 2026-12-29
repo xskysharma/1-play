@@ -48,7 +48,7 @@ enum class WindowSize(val key: String, val label: String, val share: Float) {
     fun measure(ratio: Float, screenW: Int, screenH: Int, density: Float): Pair<Int, Int> {
         // On tablets a share of the screen would be huge: each size has a ceiling, in dp.
         val ceiling = when (this) { Small -> 260f; Medium -> 400f; Large -> 640f } * density
-        val shape = ratio.coerceIn(0.5f, 2.4f)
+        val shape = finiteVideoAspect(ratio).coerceIn(0.5f, 2.4f)
         // The same amount of picture whichever way the video stands.
         val side = minOf(minOf(screenW, screenH) * share, ceiling)
         var w = if (shape >= 1f) side else side * 0.72f
@@ -103,7 +103,11 @@ class FloatingWindow(private val c: AppContainer) {
     fun show(byRemote: Boolean = false): Boolean {
         if (window != null) return true
         val chosen = size?.takeIf { allowed } ?: return false
-        val shown = runCatching { Shown(chosen).also { it.open(byRemote) } }.getOrNull() ?: return false
+        val shown = runCatching { Shown(chosen) }.getOrNull() ?: return false
+        if (runCatching { shown.open(byRemote) }.isFailure) {
+            shown.close()
+            return false
+        }
         window = shown
         c.player.inPictureInPicture = true
         _shown.value = true
@@ -144,6 +148,7 @@ class FloatingWindow(private val c: AppContainer) {
         private val density get() = context.resources.displayMetrics.density
         private val player = c.player.player
         private var zoom = if (television) 1f else c.settings.current.pipZoom
+        private var closed = false
         private val picture = TextureView(context)
         private val play = button(R.drawable.ic_widget_pause, "Pause", 48) { c.player.togglePlay() }
         private val back = button(R.drawable.ic_window_back, "Back 10 seconds", 40) { c.player.seekBy(-10_000) }
@@ -299,12 +304,17 @@ class FloatingWindow(private val c: AppContainer) {
         }
 
         fun close() {
+            if (closed) return
+            closed = true
             root.removeCallbacks(tick)
             root.removeCallbacks(hideControls)
-            player.removeListener(this)
-            context.unregisterComponentCallbacks(this)
+            controls.animate().cancel()
+            // A failed open may have acquired only some of these resources. A
+            // failure in one cleanup must not leave the video surface/window alive.
+            runCatching { player.removeListener(this) }
+            runCatching { context.unregisterComponentCallbacks(this) }
             if (television) runCatching { c.context.unregisterReceiver(homeKey) }
-            player.clearVideoTextureView(picture)
+            runCatching { player.clearVideoTextureView(picture) }
             runCatching { manager.removeViewImmediate(root) }
         }
 
@@ -322,7 +332,7 @@ class FloatingWindow(private val c: AppContainer) {
             params.y = params.y.coerceIn(dp(28), (sh - params.height - dp(28)).coerceAtLeast(dp(28)))
         }
 
-        private fun apply() { if (root.isAttachedToWindow) manager.updateViewLayout(root, params) }
+        private fun apply() { if (!closed && root.isAttachedToWindow) runCatching { manager.updateViewLayout(root, params) } }
 
         fun resize(to: WindowSize, remember: Boolean) {
             size = to
@@ -359,6 +369,7 @@ class FloatingWindow(private val c: AppContainer) {
         }
 
         fun wake() {
+            if (closed) return
             root.removeCallbacks(hideControls)
             controls.animate().cancel()
             controls.visibility = View.VISIBLE
@@ -368,7 +379,7 @@ class FloatingWindow(private val c: AppContainer) {
 
         /** On a TV: takes the remote's keys, or gives them back to the app underneath. */
         private fun listen(on: Boolean) {
-            if (!television) return
+            if (closed || !television) return
             val none = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             val had = params.flags and none == 0
             params.flags = if (on) params.flags and none.inv() else params.flags or none

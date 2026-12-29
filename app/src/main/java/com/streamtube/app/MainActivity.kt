@@ -34,6 +34,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import com.streamtube.app.player.finiteVideoAspect
 import com.streamtube.app.player.PlaybackService
 import com.streamtube.app.ui.ActivityHooks
 import com.streamtube.app.ui.RotationExit
@@ -296,7 +297,7 @@ class MainActivity : ComponentActivity(), ActivityHooks {
     private val pushPip = Runnable { updatePipParams() }
 
     private fun pipParams(): PictureInPictureParams {
-        val ratio = container.player.state.value.aspectRatio.coerceIn(0.42f, 2.39f)
+        val ratio = finiteVideoAspect(container.player.state.value.aspectRatio).coerceIn(0.42f, 2.39f)
         val playing = container.player.player.isPlaying
         val b = PictureInPictureParams.Builder()
             .setAspectRatio(Rational((ratio * 1000).toInt(), 1000))
@@ -340,14 +341,16 @@ class MainActivity : ComponentActivity(), ActivityHooks {
         // Android is asked several times for one set of these, so only when something in it has changed.
         val now = listOf(container.player.state.value.aspectRatio, container.player.player.isPlaying, pipSourceRect?.let { android.graphics.Rect(it) }, pipAllowed(), container.floating.ready)
         if (now == pipTold) return
-        pipTold = now
-        runCatching { setPictureInPictureParams(pipParams()) }
+        if (runCatching { setPictureInPictureParams(pipParams()) }.isSuccess) pipTold = now
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (container.floating.ready) {
-            if (pipAllowed()) { ensureMediaSession(); container.floating.show() }
+            if (pipAllowed()) {
+                ensureMediaSession()
+                if (!container.floating.show() && hasPip) runCatching { enterPictureInPictureMode(pipParams()) }
+            }
         } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && pipAllowed()) {
             runCatching { enterPictureInPictureMode(pipParams()) }
         }
@@ -447,6 +450,8 @@ class MainActivity : ComponentActivity(), ActivityHooks {
 
     override fun onDestroy() {
         window.decorView.removeCallbacks(pushPip)
+        window.decorView.removeCallbacks(leftTv)
+        window.decorView.removeCallbacks(exitIfUpright)
         container.player.player.removeListener(playerListener)
         if (isFinishing && container.player.keepInBackground) container.player.inPictureInPicture = false
         runCatching { unregisterReceiver(pipReceiver) }

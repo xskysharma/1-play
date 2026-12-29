@@ -200,6 +200,23 @@ object YouTubeWeb {
         return ChannelHome(featured, shelves)
     }
 
+    /** The Videos tab and its opaque, server-supplied sorting operations. */
+    suspend fun channelVideos(channelId: String): ChannelVideoPage {
+        val r = InnerTube.call("browse") {
+            put("browseId", channelId)
+            put("params", "EgZ2aWRlb3PyBgQKAjoA") // same Videos-tab request as desktop
+        }
+        return parseChannelVideos(r) ?: throw java.io.IOException("YouTube did not return the Videos tab")
+    }
+
+    suspend fun channelVideoMore(token: String): ItemPage {
+        val r = InnerTube.call("browse") { put("continuation", token) }
+        val content = r["onResponseReceivedActions"] ?: r["onResponseReceivedEndpoints"]
+            ?: r["onResponseReceivedCommands"] ?: r["continuationContents"]
+            ?: throw java.io.IOException("YouTube did not return a video page")
+        return Items.collect(content)
+    }
+
     /** Where a video's comments start, and the Top / Newest sort tokens. */
     suspend fun commentsEntry(videoId: String, auth: InnerTubeAuth? = null): CommentsEntry {
         val r = InnerTube.call("next", auth = auth) { put("videoId", videoId) }

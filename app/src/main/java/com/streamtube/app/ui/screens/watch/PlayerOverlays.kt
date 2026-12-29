@@ -63,6 +63,7 @@ import coil3.compose.AsyncImage
 import com.streamtube.app.data.innertube.EndScreenElement
 import com.streamtube.app.data.innertube.EndScreenTarget
 import com.streamtube.app.data.model.VideoItem
+import com.streamtube.app.player.finiteVideoAspect
 import com.streamtube.app.player.PlayerManager
 import com.streamtube.app.player.PlayerState
 import com.streamtube.app.util.Format
@@ -74,7 +75,7 @@ fun EndScreenOverlay(cards: List<EndScreenElement>, positionMs: Long, videoAspec
     if (showing.isEmpty()) return
     BoxWithConstraints(modifier.fillMaxSize()) {
         // The picture is fitted inside the player, letterboxed or pillarboxed.
-        val a = videoAspect.coerceIn(0.5f, 2.5f)
+        val a = finiteVideoAspect(videoAspect).coerceIn(0.5f, 2.5f)
         val boxAspect = maxWidth / maxHeight
         val vw = if (boxAspect > a) maxHeight * a else maxWidth
         val vh = if (boxAspect > a) maxHeight else maxWidth / a

@@ -148,7 +148,7 @@ impl Catalog {
 }
 
 pub fn language() -> AppLanguage {
-    crate::store::settings_snapshot().app_language
+    crate::store::content_settings_snapshot().app_language
 }
 
 pub fn t(source: &str) -> &str {

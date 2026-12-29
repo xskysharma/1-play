@@ -56,4 +56,35 @@ class NavigationStyleTest {
             assertTrue("fallback contrast=${contrast(white, selected)}", contrast(white, selected) >= 4.5)
         }
     }
+
+    @Test fun mobileFrostedMaterialMaintainsTextContrast() {
+        for (writing in listOf(false, true)) {
+            val backdrop = over(rgb(NavigationStyle.mobileBaseArgb), NavigationStyle.mobileTint(writing).toDouble(), white)
+            val sheen = over(white, 0.07, backdrop)
+            val selected = over(rgb(NavigationStyle.selectionTopArgb), alpha(NavigationStyle.selectionTopArgb), sheen)
+            val ink = if (writing) white else over(white, 0.93, selected)
+            assertTrue(contrast(ink, selected) >= if (writing) 4.5 else 3.0)
+        }
+        for (argb in listOf(NavigationStyle.mobileSurfaceTopArgb, NavigationStyle.mobileSurfaceMiddleArgb, NavigationStyle.mobileSurfaceBottomArgb, NavigationStyle.mobileSolidArgb)) {
+            val panel = over(rgb(argb), alpha(argb), white)
+            val selected = over(rgb(NavigationStyle.selectionTopArgb), alpha(NavigationStyle.selectionTopArgb), panel)
+            assertTrue(contrast(white, selected) >= 4.5)
+        }
+    }
+
+    @Test fun scrollCollapsesAndReverseExpandsWithoutOldMomentum() {
+        var state = NavigationStyle.Scroll(false, 0f)
+        state = NavigationStyle.scroll(state, -20f)
+        assertFalse(state.compact)
+        state = NavigationStyle.scroll(state, -14f)
+        assertTrue(state.compact)
+        assertEquals(0f, state.distanceDp)
+        state = NavigationStyle.scroll(state, -200f)
+        state = NavigationStyle.scroll(state, 8f)
+        assertTrue(state.compact)
+        state = NavigationStyle.scroll(state, 8f)
+        assertFalse(state.compact)
+        assertEquals(0f, state.distanceDp)
+        assertEquals(state, NavigationStyle.scroll(state, Float.NaN))
+    }
 }

@@ -431,8 +431,13 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             // PiP's tiny landscape window is not a device rotation. Reset the
             // underlying phone sheet while it is hidden so it cannot flash
             // fullscreen on return. TV uses its own fullscreen player.
-            if (!television && (inPip || returningFromPip)) {
-                returningFromPip = inPip
+            if (!television && inPip) {
+                returningFromPip = true
+                autoFullscreen = false
+                return@LaunchedEffect
+            }
+            if (!television && returningFromPip) {
+                returningFromPip = false
                 autoFullscreen = false
                 if (hasPlayer && !playerState.audioOnly) {
                     sheet.fullscreen = false
@@ -478,7 +483,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val glassGap = if (floating) BarGap else 0.dp
             val barHeight = if (showBottomBar && !television) BarHeight + glassGap + navInset else navInset
             val haze = dev.chrisbanes.haze.rememberHazeState()
-            // Scroll down to narrow the dock while keeping every destination available. Reverse to reveal all tabs.
+            // Swipe up to collapse to the active icon; reverse direction or tap it to expand.
             var reading by remember { mutableStateOf(false) }
             val way = remember { floatArrayOf(0f) }
             val showButtons = remember { { reading = false; way[0] = 0f } }
@@ -489,10 +494,10 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val scrolls = remember(scrollDensity) {
                 object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
                     override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-                        val y = (consumed.y + available.y.coerceAtLeast(0f)) / scrollDensity
-                        if (y == 0f) return androidx.compose.ui.geometry.Offset.Zero
-                        way[0] = if (way[0] * y < 0f) y else (way[0] + y).coerceIn(-400f, 400f)
-                        reading = compactNavigation(reading, way[0])
+                        if (source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) return androidx.compose.ui.geometry.Offset.Zero
+                        val next = NavigationStyle.scroll(NavigationStyle.Scroll(reading, way[0]), (consumed.y + available.y) / scrollDensity)
+                        way[0] = next.distanceDp
+                        reading = next.compact
                         return androidx.compose.ui.geometry.Offset.Zero
                     }
                 }
@@ -537,14 +542,16 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val currentTab = activeTab ?: start::class.qualifiedName
 
             // Only a black strip lies behind the bar over Shorts, and no bar lies over other pages: nothing to look through there.
-            val sees = NavigationStyle.captureBackdrop(settings.glassBar, floating, inShorts)
+            // Preserve the frosted appearance without recording/blur-rendering page layers while
+            // an AndroidView video surface is entering, leaving, or playing.
+            val sees = NavigationStyle.captureBackdrop(settings.glassBar, floating, inShorts) && !showPlayer
 
             // On a wide window the mini player rests beside the bar, which makes way for it.
             val docked = if (!television && showPlayer && settings.miniPlayerStyle == "youtube") sheet.docked else 0
             val floatW = if (docked != 0) (screenWidth.dp * sheet.floatScale).coerceAtLeast(150.dp) else 150.dp
             val place = Adaptive.bar(screenWidth.dp, floatW, docked)
-            val compact = reading && floating && !inShorts && docked == 0 && !showPlayer
-            val barWidth by androidx.compose.animation.core.animateDpAsState(if (compact) minOf(260.dp, place.width * 0.79f) else place.width, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f), label = "barWidth")
+            val compact = reading && floating && !inShorts && docked == 0 && (!showPlayer || minimized) && flyout == null
+            val barWidth by androidx.compose.animation.core.animateDpAsState(if (compact) minOf(56.dp, place.width) else place.width, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f), label = "barWidth")
             val barShift by androidx.compose.animation.core.animateDpAsState(place.shift, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f), label = "barShift")
             // Lists can scroll their last rows clear of the mini player.
             val miniRoom = if (docked != 0) (floatW * 9f / 16f - 54.dp).coerceAtLeast(0.dp) else 0.dp
@@ -829,11 +836,15 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         // It slides away under the opening player; the shift is read while placing it, not while building it.
                         Modifier.align(Alignment.BottomCenter)
                             .offset { androidx.compose.ui.unit.IntOffset((barShift * (1f - open())).roundToPx(), ((barHeight + 12.dp) * open()).roundToPx()) }
-                            .padding(bottom = if (tvBar) BarGap else navInset + glassGap).width(if (tvBar) minOf(368.dp, barWidth) else barWidth),
+                            .padding(bottom = if (tvBar) BarGap else navInset + glassGap).width((if (tvBar) minOf(368.dp, barWidth) else barWidth).coerceAtLeast(0.dp)),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         val selectedTab = tabs.indexOfFirst { it.route::class.qualifiedName == currentTab }.coerceAtLeast(0)
-                        BottomBar(places, selectedTab, settings.showNavLabels && !compact && !tvBar, haze, sees = sees)
+                        // Keep the single touch target during the width expansion until every tab
+                        // has its own usable hit area. Narrow windows still get the full normal bar.
+                        val single = !tvBar && (compact || barWidth < minOf(place.width, 48.dp * places.size))
+                        BottomBar(places, selectedTab, settings.showNavLabels && !single && !tvBar, haze, sees = sees,
+                            collapsed = single, onExpand = showButtons)
                     }
                     // The small window at the right stands under the button, never behind it.
                     val seekBottom = barHeight + SeekGap

@@ -93,8 +93,6 @@ impl SettingsPage {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let s = store::settings_snapshot();
         let fields: Vec<(&'static str, String, &'static str, Setter)> = vec![
-            ("region", s.region.clone(), "US", |s, v| s.region = v.to_uppercase()),
-            ("language", s.language.clone(), "en", |s, v| s.language = v),
             ("sb_server", s.sponsorblock_server.clone(), "https://sponsor.ajay.app", |s, v| s.sponsorblock_server = v),
             ("ytdlp", s.ytdlp_path.clone(), "yt-dlp (from PATH)", |s, v| s.ytdlp_path = v),
             ("proxy", s.proxy.clone(), "e.g. socks5://127.0.0.1:9050 or http://host:port", |s, v| s.proxy = v),
@@ -848,27 +846,6 @@ impl SettingsPage {
                 };
                 row("YouTube watch history", &desc, ctl, cx)
             })
-            .child(row(
-                "App language",
-                "Applies immediately",
-                self.app_language(s.app_language, cx),
-                cx,
-            ))
-            .child(row("Region", "Refreshes regional feeds and search; recommendations may also depend on history.", self.dropdown("dd-region", crate::locale::REGIONS, s.region.clone(), |s, v| s.region = v, cx), cx))
-            .child(row("YouTube language", "Titles, dates and YouTube's text", self.dropdown("dd-lang", crate::locale::LANGUAGES, s.language.clone(), |s, v| s.language = v, cx), cx))
-            .child(row(
-                "Restart 1-play (optional)",
-                "Region and language refresh immediately. Restart only if you prefer; playback will stop.",
-                pill("restart-locale", Some("refresh-cw"), "Restart 1-play", cx).on_click(|_, _, cx| {
-                    for player in crate::player::controller::tab_players(cx) {
-                        player.update(cx, |p, _| p.save_progress(true));
-                    }
-                    store::flush_all();
-                    if let Some(path) = crate::updater::appimage() { cx.set_restart_path(path); }
-                    cx.restart();
-                }),
-                cx,
-            ))
             .child(row(
                 "Original video titles",
                 "Use the creator's title when you open a video",

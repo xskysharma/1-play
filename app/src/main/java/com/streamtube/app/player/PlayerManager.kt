@@ -339,7 +339,7 @@ class PlayerManager(
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 videoRate.value = if (videoSize.width > 0) player.videoFormat?.frameRate?.takeIf { it > 1f } ?: 0f else 0f
                 if (videoSize.width > 0 && videoSize.height > 0) {
-                    val ratio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+                    val ratio = finiteVideoAspect(videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height)
                     _state.update { it.copy(aspectRatio = ratio, playingQuality = DashManifest.quality(videoSize.width, videoSize.height), renderedSize = "${videoSize.width} x ${videoSize.height}") }
                 } else {
                     _state.update { it.copy(playingQuality = 0, renderedSize = null) }
@@ -505,7 +505,7 @@ class PlayerManager(
         finishReport()
         loadJob?.cancel()
         recovery?.cancel(); waiting?.cancel()
-        loadId++
+        val generation = ++loadId
         com.streamtube.app.data.net.NetworkOptions.detour(false)
         skippedThisView = mutableSetOf()
         smooth.reset()
@@ -542,10 +542,11 @@ class PlayerManager(
         loadJob = scope.launch {
             val length = video.durationSec * 1000
             val start = if (!settings.current.resumePlayback) null else library.resumePosition(video.id).takeIf { it > 5_000 && (length <= 0 || it < length - 15_000) }
+            if (generation != loadId || !isActive) return@launch
             if (start != null) player.seekTo(start)
             // Fill in description, chapters and comments when the network allows it.
             runCatching { yt.video(video.id) }.onSuccess { d ->
-                if (_state.value.current?.id == video.id) _state.update {
+                if (generation == loadId && isActive && _state.value.current?.id == video.id) _state.update {
                     it.copy(details = d.copy(videoStreams = emptyList(), audioStreams = emptyList(), muxedStreams = emptyList(), storyboards = emptyList()), current = mergeItem(video, d))
                 }
             }
@@ -564,7 +565,7 @@ class PlayerManager(
         }
         loadJob?.cancel()
         recovery?.cancel(); waiting?.cancel()
-        loadId++
+        val generation = ++loadId
         com.streamtube.app.data.net.NetworkOptions.detour(false)
         skippedThisView = mutableSetOf()
         recordedHistory = false
@@ -599,23 +600,26 @@ class PlayerManager(
                 val saved = saving
                 val left = async { saved?.join(); if (s.resumePlayback && startMs == null) runCatching { library.resumePosition(video.id) }.getOrDefault(0L) else 0L }
                 val details = fetch(video.id, refresh)
+                if (generation != loadId || !isActive) return@launch
                 if (s.heatmap && !details.isLive) scope.launch {
                     val curve = runCatching { com.streamtube.app.data.innertube.Heatmap.fetch(details.id) }.getOrDefault(emptyList())
-                    if (_state.value.details?.id == details.id) _state.update { it.copy(heatmap = curve) }
+                    if (generation == loadId && isActive && _state.value.details?.id == details.id) _state.update { it.copy(heatmap = curve) }
                 }
-                val sbJob = if (s.sbEnabled && !details.isLive) scope.launch { loadSegments(details.id) } else null
+                val sbJob = if (s.sbEnabled && !details.isLive) scope.launch { loadSegments(details.id, generation) } else null
                 _state.update { it.copy(details = details, current = mergeItem(video, details)) }
                 val start = startMs?.takeIf { it > 0 }
                     ?: if (s.resumePlayback && !details.isLive) (if (details.id == video.id && startMs == null) left.await() else library.resumePosition(details.id)).takeIf {
                         it > 5_000 && (details.durationSec == 0L || it < details.durationSec * 1000 - 15_000)
                     } ?: 0L else 0L
-                prepare(details, start, ready = sourceOf(details))
+                val source = sourceOf(details)
+                if (generation != loadId || !isActive) return@launch
+                prepare(details, start, ready = source)
                 if (engineTried) enrich(details)
-                applySpeed(details)
+                applySpeed(details, generation)
                 sbJob?.join()
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                _state.update { it.copy(loading = false, note = null, error = friendlyError(e)) }
+                if (generation == loadId) _state.update { it.copy(loading = false, note = null, error = friendlyError(e)) }
             }
         }
     }
@@ -715,26 +719,26 @@ class PlayerManager(
         // A live stream starts at its newest moment, not hours back at the start of what is kept.
         if (details.isLive && startMs <= 0) player.setMediaSource(source) else player.setMediaSource(source, startMs)
         applyRepeat()
-        player.prepare()
         player.playWhenReady = play && !heldAway && !heldByShorts
+        player.prepare()
         _state.update { it.copy(loading = false, error = null) }
     }
 
-    private suspend fun loadSegments(id: String) {
+    private suspend fun loadSegments(id: String, generation: Int) {
         val s = settings.current
         val segs = runCatching { sponsorBlock.segments(s.sbServer, id) }.getOrDefault(emptyList())
         val minMs = (s.sbMinDuration * 1000).toLong()
         val visible = segs.filter { seg ->
             s.sbAction(seg.category) != SegmentAction.Off && (seg.isHighlight || seg.durationMs >= minMs)
         }
-        if (_state.value.details?.id == id) _state.update { it.copy(segments = visible) }
+        if (generation == loadId && _state.value.details?.id == id) _state.update { it.copy(segments = visible) }
     }
 
-    private suspend fun applySpeed(d: VideoDetails) {
+    private suspend fun applySpeed(d: VideoDetails, generation: Int) {
         val s = settings.current
         val speed = if (s.musicNormalSpeed && d.category.equals("Music", ignoreCase = true)) 1f
         else (if (s.rememberSpeedPerChannel) settings.channelSpeed(d.channelUrl) else null) ?: s.defaultSpeed
-        player.setPlaybackSpeed(speed)
+        if (generation == loadId) player.setPlaybackSpeed(speed)
     }
 
     fun retry() {
@@ -861,7 +865,9 @@ class PlayerManager(
     }
 
     private fun handleError(error: PlaybackException) {
-        val d = _state.value.details
+        val d = _state.value.details ?: return
+        // The old source may report an error as a new selection clears it.
+        if (player.currentMediaItem?.mediaId != d.id) return
         if (decoderFailed(error)) return
         // Paused for longer than YouTube keeps the stream: carry on from now.
         val edgeTime = android.os.SystemClock.elapsedRealtime()
@@ -1076,8 +1082,10 @@ class PlayerManager(
         val pos = player.currentPosition
         val playing = player.playWhenReady
         _state.update { it.copy(audioOnly = audioOnly) }
-        prepare(d, pos)
-        player.playWhenReady = playing
+        // The in-flight source builder already rechecks this preference. Do not
+        // prepare a second source while the first lookup/recovery is in flight.
+        if (_state.value.loading || recovery?.isActive == true) return
+        prepare(d, pos, play = playing)
         applyCallMode()
     }
 

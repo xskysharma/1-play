@@ -1120,6 +1120,16 @@ class TvScreensTest {
         assertEquals(null, pick(emptyList(), null, "en"))
     }
 
+    @Test fun tvRecoveryLimitsProtectPreviewMemoryAndDelayedSeeks() {
+        assertEquals(1280 to 720, com.streamtube.app.ui.screens.tv.tvHeroDecodeSize(7680, 4320, false))
+        assertEquals(640 to 360, com.streamtube.app.ui.screens.tv.tvHeroDecodeSize(3840, 2160, true))
+        assertEquals(1 to 1, com.streamtube.app.ui.screens.tv.tvHeroDecodeSize(0, 0, true))
+        assertEquals(null, com.streamtube.app.ui.screens.tv.tvPendingSeek("old", "new", 12_000, 20_000))
+        assertEquals(null, com.streamtube.app.ui.screens.tv.tvPendingSeek("old", null, 12_000, 20_000))
+        assertEquals(null, com.streamtube.app.ui.screens.tv.tvPendingSeek("old", "old", 12_000, 0))
+        assertEquals(20_000L, com.streamtube.app.ui.screens.tv.tvPendingSeek("old", "old", 30_000, 20_000))
+    }
+
     @Test fun speedsAndUpNext() {
         assertEquals(1.25f, nextSpeed(1f)); assertEquals(1f, nextSpeed(0.75f)); assertEquals(1f, nextSpeed(3f))
         val s = PlayerState(videos[1], queue = videos, queueIndex = 1)

@@ -71,11 +71,35 @@ fn swipe_index(slots: &[(SwipeTarget, Bounds<Pixels>)], at: Point<Pixels>) -> Op
     slots.iter().position(|(_, bounds)| bounds.contains(&at))
 }
 
+/// Hysteresis prevents small touchpad reversals from toggling the dock repeatedly.
+fn dock_scroll(small: bool, accumulated: &mut f32, dx: f32, dy: f32) -> bool {
+    if dy.abs() <= dx.abs() { return false; }
+    if dy * *accumulated < 0. { *accumulated = 0.; }
+    *accumulated = (*accumulated + dy).clamp(-100., 100.);
+    let toggle = (!small && *accumulated <= -44.) || (small && *accumulated >= 20.);
+    if toggle { *accumulated = 0.; }
+    toggle
+}
+
 #[cfg(test)]
 mod nav_sweep_tests {
     // The GPUI wildcard export also exposes its own #[test] attribute. Import
     // only geometry and the swipe helpers so Rust's built-in test is used.
-    use super::{NavSwipe, SwipeTarget, bounds, point, px, size, swipe_index};
+    use super::{NavSwipe, SwipeTarget, bounds, dock_scroll, point, px, size, swipe_index};
+
+    #[test]
+    fn scroll_compacts_only_on_deliberate_vertical_motion_and_reverses() {
+        let mut total = 0.;
+        assert!(!dock_scroll(false, &mut total, 100., -70.));
+        assert_eq!(total, 0.);
+        assert!(!dock_scroll(false, &mut total, 0., -30.));
+        assert!(dock_scroll(false, &mut total, 0., -14.));
+        assert_eq!(total, 0.);
+        assert!(!dock_scroll(true, &mut total, 0., -80.));
+        assert!(!dock_scroll(true, &mut total, 0., 10.));
+        assert!(dock_scroll(true, &mut total, 0., 10.));
+        assert_eq!(total, 0.);
+    }
 
     #[test]
     fn release_uses_actual_unequal_bounds_and_cancels_outside() {
@@ -5039,7 +5063,7 @@ impl AppView {
             let hi = s.slots.iter().map(|(_, b)| b.origin.x + b.size.width).fold(b.origin.x + b.size.width, |a, x| a.max(x));
             let left = (s.position.x - b.size.width / 2.).max(lo).min(hi - b.size.width);
             div().absolute().left(left).top(b.origin.y).w(b.size.width).h(b.size.height)
-                .rounded_full().bg(white().opacity(0.20)).border_1().border_color(white().opacity(0.28))
+                .rounded_full().bg(linear_gradient(180., linear_color_stop(white().opacity(0.23), 0.), linear_color_stop(white().opacity(0.11), 1.))).border_1().border_color(white().opacity(0.30))
         });
         let mut layer = div().absolute().inset_0().children(lens);
         if s.mouse {
@@ -5115,9 +5139,20 @@ impl AppView {
             ));
         }
         let dock = liquid::navigation_chrome(div().id("bottom-bar").occlude().relative().flex().w_full().p(px(3.)), store::settings_snapshot().navigation_glass)
-            .shadow_lg().child(row)
+            .when(!small, |d| d.child(row))
+            .when(small, |d| d.child(
+                liquid::navigation_button("dock-expand", "chevron-up")
+                    .size_full()
+                    .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(t("Show navigation")).build(window, cx))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.bar_small = false;
+                        this.bar_scroll = 0.;
+                        cx.notify();
+                    }))
+            ))
             .with_spring("dock-compact", side::spring(if small { 1. } else { 0. }, 0.004), |d, k| {
-                d.max_w(px(368. - 108. * k)).h(px(liquid::BAR_HEIGHT - 6. * k))
+                let k = k.clamp(0., 1.);
+                d.max_w(px(368. - 316. * k)).h(px(liquid::BAR_HEIGHT))
             });
         deferred(
             div().absolute().left_0().right_0().bottom(px(liquid::GAP)).px_3().flex().justify_center()
@@ -5564,7 +5599,7 @@ impl AppView {
                 .w(px(w))
                 .rounded(crate::player::view::mini_player_radius())
                 .overflow_hidden()
-                .map(|d| p.relief(d))
+                .map(|d| p.floating_player(d))
                 // the cards under the mini player must not get its clicks and hovers
                 // (a click on the video opened the video beneath it instead)
                 .occlude()
@@ -6572,10 +6607,8 @@ impl Render for AppView {
                     .when(has_bar && is_shorts, |d| d.pb(px(BAR_ROOM)))
                     .child(page_area.flex_1().min_w_0().h_full())
                     .when(has_bar && !is_shorts, |d| d.on_scroll(cx.listener(|this, ev: &ScrollEvent, _, cx| {
-                        let dy: f32 = ev.delta.pixel_delta(px(20.)).y.into();
-                        if dy * this.bar_scroll < 0. { this.bar_scroll = 0.; }
-                        this.bar_scroll = (this.bar_scroll + dy).clamp(-100., 100.);
-                        if (!this.bar_small && this.bar_scroll <= -44.) || (this.bar_small && this.bar_scroll >= 20.) {
+                        let delta = ev.delta.pixel_delta(px(20.));
+                        if this.nav_swipe.is_none() && dock_scroll(this.bar_small, &mut this.bar_scroll, delta.x.into(), delta.y.into()) {
                             this.bar_small = !this.bar_small;
                             cx.notify();
                         }
