@@ -3,6 +3,8 @@
 set -euo pipefail
 sdk=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 export PATH=$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
+profile=$device
+if [[ $profile = tvwide ]]; then device=tv; fi
 phase="checking release packages"
 diagnose() {
   rc=$?
@@ -11,6 +13,8 @@ diagnose() {
   if ((rc)); then
     echo "::error::Failed during $phase on $device, image ${image:-none}"
     if [[ -f boot.log ]]; then
+      timeout 10 adb logcat -d -b crash |grep -E 'FATAL|Exception|Error|Caused by|Process:|signal |com.streamtube' |tail -8|cut -c1-230|while read -r line; do echo "::warning::crash $line";done
+      timeout 10 adb logcat -d -s ActivityTaskManager:I ActivityManager:I | grep -F "$pkg" | tail -6 |cut -c1-230|while read -r line;do echo "::warning::activity $line";done
       grep -Ei "ERROR|WARN|fatal|panic|abort|not found" boot.log |tail -8|cut -c 1-240 |while read -r line; do echo "::warning::boot $line"; done
       tail -8 boot.log|cut -c1-160|while read -r line;do echo "::warning::last $line";done
     fi
@@ -43,16 +47,15 @@ export ANDROID_AVD_HOME="$HOME/.android/avd"
 export ANDROID_EMULATOR_HOME="$HOME/.android"
 mkdir -p "$ANDROID_AVD_HOME"
 image='system-images;android-34;google_apis;x86_64'
-if [[ $device = tv ]]; then
-  sdkmanager --list >available
-  tv=$(grep -Eo 'system-images;android-[0-9]+;(android-tv|google-tv);x86_64' available |sort -Vru || true)
-  echo "::notice::TV systems $(echo "$tv"|tr '\n' ' ')"
-  target=$(echo "$tv" |grep -E 'android-(3[0-5]);android-tv;' |head -1 || true)
-  if [[ -n "$target" ]]; then image=$target; fi
-fi
+if [[ $profile = tv ]];then image='system-images;android-36;android-tv;x86_64';fi
 echo "::notice::Testing $device on $image"
 sdkmanager --install "emulator" "$image" >/dev/null
 echo no | avdmanager create avd -f -n verify309 -k "$image"
+if [[ $device == tv ]]; then
+  config="$ANDROID_AVD_HOME/verify309.avd/config.ini"
+  sed -i -E '/^(hw.lcd.(width|height|density)|hw.dPad|hw.initialOrientation|skin.name|skin.path) *=/d' "$config"
+  printf '%s\n' hw.lcd.width=1920 hw.lcd.height=1080 hw.lcd.density=320 hw.dPad=yes hw.initialOrientation=landscape skin.name=1920x1080 skin.path=_no_skin >> "$config"
+fi
 phase="booting the emulator"
 adb start-server
 "$ANDROID_HOME/emulator/emulator" -avd verify309 -no-snapshot -no-boot-anim -noaudio -no-window -no-metrics -gpu swiftshader -accel on -memory 3072 -cores 2 -camera-back none -camera-front none -port 5554 >boot.log 2>&1 &
@@ -76,6 +79,13 @@ adb shell id|grep 'uid=0'
 adb shell settings put global device_provisioned 1
 adb shell settings put secure user_setup_complete 1
 adb shell input keyevent 82 || true
+if [[ $device == tv ]];then
+  adb shell wm size 1920x1080
+  adb shell wm density 320
+  adb shell settings put system accelerometer_rotation 0
+  sleep 4
+fi
+echo "::notice::$(adb shell wm size|tr '\n' ' ')"
 abi=$(adb shell getprop ro.product.cpu.abilist)
 echo "::notice::Supported ABIs $abi"
 export pkg

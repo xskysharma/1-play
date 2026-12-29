@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [phone, tv]
+        device: [phone, tv, tvwide]
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: xskysharma/1-play
