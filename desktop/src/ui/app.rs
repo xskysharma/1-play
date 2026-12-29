@@ -73,7 +73,9 @@ fn swipe_index(slots: &[(SwipeTarget, Bounds<Pixels>)], at: Point<Pixels>) -> Op
 
 #[cfg(test)]
 mod nav_sweep_tests {
-    use super::*;
+    // The GPUI wildcard export also exposes its own #[test] attribute. Import
+    // only geometry and the swipe helpers so Rust's built-in test is used.
+    use super::{NavSwipe, SwipeTarget, bounds, point, px, size, swipe_index};
 
     #[test]
     fn release_uses_actual_unequal_bounds_and_cancels_outside() {
