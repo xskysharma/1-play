@@ -167,6 +167,7 @@ data class AppSettings(
     // Added by BBM-Tube
     /** Player: videos start zoomed to fill the screen in fullscreen. */
     val stretchFullscreen: Boolean = false,
+    val hiddenPlayerControls: Set<String> = emptySet(),
     val zoomToFill: Boolean = false,
     /** Music always plays at 1x, whatever the default or channel speed. */
     val musicNormalSpeed: Boolean = true,
@@ -351,6 +352,7 @@ object K {
     val proxyOnlyBlocked = booleanPreferencesKey("proxy_only_blocked")
     val proxyPort = intPreferencesKey("proxy_port")
     val stretchFullscreen = booleanPreferencesKey("stretch_fullscreen")
+    val hiddenPlayerControls = stringSetPreferencesKey("hidden_player_controls")
     val zoomToFill = booleanPreferencesKey("zoom_to_fill")
     val musicNormalSpeed = booleanPreferencesKey("music_normal_speed")
     val skipSilence = booleanPreferencesKey("skip_silence")
@@ -520,6 +522,7 @@ fun Preferences.toSettings(): AppSettings {
         proxyOnlyBlocked = this[K.proxyOnlyBlocked] ?: d.proxyOnlyBlocked,
         proxyPort = this[K.proxyPort] ?: d.proxyPort,
         stretchFullscreen = this[K.stretchFullscreen] ?: d.stretchFullscreen,
+        hiddenPlayerControls = this[K.hiddenPlayerControls] ?: d.hiddenPlayerControls,
         zoomToFill = this[K.zoomToFill] ?: d.zoomToFill,
         musicNormalSpeed = this[K.musicNormalSpeed] ?: d.musicNormalSpeed,
         skipSilence = this[K.skipSilence] ?: d.skipSilence,
@@ -595,6 +598,13 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
 
     suspend fun edit(block: (MutablePreferences) -> Unit) {
         store.edit { block(it) }
+    }
+
+    suspend fun showPlayerControl(id: String, visible: Boolean) {
+        store.edit { prefs ->
+            val hidden = prefs[K.hiddenPlayerControls].orEmpty()
+            prefs[K.hiddenPlayerControls] = if (visible) hidden - id else hidden + id
+        }
     }
 
     suspend fun setSbAction(category: SbCategory, action: SegmentAction) {

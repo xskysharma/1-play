@@ -26,7 +26,6 @@ import com.streamtube.app.data.db.HistoryEntry
 import com.streamtube.app.data.model.Chapter
 import com.streamtube.app.data.model.VideoDetails
 import com.streamtube.app.data.model.VideoItem
-import com.streamtube.app.data.net.NetworkOptions
 import com.streamtube.app.player.PlayerState
 import com.streamtube.app.player.Progress
 import com.streamtube.app.ui.ActivityHooks
@@ -63,18 +62,22 @@ private const val TV = "w960dp-h540dp-land-television-night-xhdpi-nokeys-dpad"
 class TvScreensTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val c get() = ApplicationProvider.getApplicationContext<StreamTubeApp>().container
+    private val systemProxy = java.net.ProxySelector.getDefault()
+
     @org.junit.Before fun warmUp() {
         warmUpNativeGraphics()
-        // A real recommendation can take focus before the seeded history row arrives.
-        // Keep fixture-driven remote tests offline unless recording live screens.
+        // Keep the fixture feed offline even when the app re-applies its network settings.
+        // This selector belongs to the test JVM and is restored after each case.
         if (System.getProperty("streamtube.liveScreens") != "true") {
-            NetworkOptions.use(c.settings.current.copy(
-                proxyType = "http", proxyHost = "127.0.0.1", proxyPort = 1, proxyOnlyBlocked = false,
-            ))
+            java.net.ProxySelector.setDefault(object : java.net.ProxySelector() {
+                private val offline = java.net.Proxy(java.net.Proxy.Type.HTTP, java.net.InetSocketAddress("127.0.0.1", 1))
+                override fun select(uri: java.net.URI?) = listOf(offline)
+                override fun connectFailed(uri: java.net.URI?, address: java.net.SocketAddress?, error: java.io.IOException?) = Unit
+            })
         }
     }
 
-    @org.junit.After fun restoreNetwork() = NetworkOptions.use(c.settings.current)
+    @org.junit.After fun restoreNetwork() = java.net.ProxySelector.setDefault(systemProxy)
 
     private val hooks = object : ActivityHooks {
         override val isInPictureInPicture = false
@@ -620,17 +623,23 @@ class TvScreensTest {
 
     /** Home is Home after any other section, by the bar, with or without a video in the dock. */
     @Test fun homeFromEverySection() {
-        runBlocking { for (v in videos) c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis(), positionMs = 90_000)) }
-        show(); settle(1_000)
-        fun onHome() = compose.onAllNodes(androidx.compose.ui.test.hasText("Continue watching")).fetchSemanticsNodes().isNotEmpty()
-        assertTrue("it starts on Home", onHome())
+        seedContinueWatching()
+        show()
+        // Room emits history asynchronously, including when returning from a section.
+        fun onHome() = compose.onAllNodes(hasText("Continue watching")).fetchSemanticsNodes().isNotEmpty()
+        fun expectHome(expected: Boolean, message: String) {
+            val deadline = System.nanoTime() + 6_000_000_000L
+            while (onHome() != expected && System.nanoTime() < deadline) settle(100)
+            assertEquals(message, expected, onHome())
+        }
+        expectHome(true, "it starts on Home")
         for (round in 1..2) {
             for (page in listOf("Downloads", "History", "Settings", "Notifications", "Library", "Subscriptions", "Search")) {
-                open(page); assertFalse("$page didn't open", onHome())
-                open("Home"); assertTrue("Home shows another page after $page, round $round", onHome())
+                open(page); expectHome(false, "$page didn't open")
+                open("Home"); expectHome(true, "Home shows another page after $page, round $round")
             }
-            open("Subscriptions"); open("Downloads"); open("Home"); assertTrue("after two sections, round $round", onHome())
-            open("Library"); open("History"); open("Library"); open("Home"); assertTrue("after Library, round $round", onHome())
+            open("Subscriptions"); open("Downloads"); open("Home"); expectHome(true, "after two sections, round $round")
+            open("Library"); open("History"); open("Library"); open("Home"); expectHome(true, "after Library, round $round")
             if (round == 1) { playing(); settle(800); back(); if (!onTheDock()) back() }
         }
     }

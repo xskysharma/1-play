@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
@@ -72,7 +74,7 @@ import com.streamtube.app.player.SoundPreset
 import com.streamtube.app.util.Format
 import com.streamtube.app.util.speed
 
-private enum class Page { Main, Cast, Quality, Speed, Captions, Translate, Audio, Boost, Equaliser, Sleep }
+private enum class Page { Main, Controls, Cast, Quality, Speed, Captions, Translate, Audio, Boost, Equaliser, Sleep }
 
 /** The player's gear menu: quality, speed, captions, audio track, loop, sleep timer... */
 @Composable
@@ -85,9 +87,10 @@ fun PlayerSettingsSheet(
     onStretch: (Boolean) -> Unit,
     showStats: Boolean,
     onStats: (Boolean) -> Unit,
+    openSpeed: Boolean = false,
     onDismiss: () -> Unit,
 ) {
-    var page by remember { mutableStateOf(Page.Main) }
+    var page by remember { mutableStateOf(if (openSpeed && state.current?.isLive != true) Page.Speed else Page.Main) }
     val container = com.streamtube.app.ui.LocalContainer.current
     val settings = com.streamtube.app.ui.LocalSettings.current
     val actions = com.streamtube.app.ui.LocalActions.current
@@ -120,6 +123,34 @@ fun PlayerSettingsSheet(
         ) { p ->
             Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(top = if (isLandscape) 6.dp else 0.dp, bottom = if (isLandscape) 6.dp else 12.dp)) {
                 when (p) {
+                    Page.Controls -> {
+                        Header("Customize controls", isLandscape) { page = Page.Main }
+                        Text("Choose shortcuts for the player. Some appear only in fullscreen or when the video supports them.",
+                            Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        for (tool in PlayerShortcut.entries) {
+                            if (tool == PlayerShortcut.Speed || tool == PlayerShortcut.Skip || tool == PlayerShortcut.Stretch) {
+                                val title = when (tool) {
+                                    PlayerShortcut.Speed -> "Top bar"
+                                    PlayerShortcut.Skip -> "Playback"
+                                    else -> "Fullscreen"
+                                }
+                                Text(title, Modifier.padding(start = 20.dp, top = 12.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmall)
+                            }
+                            val enabled = settings.shows(tool)
+                            val toggle: (Boolean) -> Unit = { visible ->
+                                container.scope.launch { container.settings.showPlayerControl(tool.key, visible) }
+                            }
+                            Row(Modifier.fillMaxWidth().toggleable(value = enabled, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = toggle)
+                                .padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(tool.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                                Switch(checked = enabled, onCheckedChange = null, modifier = Modifier.height(48.dp))
+                            }
+                        }
+                        TextButton(onClick = { set(K.hiddenPlayerControls, emptySet()) }, modifier = Modifier.padding(horizontal = 12.dp)) {
+                            Text("Restore default controls")
+                        }
+                    }
                     Page.Cast -> {
                         Header("Cast to 1-play", isLandscape) { page = Page.Main }
                         if (videoId != null) com.streamtube.app.ui.transfer.CastPanel(manager, videoId, onDismiss)
@@ -130,6 +161,9 @@ fun PlayerSettingsSheet(
                             MenuRow(Icons.Outlined.Cast, "Cast to 1-play", "TV or desktop", isLandscape) { page = Page.Cast }
                         if (!state.audioOnly && state.qualities.isNotEmpty()) MenuRow(Icons.Outlined.Tune, "Quality", state.qualitySummary, isLandscape) { page = Page.Quality }
                         if (state.current?.isLive != true) MenuRow(Icons.Outlined.Speed, "Playback speed", if (state.speed == 1f) "Normal" else Format.speed(state.speed), isLandscape) { page = Page.Speed }
+                        if (!com.streamtube.app.ui.LocalTelevision.current) {
+                            MenuRow(Icons.Outlined.Tune, "Customize controls", "", isLandscape) { page = Page.Controls }
+                        }
                         MenuRow(Icons.Outlined.ClosedCaption, "Captions", state.captions.firstOrNull { it.id == state.selectedCaption }?.label ?: if (state.captions.isEmpty()) "Unavailable" else "Off", isLandscape) {
                             if (state.captions.isNotEmpty()) page = Page.Captions
                         }

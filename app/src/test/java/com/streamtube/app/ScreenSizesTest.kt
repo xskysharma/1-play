@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -28,6 +29,9 @@ import com.streamtube.app.data.model.VideoItem
 import com.streamtube.app.download.Pace
 import com.streamtube.app.player.PlayerState
 import com.streamtube.app.ui.ActivityHooks
+import com.streamtube.app.ui.BarPlace
+import com.streamtube.app.ui.BottomBar
+import com.streamtube.app.ui.icons.AppIcons
 import com.streamtube.app.ui.StreamTubeRoot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -179,6 +183,44 @@ class ScreenSizesTest {
     @Test @Config(qualifiers = "w360dp-h760dp-420dpi") fun barNarrow() { bar("bar_narrow"); compose.onNodeWithText("Premium").assertIsDisplayed() }
     @Test @Config(qualifiers = TABLET) fun barTablet() = bar("bar_tablet")
 
+    @Test @Config(qualifiers = PHONE) fun barDragCommitsOnlyOnRelease() {
+        val opened = mutableListOf<Int>()
+        val tabs = List(4) { i ->
+            BarPlace("Tab $i", "$i", AppIcons.DockShorts, AppIcons.DockShorts) { opened.add(i) }
+        }
+        var direction by androidx.compose.runtime.mutableStateOf(androidx.compose.ui.unit.LayoutDirection.Ltr)
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides direction,
+                com.streamtube.app.ui.LocalSettings provides c.settings.current,
+            ) { BottomBar(tabs, 0, false, null) }
+        }
+        val first = compose.onNodeWithContentDescription("Tab 0")
+        first.performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(width * 2.8f, 0f))
+            cancel()
+        }
+        compose.runOnIdle { org.junit.Assert.assertTrue(opened.isEmpty()) }
+        first.performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(width * 2.9f, 0f))
+            moveBy(androidx.compose.ui.geometry.Offset(width * -1.9f, 0f))
+        }
+        compose.runOnIdle { org.junit.Assert.assertTrue(opened.isEmpty()) }
+        first.performTouchInput { up() }
+        compose.runOnIdle {
+            org.junit.Assert.assertEquals(listOf(1), opened)
+            direction = androidx.compose.ui.unit.LayoutDirection.Rtl
+        }
+        first.performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(-width * 3.5f, 0f))
+            up()
+        }
+        compose.runOnIdle { org.junit.Assert.assertEquals(listOf(1, 3), opened) }
+    }
+
     /** A finger that slides along the bar chooses the place it lets go on; the voice button listens. */
     @Test @Config(qualifiers = PHONE) fun barSlides() {
         runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.theme, "dark") }
@@ -273,6 +315,31 @@ class ScreenSizesTest {
         compose.onNodeWithContentDescription("Fit video").assertIsDisplayed().performClick()
         settle(350)
         compose.onNodeWithContentDescription("Stretch fullscreen").assertIsDisplayed()
+    }
+    @Test @Config(qualifiers = "w874dp-h402dp-land-420dpi") fun watchShortcuts() {
+        val key = com.streamtube.app.data.prefs.K.hiddenPlayerControls
+        val original = c.settings.current.hiddenPlayerControls
+        try {
+            runBlocking { c.settings.set(key, emptySet()) }
+            playing(audioOnly = false)
+            show("shortcuts")
+            compose.onNodeWithContentDescription("Playback speed").assertIsDisplayed().performClick()
+            settle(900)
+            compose.onNodeWithText("Normal").assertExists()
+            compose.onNodeWithText("Playback speed").performClick()
+            settle(800)
+            compose.onNodeWithText("Customize controls").performScrollTo().performClick()
+            settle(800)
+            shotTop("customize")
+            compose.onNodeWithText("Playback speed").performScrollTo().performClick()
+            settle(500)
+            org.junit.Assert.assertTrue("speed preference saved", "speed" in c.settings.current.hiddenPlayerControls)
+            compose.onNodeWithContentDescription("Playback speed").assertDoesNotExist()
+            compose.onNodeWithText("Restore default controls").performScrollTo().performClick()
+            settle(500)
+            org.junit.Assert.assertTrue(c.settings.current.hiddenPlayerControls.isEmpty())
+            compose.onNodeWithContentDescription("Playback speed").assertExists()
+        } finally { runBlocking { c.settings.set(key, original) } }
     }
     @Test @Config(qualifiers = COVER) fun watchCover() { playing(); show("watch_cover") }
     @Test @Config(qualifiers = FOLD) fun watchFold() { playing(); show("watch_fold") }

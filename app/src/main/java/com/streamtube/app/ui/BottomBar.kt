@@ -9,10 +9,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.pointerInput
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -89,50 +89,72 @@ private val Round = RoundedCornerShape(BarHeight / 2)
 private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val inset = 3.dp
     val each = (maxWidth - inset * 2) / places.size
-    // The lens glides to the chosen place, stretched a little by its own speed. Both are read while drawing only.
-    val spot = remember(places.size) { Animatable(chosen.toFloat()) }
-    val scope = rememberCoroutineScope()
-    var sliding by remember { mutableStateOf(false) }
-    LaunchedEffect(chosen, sliding) { if (!sliding) spot.animateTo(chosen.toFloat(), spring(dampingRatio = 0.9f, stiffness = 510f)) }
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
+    val spot = remember(places.size, rtl) { Animatable(chosen.toFloat()) }
+    // During a swipe only the drawing layer observes the position. Starting a new spring
+    // for every pointer sample makes the highlight trail a fast finger.
+    var finger by remember(spot) { mutableFloatStateOf(Float.NaN) }
+    var sliding by remember(spot) { mutableStateOf(false) }
+    var releases by remember(spot) { mutableIntStateOf(0) }
+    LaunchedEffect(spot, chosen, sliding, releases) {
+        if (!sliding) {
+            if (finger.isFinite()) {
+                spot.snapTo(finger)
+                finger = Float.NaN
+            }
+            spot.animateTo(chosen.toFloat(), spring(dampingRatio = 0.88f, stiffness = 640f))
+        }
+    }
     // It lifts off the glass while a finger holds it.
     val lift = animateFloatAsState(if (sliding) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "lift")
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
     val now by rememberUpdatedState(places)
     val at by rememberUpdatedState(chosen)
     val tint = remember { Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x29FFFFFF))) }
+    // Repaint the highlight independently of the icons and the frosted background.
+    Box(Modifier.matchParentSize().padding(horizontal = inset).graphicsLayer().drawBehind {
+        val w = size.width / places.size
+        val touch = finger
+        val position = if (touch.isFinite()) touch else spot.value
+        val stretch = if (touch.isFinite()) 0f else (kotlin.math.abs(spot.velocity) * 0.008f).coerceAtMost(0.14f)
+        val place = if (layoutDirection == LayoutDirection.Rtl) places.size - 1 - position else position
+        val grow = 1f + 0.10f * lift.value
+        val width = (w - 4.dp.toPx()).coerceIn(0f, 104.dp.toPx()) * (1f + stretch) * grow
+        val lens = Size(width.coerceAtMost(size.width), (size.height - 8.dp.toPx()).coerceAtLeast(0f) * (1f - stretch * 0.36f) * grow)
+        val left = (w * (place + 0.5f) - lens.width / 2).coerceIn(0f, size.width - lens.width)
+        val from = Offset(left, (size.height - lens.height) / 2)
+        val r = CornerRadius(lens.height / 2)
+        drawRoundRect(tint, from, lens, r)
+    })
     Row(
         Modifier.fillMaxSize().padding(horizontal = inset).pointerInput(places.size, rtl) {
-            var motion: kotlinx.coroutines.Job? = null
+            val last = places.lastIndex
             var over = -1
-            var x = 0f
-            fun under(): Int {
-                val i = (x / size.width * places.size).toInt().coerceIn(0, places.size - 1)
-                return if (rtl) places.size - 1 - i else i
+            fun follow(x: Float) {
+                val slot = x / size.width.coerceAtLeast(1) * (last + 1)
+                val physical = slot.toInt().coerceIn(0, last)
+                val target = if (rtl) last - physical else physical
+                val position = slot - 0.5f
+                finger = (if (rtl) last - position else position).coerceIn(0f, last.toFloat())
+                if (target != over) {
+                    if (over >= 0) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                    over = target
+                }
             }
-            fun follow() {
-                val raw = x / size.width * places.size - 0.5f
-                val to = (if (rtl) places.size - 1 - raw else raw).coerceIn(0f, places.size - 1f)
-                motion?.cancel()
-                motion = scope.launch { spot.animateTo(to, spring(dampingRatio = 0.9f, stiffness = 1400f)) }
-                if (under() != over) { over = under(); haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick) }
+            fun finish(commit: Boolean) {
+                sliding = false
+                releases++ // A fast swipe can start and finish within one frame.
+                if (commit && over != at && over in now.indices) now[over].open()
+                over = -1
             }
             detectHorizontalDragGestures(
-                onDragStart = { x = it.x; over = under(); sliding = true; follow() },
-                onDragCancel = { motion?.cancel(); sliding = false },
-                onDragEnd = { motion?.cancel(); val to = under(); sliding = false; if (to != at) now[to].open() },
-            ) { change, by -> change.consume(); x += by; follow() }
-        }.drawBehind {
-            val w = size.width / places.size
-            val stretch = (kotlin.math.abs(spot.velocity) * 0.008f).coerceAtMost(0.14f)
-            val place = if (layoutDirection == LayoutDirection.Rtl) places.size - 1 - spot.value else spot.value
-            val grow = 1f + 0.10f * lift.value
-            val width = (w - 4.dp.toPx()).coerceIn(0f, 104.dp.toPx()) * (1f + stretch) * grow
-            val lens = Size(width.coerceAtMost(size.width), (size.height - 8.dp.toPx()).coerceAtLeast(0f) * (1f - stretch * 0.36f) * grow)
-            val left = (w * (place + 0.5f) - lens.width / 2).coerceIn(0f, size.width - lens.width)
-            val from = Offset(left, (size.height - lens.height) / 2)
-            val r = CornerRadius(lens.height / 2)
-            drawRoundRect(tint, from, lens, r)
+                onDragStart = { sliding = true; follow(it.x) },
+                onDragCancel = { finish(false) },
+                onDragEnd = { finish(true) },
+            ) { change, _ ->
+                change.consume()
+                follow(change.position.x)
+            }
         },
     ) {
         places.forEachIndexed { i, p -> Place(p, i == chosen, names, each, Modifier.weight(1f)) }

@@ -233,6 +233,7 @@ fun PlayerSheet(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     var showSettings by remember { mutableStateOf(false) }
+    var openSpeed by remember { mutableStateOf(false) }
     var zoom by remember(settings.zoomToFill) { mutableStateOf(settings.zoomToFill) }
     var stretch by remember(settings.stretchFullscreen) { mutableStateOf(settings.stretchFullscreen) }
     val translation by c.translator.state.collectAsState()
@@ -669,7 +670,8 @@ fun PlayerSheet(
                             onToggleFullscreen = { sheet.fullscreen = !sheet.fullscreen },
                             stretched = stretch, onStretch = { stretch = !stretch; zoom = false },
                             onCollapse = { scope.launch { sheet.collapse() } },
-                            onOpenSettings = { showSettings = true },
+                            onOpenSettings = { openSpeed = false; showSettings = true },
+                            onOpenSpeed = { openSpeed = true; showSettings = true },
                             onOpenChapters = { sheet.panel = WatchPanel.Chapters },
                             onPip = onPip.takeIf { !state.audioOnly },
                             panel = sheet.panel, onPanel = { sheet.panel = it }, onStop = { manager.stop(); onClosed() },
@@ -806,7 +808,7 @@ fun PlayerSheet(
     }
 
     if (showSettings) {
-        PlayerSettingsSheet(manager, state, zoom && !stretch, { stretch = false; zoom = it }, stretch, { stretch = it; zoom = false }, stats, { stats = it }) { showSettings = false }
+        PlayerSettingsSheet(manager, state, zoom && !stretch, { stretch = false; zoom = it }, stretch, { stretch = it; zoom = false }, stats, { stats = it }, openSpeed = openSpeed) { showSettings = false }
     }
 }
 
