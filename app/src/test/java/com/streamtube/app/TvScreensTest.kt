@@ -605,7 +605,7 @@ class TvScreensTest {
         runBlocking { for (v in videos) c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis(), positionMs = 90_000)) }
         show(); settle(1_500)
         playing(); settle(800)
-        back(); if (!onTheDock()) back()
+        backFromPlayerToDock()
         press(KeyEvent.KEYCODE_DPAD_UP); settle(600); press(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertFalse("on a video: ${remoteOn()}", onTheDock())
         shot("dock_resting")
@@ -640,7 +640,7 @@ class TvScreensTest {
             }
             open("Subscriptions"); open("Downloads"); open("Home"); expectHome(true, "after two sections, round $round")
             open("Library"); open("History"); open("Library"); open("Home"); expectHome(true, "after Library, round $round")
-            if (round == 1) { playing(); settle(800); back(); if (!onTheDock()) back() }
+            if (round == 1) { playing(); settle(800); backFromPlayerToDock() }
         }
     }
 
@@ -694,6 +694,19 @@ class TvScreensTest {
     }
 
     private fun back(wait: Long = 1_200) { compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }; settle(wait) }
+    private fun backFromPlayerToDock() {
+        // An overloaded test runner may only render one frame during settle().
+        // Finish expanding, then dismiss the controls if the first Back only hid them.
+        compose.mainClock.advanceTimeBy(1_000)
+        back()
+        compose.mainClock.advanceTimeBy(1_000)
+        if (compose.onAllNodes(hasContentDescription("Full screen")).fetchSemanticsNodes().isEmpty()) back()
+        compose.waitUntil(timeoutMillis = 6_000) {
+            settle(100)
+            compose.onAllNodes(hasContentDescription("Full screen")).fetchSemanticsNodes().isNotEmpty() && onTheDock()
+        }
+    }
+
     private fun onTheDock() = focused("Play") || focused("Pause") || focused("Full screen") || focused("Stop")
 
     /** From a video back to Home, with the video in the dock: every key answers, and Back never drops out of the app at once. */
@@ -702,7 +715,7 @@ class TvScreensTest {
         show(); settle(1_500)
         playing(); settle(800)
         compose.runOnUiThread { }
-        back(); if (!onTheDock()) back()
+        backFromPlayerToDock()
         assertTrue("the remote is on the dock: ${remoteOn()}", onTheDock())
         shot("dock_home")
         press(KeyEvent.KEYCODE_DPAD_UP); settle(600)
@@ -755,7 +768,7 @@ class TvScreensTest {
         runBlocking { for (v in videos) c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis(), positionMs = 90_000)) }
         show(); settle(1_500)
         playing(); settle(800)
-        back(); if (!onTheDock()) back()
+        backFromPlayerToDock()
         assertTrue(onTheDock())
         back(); assertFalse("Back on the dock closed the app", compose.activity.isFinishing); assertFalse("still on the dock", onTheDock())
         back(); assertFalse("Back on a video closed the app", compose.activity.isFinishing); assertTrue("then the menu: ${remoteOn()}", focused("Home"))
@@ -937,7 +950,7 @@ class TvScreensTest {
         runBlocking { for (v in videos) c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis(), positionMs = 90_000)) }
         show(); settle(1_500)
         playing(); settle(800)
-        back(); if (!onTheDock()) back()
+        backFromPlayerToDock()
         repeat(8) { if (!focused("Home")) press(KeyEvent.KEYCODE_DPAD_UP) }
         assertTrue("up leads to the menu: ${remoteOn()}", focused("Home"))
         repeat(7) { if (!focused("Now playing")) press(KeyEvent.KEYCODE_DPAD_LEFT) }

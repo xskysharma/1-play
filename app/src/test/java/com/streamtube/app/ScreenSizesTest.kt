@@ -324,22 +324,45 @@ class ScreenSizesTest {
             playing(audioOnly = false)
             show("shortcuts")
             compose.onNodeWithContentDescription("Playback speed").assertIsDisplayed().performClick()
-            settle(900)
+            compose.mainClock.advanceTimeBy(1_200)
+            settle(500)
             compose.onNodeWithText("Normal").assertExists()
             compose.onNodeWithText("Playback speed").performClick()
-            settle(800)
+            compose.mainClock.advanceTimeBy(1_200)
+            settle(500)
             compose.onNodeWithText("Customize controls").performScrollTo().performClick()
-            settle(800)
+            compose.mainClock.advanceTimeBy(1_200)
+            settle(500)
             shotTop("customize")
-            compose.onNodeWithText("Playback speed").performScrollTo().performClick()
-            settle(500)
-            org.junit.Assert.assertTrue("speed preference saved", "speed" in c.settings.current.hiddenPlayerControls)
+            val speedSwitch = androidx.compose.ui.test.hasText("Playback speed") and androidx.compose.ui.test.isToggleable()
+            compose.onNode(speedSwitch).performScrollTo().performClick()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                settle(100)
+                "speed" in c.settings.current.hiddenPlayerControls &&
+                    compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Playback speed")).fetchSemanticsNodes().isEmpty()
+            }
             compose.onNodeWithContentDescription("Playback speed").assertDoesNotExist()
-            compose.onNodeWithText("Restore default controls").performScrollTo().performClick()
-            settle(500)
-            org.junit.Assert.assertTrue(c.settings.current.hiddenPlayerControls.isEmpty())
+            compose.mainClock.autoAdvance = true
+            try {
+                compose.onNodeWithText("Restore default controls").performScrollTo().performClick()
+            } finally { compose.mainClock.autoAdvance = false }
+            compose.waitUntil(timeoutMillis = 5_000) {
+                settle(100)
+                c.settings.current.hiddenPlayerControls.isEmpty() &&
+                    compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Playback speed")).fetchSemanticsNodes().isNotEmpty()
+            }
             compose.onNodeWithContentDescription("Playback speed").assertExists()
         } finally { runBlocking { c.settings.set(key, original) } }
+    }
+    @Test @Config(qualifiers = PHONE) fun updatesHaveTheirOwnPage() {
+        show("updates_home", tap = "Settings")
+        compose.onNodeWithText("Check for updates").performClick()
+        compose.mainClock.advanceTimeBy(1_200)
+        settle(800)
+        compose.onNodeWithText("Check automatically").assertExists()
+        compose.onNodeWithText("Changelog for " + BuildConfig.VERSION_NAME).performClick()
+        compose.mainClock.advanceTimeBy(600)
+        compose.onNodeWithText("Hide release notes").assertExists()
     }
     @Test @Config(qualifiers = COVER) fun watchCover() { playing(); show("watch_cover") }
     @Test @Config(qualifiers = FOLD) fun watchFold() { playing(); show("watch_fold") }

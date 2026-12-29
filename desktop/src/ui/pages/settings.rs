@@ -19,6 +19,7 @@ enum Section {
     Downloads,
     Notifications,
     Data,
+    Updates,
     About,
 }
 
@@ -45,17 +46,18 @@ pub fn open_tools(window: &mut Window, cx: &mut App) {
 
 const SECTIONS: &[(Section, &str, &str)] = &[
     (Section::General, "General", "general"),
+    (Section::Updates, "Check for updates", "updates"),
+    (Section::Notifications, "Notifications", "bells"),
     (Section::Player, "Player", "player"),
     (Section::Premium, "Premium features", "favorites"),
     (Section::Tweaks, "Tweaks", "gestures"),
     (Section::SponsorBlock, "SponsorBlock & DeArrow", "sponsorblock"),
     (Section::Content, "Content filters", "content"),
     (Section::Subscriptions, "Subscriptions", "subscriptions"),
+    (Section::Downloads, "Downloads", "downloads"),
+    (Section::Data, "Import / export", "backup"),
     (Section::Privacy, "Privacy", "privacy"),
     (Section::Network, "Backend & network", "network"),
-    (Section::Downloads, "Downloads", "downloads"),
-    (Section::Notifications, "Notifications", "bells"),
-    (Section::Data, "Import / export", "backup"),
     (Section::About, "About", "about"),
 ];
 
@@ -1682,8 +1684,56 @@ impl SettingsPage {
             )
     }
 
-    fn about(&self, cx: &mut Context<Self>) -> Div {
+    fn select_section(&mut self, section: Section, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.search.read(cx).value().is_empty() {
+            self.search.update(cx, |input, cx| input.set_value("", window, cx));
+        }
+        self.section = section;
+        self.scroll.set_offset(Default::default());
+        cx.notify();
+    }
+
+    fn updates(&self, cx: &mut Context<Self>) -> Div {
         let s = store::settings_snapshot();
+        card(cx)
+            .child(row("Installed version", env!("CARGO_PKG_VERSION"), div(), cx))
+            .child({
+                use crate::updater::Status;
+                // read, not `default_global`: that counts as a change, and every
+                // observer re-rendering this redrew the window on every frame
+                let status = cx.try_global::<crate::updater::Updates>().map(|u| u.status.clone()).unwrap_or(Status::Idle);
+                let text = match &status {
+                    Status::Idle => t("Updates come from the 1-play repository on GitHub").to_string(),
+                    Status::Checking => t("Checking…").to_string(),
+                    Status::UpToDate => t("You have the latest version").to_string(),
+                    Status::Available(r) => tf!("{0} is available", r.name),
+                    Status::Downloading(_, f) => tf!("Downloading… {0}%", format_args!("{:.0}", f * 100.0)),
+                    Status::Ready(_) => t("Downloaded and checked. Restart when it suits you.").to_string(),
+                    Status::Installing(_) => t("Installing…").to_string(),
+                    Status::Error(e) => tf!("Could not check: {0}", e),
+                };
+                let btn = match &status {
+                    Status::Available(_) | Status::Downloading(..) | Status::Ready(_) | Status::Installing(_) => pill("upd-show", Some("download"), "Update", cx).on_click(|_, window, cx| crate::ui::app::open_dialog(crate::ui::app::Dialog::Update, window, cx)),
+                    _ => pill("upd-check", Some("refresh-cw"), "Check for updates", cx).on_click(|_, _, cx| crate::updater::check_now(true, cx)),
+                };
+                row("Updates", &text, btn, cx)
+            })
+            .child(row("Check for updates at startup", "", switch("upd-auto", s.check_updates, |s, v| s.check_updates = v, cx), cx))
+            .child(row("Download updates in the background", "Download new versions automatically. You choose when to install.", switch("upd-fetch", s.fetch_updates, |s, v| s.fetch_updates = v, cx), cx))
+            .child(row("Delete downloaded installer after update", "Frees disk space once the update finishes installing", switch("upd-del", s.delete_installer_after_update, |s, v| s.delete_installer_after_update = v, cx), cx))
+            .child(row("What’s new", "Changelog for the installed version", pill("show-notes", None, if self.show_changes { "Hide" } else { "View" }, cx)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.show_changes = !this.show_changes;
+                    cx.notify();
+                })), cx))
+            .when(self.show_changes, |d| d.child(div().p_3().rounded_xl().bg(pal(cx).well()).text_sm()
+                .child("Check for updates now has its own Settings page. Swipe across the top controls on a touchpad to switch panels. Start Cast over LAN in General and scan the code in your Android player. Language, region and Restricted mode now refresh recommendations. History avoids repeated loads at the end of the list.")))
+            .child(row("Releases", "Changelog and downloads on GitHub", pill("upd-page", Some("external-link"), "Open", cx).on_click(|_, _, _| {
+                crate::ui::open_outside(crate::updater::RELEASES_PAGE);
+            }), cx))
+    }
+
+    fn about(&self, cx: &mut Context<Self>) -> Div {
         let mpv = crate::player::mpv::available();
         card(cx)
             .child(div().flex().flex_col().items_center().gap_2().p_4()
@@ -1691,13 +1741,10 @@ impl SettingsPage {
                 .child(crate::ui::wordmark(cx).text_2xl())
                 .child(crate::ui::premium_badge(cx))
                 .child(div().text_sm().text_color(pal(cx).text2).child(tf!("Version {0}", env!("CARGO_PKG_VERSION")))))
-            .child(row("What’s new", "Changelog for the installed version", pill("show-notes", None, if self.show_changes { "Hide" } else { "View" }, cx)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.show_changes = !this.show_changes;
-                    cx.notify();
+            .child(row("Updates and release notes", "Check for a new version or read the changelog",
+                pill("about-updates", Some("refresh-cw"), "Open", cx).on_click(cx.listener(|this, _, window, cx| {
+                    this.select_section(Section::Updates, window, cx);
                 })), cx))
-            .when(self.show_changes, |d| d.child(div().p_3().rounded_xl().bg(pal(cx).well()).text_sm()
-                .child("Swipe across the top controls on a touchpad to switch panels. Start Cast over LAN in General and scan the code in your Android player. Language, region and Restricted mode now refresh recommendations. History avoids repeated loads at the end of the list.")))
             .child(row("A new home for YouTube", "BBM-Tube is now 1-play",
                 pill("welcome-again", None, "Welcome", cx).on_click(|_, window, cx| {
                     window.defer(cx, |window, cx| crate::ui::app::open_dialog(crate::ui::app::Dialog::Welcome, window, cx));
@@ -1732,30 +1779,6 @@ impl SettingsPage {
             })
             .child(row("Video engine", if mpv { "libmpv" } else if cfg!(windows) { "libmpv-2.dll not found" } else { "libmpv not found (install the libmpv package)" }, div(), cx))
             .child(row("yt-dlp", self.ytdlp_version.as_deref().unwrap_or("not installed"), div(), cx))
-            .child({
-                use crate::updater::Status;
-                // read, not `default_global`: that counts as a change, and every
-                // observer re-rendering this redrew the window on every frame
-                let status = cx.try_global::<crate::updater::Updates>().map(|u| u.status.clone()).unwrap_or(Status::Idle);
-                let text = match &status {
-                    Status::Idle => t("Updates come from the 1-play repository on GitHub").to_string(),
-                    Status::Checking => t("Checking…").to_string(),
-                    Status::UpToDate => t("You have the latest version").to_string(),
-                    Status::Available(r) => tf!("{0} is available", r.name),
-                    Status::Downloading(_, f) => tf!("Downloading… {0}%", format_args!("{:.0}", f * 100.0)),
-                    Status::Ready(_) => t("Downloaded and checked. Restart when it suits you.").to_string(),
-                    Status::Installing(_) => t("Installing…").to_string(),
-                    Status::Error(e) => tf!("Could not check: {0}", e),
-                };
-                let btn = match &status {
-                    Status::Available(_) | Status::Downloading(..) | Status::Ready(_) | Status::Installing(_) => pill("upd-show", Some("download"), "Update", cx).on_click(|_, window, cx| crate::ui::app::open_dialog(crate::ui::app::Dialog::Update, window, cx)),
-                    _ => pill("upd-check", Some("refresh-cw"), "Check for updates", cx).on_click(|_, _, cx| crate::updater::check_now(true, cx)),
-                };
-                row("Updates", &text, btn, cx)
-            })
-            .child(row("Check for updates at startup", "", switch("upd-auto", s.check_updates, |s, v| s.check_updates = v, cx), cx))
-            .child(row("Download updates in the background", "A new version comes by itself, also after 1-play is closed. It is only installed when you say so", switch("upd-fetch", s.fetch_updates, |s, v| s.fetch_updates = v, cx), cx))
-            .child(row("Delete downloaded installer after update", "Frees disk space once the update finishes installing", switch("upd-del", s.delete_installer_after_update, |s, v| s.delete_installer_after_update = v, cx), cx))
             .child(row("Based on Stream Tube Desktop", "By Avaneesh Inamdar and contributors, under the MIT licence", pill("about-base", Some("external-link"), "Open", cx).on_click(|_, _, _| {
                 crate::ui::open_outside("https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop");
             }), cx))
@@ -1765,10 +1788,6 @@ impl SettingsPage {
                     toast(cx, t("Report copied"));
                 }
             }), cx)))
-            .child(row("Releases", "Changelog and downloads on GitHub", pill("upd-page", Some("external-link"), "Open", cx).on_click(|_, _, _| {
-                crate::ui::open_outside(crate::updater::RELEASES_PAGE);
-            }), cx))
-
     }
 }
 
@@ -1859,10 +1878,12 @@ impl Render for SettingsPage {
         for (sec, name, ic) in SECTIONS {
             if !narrow {
                 let group = match sec {
-                    Section::General => Some("App and playback"),
+                    Section::General => Some("App"),
+                    Section::Player => Some("Playback and video tools"),
                     Section::Content => Some("Your feed"),
-                    Section::Privacy => Some("Privacy and services"),
-                    Section::Data => Some("Data and updates"),
+                    Section::Downloads => Some("Downloads and data"),
+                    Section::Privacy => Some("Privacy and network"),
+                    Section::About => Some("Support"),
                     _ => None,
                 };
                 if let Some(label) = group {
@@ -1892,9 +1913,8 @@ impl Render for SettingsPage {
                     .child(div().flex().items_center().justify_center().flex_none().rounded(px(7.)).size(rems(1.625))
                         .child(icon(liquid::line_icon(ic)).size_4().text_color(if active { white() } else { p.text })))
                     .child(div().min_w_0().truncate().child(t(name).to_string()))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.section = sec;
-                        cx.notify();
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.select_section(sec, window, cx);
                     })),
             );
         }
@@ -1914,6 +1934,7 @@ impl Render for SettingsPage {
             Section::Downloads => this.downloads(cx),
             Section::Notifications => this.notifications(cx),
             Section::Data => this.data(cx),
+            Section::Updates => this.updates(cx),
             Section::About => this.about(cx),
         };
         if !query.is_empty() {
@@ -1939,21 +1960,7 @@ impl Render for SettingsPage {
                 ),
             );
         }
-        let content = match self.section {
-            Section::General => self.general(cx),
-            Section::Player => self.player(cx),
-            Section::Premium => self.premium(cx),
-            Section::Tweaks => self.tweaks(cx),
-            Section::SponsorBlock => self.sponsorblock(cx),
-            Section::Content => self.content(cx),
-            Section::Subscriptions => self.subscriptions(cx),
-            Section::Privacy => self.privacy(cx),
-            Section::Network => self.network(cx),
-            Section::Downloads => self.downloads(cx),
-            Section::Notifications => self.notifications(cx),
-            Section::Data => self.data(cx),
-            Section::About => self.about(cx),
-        };
+        let content = render_section(self, self.section, cx);
         let (title, art) = SECTIONS.iter().find(|s| s.0 == self.section).map(|s| (t(s.1), s.2)).unwrap_or(("", "settings"));
         page_scroll("settings-scroll", &self.scroll).child(
             split().child(nav).child(

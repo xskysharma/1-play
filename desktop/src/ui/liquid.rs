@@ -391,6 +391,7 @@ pub fn line_icon(name: &str) -> &'static str {
         "privacy" => "shield",
         "network" => "globe",
         "bells" => "bell",
+        "updates" => "refresh-cw",
         "backup" => "arrow-left-right",
         "about" => "info",
         _ => "flame",
@@ -540,7 +541,7 @@ mod tests {
     #[test]
     fn every_place_has_its_line_icon() {
         use gpui_kit::AssetSource;
-        for name in ["home", "shorts", "subscriptions", "library", "history", "playlists", "later", "favorites", "liked", "downloads", "music", "gaming", "news", "sports", "live", "fashion", "learning", "settings", "general", "player", "gestures", "sponsorblock", "content", "privacy", "network", "bells", "backup", "about", "other"] {
+        for name in ["home", "shorts", "subscriptions", "library", "history", "playlists", "later", "favorites", "liked", "downloads", "music", "gaming", "news", "sports", "live", "fashion", "learning", "settings", "general", "player", "gestures", "sponsorblock", "content", "privacy", "network", "bells", "backup", "updates", "about", "other"] {
             let path = format!("icons/{}.svg", line_icon(name));
             assert!(crate::assets::Assets.load(&path).ok().flatten().is_some(), "{path}");
         }

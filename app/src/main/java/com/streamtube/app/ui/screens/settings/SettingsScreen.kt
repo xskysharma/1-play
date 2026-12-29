@@ -180,7 +180,8 @@ private fun settingsCategories(context: Context) = phoneCategories(context).let 
 }
 
 private fun phoneCategories(context: Context) = listOf(
-    SettingsCategory("about", context.getString(R.string.settings_category_about), context.getString(R.string.settings_category_about_summary), Icons.Outlined.Info),
+    SettingsCategory("updates", "Check for updates", "Version ${BuildConfig.VERSION_NAME} · Release notes and automatic updates", Icons.Outlined.Refresh),
+    SettingsCategory("about", context.getString(R.string.settings_category_about), "Developer, diagnostics and credits", Icons.Outlined.Info),
     SettingsCategory("general", context.getString(R.string.settings_category_general), context.getString(R.string.settings_category_general_summary), Icons.Outlined.Palette),
     SettingsCategory("content", context.getString(R.string.settings_category_content), context.getString(R.string.settings_category_content_summary), Icons.Outlined.Visibility),
     SettingsCategory("player", context.getString(R.string.settings_category_player), context.getString(R.string.settings_category_player_summary), Icons.Outlined.PlayCircle),
@@ -276,7 +277,8 @@ fun categoryItems(key: String, s: AppSettings, env: SettingsEnv): List<PrefItem>
     "network" -> networkItems(s, env)
     "engine" -> engineItems(s, env)
     "bells" -> noticeItems(s, env)
-    "about" -> aboutItems(s, env)
+    "updates" -> updateItems(s, env)
+    "about" -> aboutItems(env)
     else -> emptyList()
 }
 
@@ -745,8 +747,9 @@ private fun ConnectionRow(s: AppSettings) {
     )
 }
 
-private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
-    PrefItem.Custom("1-play", "version") { AboutHeader() },
+private fun updateItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
+    PrefItem.Group("Installed version · ${BuildConfig.VERSION_NAME}"),
+    PrefItem.Custom("Check for updates", "app version install download software update") { UpdateRow(e) },
     PrefItem.Custom("What’s new", "changelog release notes updates") {
         var expanded by rememberSaveable(BuildConfig.VERSION_NAME) { mutableStateOf(false) }
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -754,7 +757,7 @@ private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
                 Text(if (expanded) "Hide release notes" else "Changelog for " + BuildConfig.VERSION_NAME)
             }
             if (expanded) {
-                Text("• Frosted navigation stays consistent in every theme. Swipe the top controls to select one.\n• Updated language handling and a second rating check for Restricted mode.\n• Cast a video over local Wi-Fi from the player.\n• Fullscreen Stretch shortcut and larger TV comments.",
+                Text("• Swipe across the bottom bar and release to switch tabs.\n• Tap the speed number on phones and tablets or choose Customize controls in the player.\n• Check for updates now has its own Settings page.\n• Updated language handling and a second rating check for Restricted mode.\n• Cast a video over local Wi-Fi from the player.\n• Fullscreen Stretch shortcut and larger TV comments.",
                     style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { e.actions.openUrl("https://github.com/xskysharma/1-play/releases") }) {
                     Text("All releases")
@@ -762,13 +765,20 @@ private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
             }
         }
     },
-    PrefItem.Custom("Follow on X", "github twitter xskysharma contact developer Aakash Sharma") { FollowRow(e) },
-    PrefItem.Custom("App updates", "version new check") { UpdateRow(e) },
-    PrefItem.Toggle("Check for app updates", "Looks when you open the app and twice a day, and asks before installing", "Only when you check by hand", s.checkUpdates) { e.set(K.checkUpdates, it) },
+    PrefItem.Group("Automatic updates"),
+    PrefItem.Toggle("Check automatically", "Looks when you open the app and twice a day, and asks before installing", "Only when you check by hand", s.checkUpdates) { e.set(K.checkUpdates, it) },
     PrefItem.Choice(
         "Download new versions", listOf("Ask me first", "By themselves on Wi-Fi", "By themselves on any network"), listOf("ask", "wifi", "any").indexOf(s.updateFetch).coerceAtLeast(0),
         description = "The download runs in the background. Installing always waits for your tap.", enabled = s.checkUpdates, icon = com.streamtube.app.ui.icons.AppIcons.Download,
     ) { e.set(K.updateFetch, listOf("ask", "wifi", "any")[it]) },
+)
+
+private fun aboutItems(e: SettingsEnv): List<PrefItem> = listOf(
+    PrefItem.Custom("1-play", "version") { AboutHeader() },
+    PrefItem.Action("Updates and release notes", "View this version’s changes and check for a newer release", Icons.Outlined.Refresh) {
+        e.actions.openSettings("updates")
+    },
+    PrefItem.Custom("Follow on X", "github twitter xskysharma contact developer Aakash Sharma") { FollowRow(e) },
     PrefItem.Action("Share a crash or freeze report", "What the app was doing the last time it closed or stopped answering. Only you see it until you share it", Icons.Outlined.BugReport) {
         e.scope.launch {
             val report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -882,7 +892,7 @@ private fun UpdateRow(e: SettingsEnv) {
     val text = com.streamtube.app.ui.screens.notices.updateLine(state)
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("App updates", style = MaterialTheme.typography.bodyLarge)
+            Text("1-play ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyLarge)
             Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
@@ -899,14 +909,9 @@ private fun noticeItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = buildL
     // A TV has no shade: there the list inside the app is what counts.
     if (!tv) add(PrefItem.Custom("Notifications on this device", "permission allow blocked") { com.streamtube.app.ui.screens.notices.PermissionRow() })
     add(PrefItem.Action("Open the notification centre", "Everything 1-play told you, in one list", Icons.AutoMirrored.Outlined.ArrowForward) { e.actions.openNotices() })
-    add(PrefItem.Group("Background updates"))
-    add(PrefItem.Custom("App update progress", "update version resume install") { UpdateRow(e) })
-    add(PrefItem.Choice(
-        "Download new versions", listOf("Ask me first", "Wi-Fi only", "Any network"),
-        listOf("ask", "wifi", "any").indexOf(s.updateFetch).coerceAtLeast(0),
-        description = "Keep browsing during downloads. Installation always waits for you.",
-        enabled = s.checkUpdates, icon = com.streamtube.app.ui.icons.AppIcons.Download,
-    ) { e.set(K.updateFetch, listOf("ask", "wifi", "any")[it]) })
+    add(PrefItem.Action("App updates", "Check for a new version or change automatic downloads", Icons.Outlined.Refresh) {
+        e.actions.openSettings("updates")
+    })
     if (!tv) {
         for ((channel, label) in listOf(
             com.streamtube.app.data.notices.Notices.PROGRESS to "Download progress",
@@ -1283,17 +1288,19 @@ private fun CategoryPage(cat: SettingsCategory, s: AppSettings, env: SettingsEnv
 
 /** Which categories share a card in the list. */
 private val CATEGORY_CARDS = listOf(
+    listOf("updates"),
     listOf("general", "content"),
     listOf("player", "gestures", "captions", "shorts"),
-    listOf("downloads", "engine", "bells"),
-    listOf("sponsorblock", "ryd", "dearrow"),
+    listOf("downloads", "bells"),
+    listOf("sponsorblock", "ryd", "dearrow", "engine"),
     listOf("privacy", "backup", "network"),
 )
 
 private fun sectionTitle(key: String) = when (key) {
-    "general" -> "Appearance and content"
-    "player" -> "Watching"
-    "downloads" -> "Downloads and alerts"
+    "updates" -> "App updates"
+    "general" -> "Appearance and feed"
+    "player" -> "Playback and controls"
+    "downloads" -> "Downloads and notifications"
     "sponsorblock" -> "Video tools"
     else -> "Privacy and data"
 }
