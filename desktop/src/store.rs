@@ -12,6 +12,56 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 pub mod undo;
 
+/// Optional controls can move without allowing a layout to hide playback,
+/// volume, seeking, settings or the way out of fullscreen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayerControl { Next, Jump, Autoplay, Captions, Speed, Picture, Link, Pip, Theater, Fill }
+impl PlayerControl {
+    pub const ALL: [Self; 10] = [Self::Next, Self::Speed, Self::Captions, Self::Jump, Self::Autoplay, Self::Picture, Self::Link, Self::Pip, Self::Theater, Self::Fill];
+    pub fn key(self) -> &'static str { match self {
+        Self::Next => "next", Self::Jump => "jump", Self::Autoplay => "autoplay", Self::Captions => "captions", Self::Speed => "speed", Self::Picture => "picture", Self::Link => "link", Self::Pip => "pip", Self::Theater => "theater", Self::Fill => "fill",
+    } }
+    pub fn label(self) -> &'static str { match self {
+        Self::Next => "Next", Self::Jump => "Jump ahead", Self::Autoplay => "Autoplay", Self::Captions => "Subtitles/CC", Self::Speed => "Playback speed", Self::Picture => "Picture", Self::Link => "Copy link at current time", Self::Pip => "Picture-in-picture", Self::Theater => "Theater mode", Self::Fill => "Fill the window",
+    } }
+    pub fn icon(self) -> &'static str { match self {
+        Self::Next => "skip-forward", Self::Jump => "fast-forward", Self::Autoplay => "play", Self::Captions => "cc-outline", Self::Speed => "gauge", Self::Picture => "contrast", Self::Link => "link", Self::Pip => "picture-in-picture", Self::Theater => "rectangle-horizontal", Self::Fill => "expand",
+    } }
+}
+
+impl Settings {
+    /// Unknown or duplicate saved keys never create duplicate controls. Newly
+    /// added controls append to the end without disturbing existing choices.
+    pub fn ordered_player_controls(&self) -> Vec<PlayerControl> {
+        let mut result = Vec::new();
+        for c in self.player_control_order.iter().filter_map(|k| PlayerControl::ALL.into_iter().find(|c| c.key() == k.as_str())).chain(PlayerControl::ALL) {
+            if !result.contains(&c) { result.push(c); }
+        }
+        result
+    }
+    pub fn shows_player_control(&self, c: PlayerControl) -> bool {
+        match c { PlayerControl::Speed => self.speed_button, PlayerControl::Picture => self.picture_button, _ => !self.hidden_player_controls.iter().any(|k| k == c.key()) }
+    }
+    pub fn set_player_control(&mut self, c: PlayerControl, on: bool) {
+        match c { PlayerControl::Speed => self.speed_button = on, PlayerControl::Picture => self.picture_button = on, _ => {
+            self.hidden_player_controls.retain(|k| k != c.key());
+            if !on { self.hidden_player_controls.push(c.key().into()); }
+        } }
+    }
+    pub fn move_player_control(&mut self, c: PlayerControl, direction: isize) {
+        // Next is anchored next to Play; all controls in the right strip can move.
+        let mut ordered: Vec<_> = self.ordered_player_controls().into_iter().filter(|c| *c != PlayerControl::Next).collect();
+        if let Some(at) = ordered.iter().position(|item| *item == c) {
+            let to = at.saturating_add_signed(direction).min(ordered.len() - 1);
+            ordered.swap(at, to);
+            self.player_control_order = ordered.into_iter().map(|c| c.key().into()).collect();
+        }
+    }
+    pub fn reset_player_controls(&mut self) {
+        self.player_control_order.clear(); self.hidden_player_controls.clear(); self.speed_button = true; self.picture_button = false;
+    }
+}
+
 /// Interface scale (1.0 = 100%): smallest, largest, step and default.
 pub const UI_SCALE_MIN: f32 = 0.5;
 pub const UI_SCALE_MAX: f32 = 1.5;
@@ -356,6 +406,10 @@ pub struct Settings {
     pub picture_adjust: [i32; 4],
     /// the speed button on the player bar
     pub speed_button: bool,
+    #[serde(default)]
+    pub player_control_order: Vec<String>,
+    #[serde(default)]
+    pub hidden_player_controls: Vec<String>,
     /// the Picture button on the player bar
     pub picture_button: bool,
     /// turn loud videos down to YouTube's static loudness reference
@@ -527,7 +581,9 @@ impl Default for Settings {
             read_ahead: false,
             picture_preset: "normal".into(),
             picture_adjust: [0; 4],
-            speed_button: false,
+            speed_button: true,
+            player_control_order: Vec::new(),
+            hidden_player_controls: Vec::new(),
             picture_button: false,
             normalize_volume: false,
             always_show_tab_bar: false,
@@ -2409,6 +2465,28 @@ mod settings_tests {
     }
 
     use super::*;
+
+    #[test]
+    fn player_control_layout_keeps_legacy_switches_and_unique_order() {
+        let fresh = Settings::default();
+        assert!(fresh.shows_player_control(PlayerControl::Speed));
+        let mut s = settings_from_value(serde_json::json!({"speed_button":false,"picture_button":true}));
+        assert!(!s.shows_player_control(PlayerControl::Speed));
+        assert!(s.shows_player_control(PlayerControl::Picture));
+        s.player_control_order = vec!["speed".into(), "unknown".into(), "speed".into(), "link".into()];
+        let order = s.ordered_player_controls();
+        assert_eq!(order.len(), PlayerControl::ALL.len());
+        assert_eq!(order[0], PlayerControl::Speed);
+        s.set_player_control(PlayerControl::Captions, false);
+        assert!(!s.shows_player_control(PlayerControl::Captions));
+        s.move_player_control(PlayerControl::Link, -1);
+        assert_eq!(s.ordered_player_controls()[0], PlayerControl::Link);
+        s.reset_player_controls();
+        assert_eq!(s.ordered_player_controls(), PlayerControl::ALL);
+        assert!(s.shows_player_control(PlayerControl::Speed));
+        assert!(s.shows_player_control(PlayerControl::Captions));
+        assert!(!s.shows_player_control(PlayerControl::Picture));
+    }
 
     #[test]
     fn navigation_glass_is_independent_and_migrates_old_settings() {

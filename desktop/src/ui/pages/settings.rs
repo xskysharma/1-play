@@ -1028,7 +1028,7 @@ impl SettingsPage {
             .child(row("Remember speed across videos", "", switch("rspeed", s.remember_speed, |s, v| s.remember_speed = v, cx), cx))
             .child(row("Remember speed per channel", "", switch("rsp", s.remember_speed_per_channel, |s, v| s.remember_speed_per_channel = v, cx), cx))
             .child(row("Autoplay next video", "", switch("autoplay", s.autoplay_next, |s, v| s.autoplay_next = v, cx), cx))
-            .child(row("Speed button on the player", "Shows the speed on the player bar; scroll over it to change, click for normal", switch("speed-btn", s.speed_button, |s, v| s.speed_button = v, cx), cx))
+            .child(row("Speed button on the player", "Shows the current speed; click to choose a speed, or scroll to adjust. More shortcuts: player Settings → Customize player controls", switch("speed-btn", s.speed_button, |s, v| s.speed_button = v, cx), cx))
             .child(row("Picture button on the player", "Brightness and tint, with preset effects", switch("picture-btn", s.picture_button, |s, v| s.picture_button = v, cx), cx))
             .child(row("Resume where you left off", "", switch("resume", s.resume_playback, |s, v| s.resume_playback = v, cx), cx))
             .child(row(
@@ -1728,7 +1728,7 @@ impl SettingsPage {
                     cx.notify();
                 })), cx))
             .when(self.show_changes, |d| d.child(div().p_3().rounded_xl().bg(pal(cx).well()).text_sm()
-                .child("Check for updates now has its own Settings page. Swipe across the top controls on a touchpad to switch panels. Start Cast over LAN in General and scan the code in your Android player. Language, region and Restricted mode now refresh recommendations. History avoids repeated loads at the end of the list.")))
+                .child("Change speed directly on recorded videos. Open Customize player controls in the player menu to hide, reorder or reset shortcuts. Check for updates now has its own Settings page. Swipe across the top controls on a touchpad to switch panels. Start Cast over LAN in General and scan the code in your Android player. Language, region and Restricted mode now refresh recommendations. History avoids repeated loads at the end of the list.")))
             .child(row("Releases", "Changelog and downloads on GitHub", pill("upd-page", Some("external-link"), "Open", cx).on_click(|_, _, _| {
                 crate::ui::open_outside(crate::updater::RELEASES_PAGE);
             }), cx))

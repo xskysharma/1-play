@@ -1,8 +1,9 @@
 package com.streamtube.app.ui.screens.watch
 
 import com.streamtube.app.data.prefs.AppSettings
+import com.streamtube.app.data.prefs.PlayerToolbarOrder
 
-/** Only hidden shortcuts are stored. Play, Settings and exiting full screen are always available. */
+/** Hidden shortcuts and the order within the optional top toolbar are stored. Play, Settings and exiting full screen are always available. */
 internal enum class PlayerShortcut(val key: String, val title: String) {
     Speed("speed", "Playback speed"),
     Quality("quality", "Playing resolution"),
@@ -25,3 +26,6 @@ internal enum class PlayerShortcut(val key: String, val title: String) {
 }
 
 internal fun AppSettings.shows(control: PlayerShortcut) = control.key !in hiddenPlayerControls
+
+internal fun AppSettings.orderedTopShortcuts(): List<PlayerShortcut> =
+    PlayerToolbarOrder.read(playerToolbarOrder).mapNotNull { id -> PlayerShortcut.entries.firstOrNull { it.key == id } }

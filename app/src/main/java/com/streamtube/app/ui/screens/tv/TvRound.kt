@@ -64,7 +64,7 @@ private val PaneRim = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.50f
 
 /** A round glass button; the remote fills it with white light. In a pane its name stands over it, elsewhere beside its sign. */
 @Composable
-fun TvRound(icon: ImageVector?, label: String, modifier: Modifier = Modifier, named: Boolean = false, grows: Boolean = true, on: Boolean = false, size: androidx.compose.ui.unit.Dp = 46.dp, onClick: () -> Unit) {
+fun TvRound(icon: ImageVector?, label: String, modifier: Modifier = Modifier, named: Boolean = false, grows: Boolean = true, on: Boolean = false, size: androidx.compose.ui.unit.Dp = 46.dp, visibleLabel: String = label, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val grow = animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = 0.80f, stiffness = 580f), label = "tvButton")
     val base = if (LocalOverVideo.current) Color.White else androidx.compose.material3.MaterialTheme.colorScheme.onSurface
@@ -83,7 +83,7 @@ fun TvRound(icon: ImageVector?, label: String, modifier: Modifier = Modifier, na
         ) {
             val ink = if (focused) (if (LocalOverVideo.current) Color(0xFF0B0D12) else androidx.compose.material3.MaterialTheme.colorScheme.background) else base
             if (icon != null) Icon(icon, null, Modifier.size(24.dp), tint = ink)
-            if (named) Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = if (icon != null) 8.dp else 4.dp, end = 4.dp))
+            if (named) Text(visibleLabel, color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = if (icon != null) 8.dp else 4.dp, end = 4.dp))
         }
         if ((bare || grows) && focused && !named) TvOverName(label)
     }

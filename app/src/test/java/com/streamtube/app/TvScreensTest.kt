@@ -319,6 +319,106 @@ class TvScreensTest {
         shot("player_next")
     }
 
+    @Test fun optionalPlayerControlsDoNotHideEssentialRemoteActions() {
+        val old = c.settings.current.hiddenPlayerControls
+        runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.hiddenPlayerControls,
+            setOf("speed", "quality", "skip", "captions", "comments", "pip", "more")) }
+        try {
+            playing()
+            flow<PlayerState>("_state").let { it.value = it.value.copy(queue = videos, queueIndex = 0) }
+            show()
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            assertTrue("play/pause is still the first action: ${remoteOn()}", focused("Play") || focused("Pause"))
+            for (label in listOf("Speed ", "Next video", "Comments", "Small window over other apps")) {
+                assertTrue("hidden shortcut: $label", compose.onAllNodes(hasContentDescription(label, substring = true)).fetchSemanticsNodes().isEmpty())
+            }
+            compose.onNode(hasContentDescription("Stop")).assertExists()
+            compose.onNode(hasContentDescription("Home, the video goes on below")).assertExists()
+            compose.onNode(hasContentDescription("Player settings"))
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            settle(800)
+            // Hiding the speed shortcut never removes the speed setting.
+            compose.onNodeWithText("Playback speed").assertExists()
+        } finally { runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.hiddenPlayerControls, old) } }
+    }
+
+    /** Key injection on the focused node also works in a separate Dialog window. */
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    private fun playerPanelKey(label: String, code: Int, next: String = label) {
+        val controls = (hasText(label) or hasText(next)) and androidx.compose.ui.test.hasClickAction() and isFocused()
+        // A direction can change focus on key down. Deliver key up to the
+        // current focused node in the Dialog, not to the covered activity.
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            compose.onNode(controls).performKeyPress(androidx.compose.ui.input.key.KeyEvent(NativeKeyEvent(action, code)))
+        }
+        settle(800)
+    }
+
+    @Test fun customizePlayerControlsWithRemoteAndRestoreDefaults() {
+        val old = c.settings.current.hiddenPlayerControls
+        val oldOrder = c.settings.current.playerToolbarOrder
+        val prefs = com.streamtube.app.data.prefs.K
+        fun focusText(label: String) {
+            compose.onNode(hasText(label) and androidx.compose.ui.test.hasClickAction())
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+            settle(500)
+            compose.onNode(hasText(label) and androidx.compose.ui.test.hasClickAction() and isFocused()).assertExists()
+        }
+        runBlocking {
+            c.settings.set(prefs.hiddenPlayerControls, setOf("skip"))
+            c.settings.set(prefs.playerToolbarOrder, "captions,speed")
+        }
+        try {
+            playing()
+            show()
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            // With Next hidden, Right from Play reaches the essential gear.
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            assertTrue("the gear is reachable: ${remoteOn()}", focused("Quality and settings"))
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            settle(800)
+            focusText("Playback speed")
+            playerPanelKey("Playback speed", KeyEvent.KEYCODE_DPAD_DOWN, "Customize controls")
+            compose.onNode(hasText("Customize controls") and androidx.compose.ui.test.hasClickAction() and isFocused()).assertExists()
+            playerPanelKey("Customize controls", KeyEvent.KEYCODE_DPAD_CENTER)
+            compose.onNodeWithText("Restore default controls").assertExists()
+            focusText("Playback speed")
+            playerPanelKey("Playback speed", KeyEvent.KEYCODE_DPAD_CENTER)
+            compose.waitUntil(5_000) { "speed" in c.settings.current.hiddenPlayerControls }
+            focusText("Restore default controls")
+            playerPanelKey("Restore default controls", KeyEvent.KEYCODE_DPAD_CENTER)
+            compose.waitUntil(5_000) {
+                c.settings.current.hiddenPlayerControls.isEmpty() && c.settings.current.playerToolbarOrder.isEmpty()
+            }
+        } finally {
+            runBlocking {
+                c.settings.set(prefs.hiddenPlayerControls, old)
+                c.settings.set(prefs.playerToolbarOrder, oldOrder)
+            }
+        }
+    }
+
+    @Test fun speedShortcutShowsTheValueAndCyclesWithOk() {
+        val old = c.settings.current.hiddenPlayerControls
+        runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.hiddenPlayerControls, old - "speed") }
+        try {
+            playing()
+            show()
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            val label = hasContentDescription("Speed 1x")
+            compose.onNode(label).assertExists()
+            compose.onNodeWithText("1×").assertExists()
+            compose.onNode(label).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            assertEquals(1.25f, c.player.player.playbackParameters.speed, 0.001f)
+            assertTrue("Speed keeps the remote after cycling: ${remoteOn()}", focused("Speed"))
+        } finally {
+            compose.runOnUiThread { c.player.setSpeed(1f) }
+            runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.hiddenPlayerControls, old) }
+        }
+    }
+
     @Test fun livePlayerOffersCatchUp() {
         playing(live = true)
         show()

@@ -9,6 +9,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Headphones
@@ -45,6 +48,9 @@ import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import com.streamtube.app.ui.components.GlassSheet
 import androidx.compose.material3.Slider
@@ -125,29 +131,61 @@ fun PlayerSettingsSheet(
                 when (p) {
                     Page.Controls -> {
                         Header("Customize controls", isLandscape) { page = Page.Main }
-                        Text("Choose shortcuts for the player. Some appear only in fullscreen or when the video supports them.",
+                        Text("Pick the tools you want, and move top-bar shortcuts up or down. On smaller screens some tools stay in Settings. Play, Settings and exit stay available.",
                             Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        for (tool in PlayerShortcut.entries) {
-                            if (tool == PlayerShortcut.Speed || tool == PlayerShortcut.Skip || tool == PlayerShortcut.Stretch) {
-                                val title = when (tool) {
-                                    PlayerShortcut.Speed -> "Top bar"
-                                    PlayerShortcut.Skip -> "Playback"
-                                    else -> "Fullscreen"
+                        val television = com.streamtube.app.ui.LocalTelevision.current
+                        val top = settings.orderedTopShortcuts().let { tools ->
+                            if (television) tools.filter { it == PlayerShortcut.Speed || it == PlayerShortcut.Captions } else tools
+                        }
+                        val groups = if (television) listOf(
+                            "Top bar · arrangement" to top,
+                            "Playback and other shortcuts" to listOf(PlayerShortcut.Quality, PlayerShortcut.Skip, PlayerShortcut.Comments, PlayerShortcut.Pip, PlayerShortcut.More),
+                        ) else listOf(
+                            "Top bar · arrangement" to top,
+                            "Top bar · fixed positions" to listOf(PlayerShortcut.Pip, PlayerShortcut.Quality),
+                            "Playback" to listOf(PlayerShortcut.Skip, PlayerShortcut.Seek),
+                            "Fullscreen" to PlayerShortcut.entries.filter { it.ordinal >= PlayerShortcut.Stretch.ordinal },
+                        )
+                        for ((title, tools) in groups) {
+                            Text(title, Modifier.padding(start = 20.dp, top = 14.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmall)
+                            Surface(
+                                modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth(),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
+                                shape = RoundedCornerShape(20.dp),
+                            ) {
+                                Column(Modifier.padding(vertical = 4.dp)) {
+                                    for ((index, tool) in tools.withIndex()) {
+                                        val visible = settings.shows(tool)
+                                        // Put ordering buttons on a second row on narrow foldable covers.
+                                        val reorder = tools === top
+                                        val move: (Int) -> Unit = { delta ->
+                                            container.scope.launch { container.settings.movePlayerToolbarControl(tool.key, delta, top.map { it.key }) }
+                                        }
+                                        Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Row(
+                                                    Modifier.weight(1f).toggleable(value = visible, role = androidx.compose.ui.semantics.Role.Switch) { checked ->
+                                                        container.scope.launch { container.settings.showPlayerControl(tool.key, checked) }
+                                                    }.heightIn(min = 52.dp).padding(start = 10.dp, end = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Text(tool.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                                    Switch(checked = visible, onCheckedChange = null)
+                                                }
+                                                if (reorder && cfg.screenWidthDp >= 340) ToolbarMoveButtons(tool, index, tools.lastIndex, move)
+                                            }
+                                            if (reorder && cfg.screenWidthDp < 340) {
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                                    ToolbarMoveButtons(tool, index, tools.lastIndex, move)
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
-                                Text(title, Modifier.padding(start = 20.dp, top = 12.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmall)
-                            }
-                            val enabled = settings.shows(tool)
-                            val toggle: (Boolean) -> Unit = { visible ->
-                                container.scope.launch { container.settings.showPlayerControl(tool.key, visible) }
-                            }
-                            Row(Modifier.fillMaxWidth().toggleable(value = enabled, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = toggle)
-                                .padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(tool.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                                Switch(checked = enabled, onCheckedChange = null, modifier = Modifier.height(48.dp))
                             }
                         }
-                        TextButton(onClick = { set(K.hiddenPlayerControls, emptySet()) }, modifier = Modifier.padding(horizontal = 12.dp)) {
+                        TextButton(onClick = { container.scope.launch { container.settings.resetPlayerControls() } }, modifier = Modifier.padding(horizontal = 12.dp)) {
                             Text("Restore default controls")
                         }
                     }
@@ -161,9 +199,7 @@ fun PlayerSettingsSheet(
                             MenuRow(Icons.Outlined.Cast, "Cast to 1-play", "TV or desktop", isLandscape) { page = Page.Cast }
                         if (!state.audioOnly && state.qualities.isNotEmpty()) MenuRow(Icons.Outlined.Tune, "Quality", state.qualitySummary, isLandscape) { page = Page.Quality }
                         if (state.current?.isLive != true) MenuRow(Icons.Outlined.Speed, "Playback speed", if (state.speed == 1f) "Normal" else Format.speed(state.speed), isLandscape) { page = Page.Speed }
-                        if (!com.streamtube.app.ui.LocalTelevision.current) {
-                            MenuRow(Icons.Outlined.Tune, "Customize controls", "", isLandscape) { page = Page.Controls }
-                        }
+                        MenuRow(Icons.Outlined.Tune, "Customize controls", "Show, hide & arrange", isLandscape) { page = Page.Controls }
                         MenuRow(Icons.Outlined.ClosedCaption, "Captions", state.captions.firstOrNull { it.id == state.selectedCaption }?.label ?: if (state.captions.isEmpty()) "Unavailable" else "Off", isLandscape) {
                             if (state.captions.isNotEmpty()) page = Page.Captions
                         }
@@ -318,6 +354,16 @@ private fun Header(title: String, compact: Boolean = false, onBack: () -> Unit) 
         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
         Spacer(Modifier.width(20.dp))
         Text(title, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun ToolbarMoveButtons(tool: PlayerShortcut, index: Int, lastIndex: Int, move: (Int) -> Unit) {
+    IconButton(onClick = { move(-1) }, enabled = index > 0) {
+        Icon(Icons.Outlined.ArrowUpward, "Move ${tool.title} earlier")
+    }
+    IconButton(onClick = { move(1) }, enabled = index < lastIndex) {
+        Icon(Icons.Outlined.ArrowDownward, "Move ${tool.title} later")
     }
 }
 

@@ -2,7 +2,7 @@ name: 1-play release checks
 on:
   workflow_dispatch:
   push:
-    branches: [fix/ota-banner-303, main, oneplay-300, release-215, v2.0.11, v2.0.12, v2.0.13, premium-cross-device-ui]
+    branches: [fix/ota-banner-303, main, oneplay-300, release-215, v2.0.11, v2.0.12, v2.0.13, premium-cross-device-ui, customizable-player-controls]
     paths: ["app/**", "gradle/**", "*.kts", ".github/workflows/production.yml"]
 permissions:
   contents: read
@@ -64,8 +64,8 @@ jobs:
             ./gradlew --no-daemon --max-workers=2 :app:prepareRobolectricDependencies && break
             if [ "$delay" = 90 ]; then exit 1; fi
           done
-          ./gradlew --no-daemon --max-workers=2 :app:testPhoneDebugUnitTest --tests '*Release105Test' --tests '*AdaptiveTest' --tests '*WidgetsTest' --tests '*LiveRewindTest' --tests '*AppUpdaterTest' --tests '*ShortsDeckTest' --tests '*WindowSizeTest' --tests '*FloatingResizeTest' --tests '*TimeToSpareTest' --tests '*NavigationStyleTest' --tests '*FeedCardStyleTest' --tests '*RefreshMotionTest' --tests '*ContentLocaleTest' --tests '*NoticesTest'
-          ./gradlew --no-daemon --max-workers=2 :app:testTvDebugUnitTest --tests '*TelevisionTest' --tests '*TvScreensTest' --tests '*AppUpdaterTest' --tests '*NoticesTest' --tests '*NavigationStyleTest' --tests '*FeedCardStyleTest' --tests '*RefreshMotionTest' --tests '*ContentLocaleTest'
+          ./gradlew --no-daemon --max-workers=2 :app:testPhoneDebugUnitTest --tests '*Release105Test' --tests '*AdaptiveTest' --tests '*WidgetsTest' --tests '*LiveRewindTest' --tests '*AppUpdaterTest' --tests '*ShortsDeckTest' --tests '*WindowSizeTest' --tests '*FloatingResizeTest' --tests '*TimeToSpareTest' --tests '*NavigationStyleTest' --tests '*FeedCardStyleTest' --tests '*RefreshMotionTest' --tests '*ContentLocaleTest' --tests '*NoticesTest' --tests '*PlayerToolbarOrderTest' --tests '*ScreenSizesTest.watchShortcuts' --tests '*ScreenSizesTest.narrowPlayerKeepsDirectSpeedAndSettings'
+          ./gradlew --no-daemon --max-workers=2 :app:testTvDebugUnitTest --tests '*TelevisionTest' --tests '*TvScreensTest' --tests '*AppUpdaterTest' --tests '*NoticesTest' --tests '*NavigationStyleTest' --tests '*FeedCardStyleTest' --tests '*RefreshMotionTest' --tests '*ContentLocaleTest' --tests '*PlayerToolbarOrderTest'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

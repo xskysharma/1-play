@@ -15,6 +15,8 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
@@ -329,40 +331,78 @@ class ScreenSizesTest {
     @Test @Config(qualifiers = "w874dp-h402dp-land-420dpi") fun watchShortcuts() {
         val key = com.streamtube.app.data.prefs.K.hiddenPlayerControls
         val original = c.settings.current.hiddenPlayerControls
+        val orderKey = com.streamtube.app.data.prefs.K.playerToolbarOrder
+        val originalOrder = c.settings.current.playerToolbarOrder
         try {
-            runBlocking { c.settings.set(key, emptySet()) }
+            runBlocking { c.settings.resetPlayerControls() }
             playing(audioOnly = false)
             show("shortcuts")
+            fun settlePanel() {
+                settle(300)
+                compose.mainClock.advanceTimeBy(1_200)
+                settle(500)
+            }
+            // show() freezes the clock for screenshots. Real scroll actions need frames.
+            fun SemanticsNodeInteraction.scrollAndTap() {
+                val auto = compose.mainClock.autoAdvance
+                try {
+                    compose.mainClock.autoAdvance = true
+                    performScrollTo().assertIsDisplayed().assertHasClickAction().performClick()
+                } finally {
+                    compose.mainClock.autoAdvance = auto
+                }
+            }
             compose.onNodeWithContentDescription("Playback speed").assertIsDisplayed().performClick()
-            compose.mainClock.advanceTimeBy(1_200)
-            settle(500)
+            settlePanel()
             compose.onNodeWithText("Normal").assertExists()
             compose.onNodeWithText("Playback speed").performClick()
-            compose.mainClock.advanceTimeBy(1_200)
-            settle(500)
-            compose.onNodeWithText("Customize controls").performScrollTo().performClick()
-            compose.mainClock.advanceTimeBy(1_200)
-            settle(500)
+            settlePanel()
+            compose.onNodeWithText("Customize controls").scrollAndTap()
+            settlePanel()
             shotTop("customize")
+            compose.onNodeWithContentDescription("Move Playback speed earlier").scrollAndTap()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                settle(100)
+                c.settings.current.playerToolbarOrder.contains("speed,headphones")
+            }
             val speedSwitch = androidx.compose.ui.test.hasText("Playback speed") and androidx.compose.ui.test.isToggleable()
-            compose.onNode(speedSwitch).performScrollTo().performClick()
+            compose.onNode(speedSwitch).scrollAndTap()
             compose.waitUntil(timeoutMillis = 5_000) {
                 settle(100)
                 "speed" in c.settings.current.hiddenPlayerControls &&
                     compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Playback speed")).fetchSemanticsNodes().isEmpty()
             }
             compose.onNodeWithContentDescription("Playback speed").assertDoesNotExist()
-            compose.mainClock.autoAdvance = true
-            try {
-                compose.onNodeWithText("Restore default controls").performScrollTo().performClick()
-            } finally { compose.mainClock.autoAdvance = false }
+            compose.onNodeWithText("Restore default controls").scrollAndTap()
             compose.waitUntil(timeoutMillis = 5_000) {
                 settle(100)
-                c.settings.current.hiddenPlayerControls.isEmpty() &&
+                c.settings.current.hiddenPlayerControls.isEmpty() && c.settings.current.playerToolbarOrder.isEmpty() &&
                     compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Playback speed")).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithContentDescription("Playback speed").assertExists()
-        } finally { runBlocking { c.settings.set(key, original) } }
+        } finally { runBlocking { c.settings.set(key, original); c.settings.set(orderKey, originalOrder) } }
+    }
+    @Test @Config(qualifiers = "w230dp-h450dp-port-night-xxhdpi") fun narrowPlayerKeepsDirectSpeedAndSettings() {
+        val key = com.streamtube.app.data.prefs.K.hiddenPlayerControls
+        val orderKey = com.streamtube.app.data.prefs.K.playerToolbarOrder
+        val original = c.settings.current.hiddenPlayerControls
+        val originalOrder = c.settings.current.playerToolbarOrder
+        try {
+            runBlocking { c.settings.resetPlayerControls() }
+            playing(audioOnly = false)
+            show("watch_narrow")
+            compose.onNodeWithContentDescription("Playback speed").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Settings").assertIsDisplayed().assertHasClickAction()
+            runBlocking {
+                c.settings.set(key, com.streamtube.app.ui.screens.watch.PlayerShortcut.entries.map { it.key }.toSet())
+            }
+            compose.waitUntil(timeoutMillis = 5_000) {
+                settle(100)
+                compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Playback speed")).fetchSemanticsNodes().isEmpty()
+            }
+            compose.onNodeWithContentDescription("Settings").assertIsDisplayed().assertHasClickAction()
+            compose.onNodeWithContentDescription("Play").assertIsDisplayed().assertHasClickAction()
+        } finally { runBlocking { c.settings.set(key, original); c.settings.set(orderKey, originalOrder) } }
     }
     @Test @Config(qualifiers = PHONE) fun updatesHaveTheirOwnPage() {
         show("updates_home", tap = "Settings")

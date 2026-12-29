@@ -168,6 +168,7 @@ data class AppSettings(
     /** Player: videos start zoomed to fill the screen in fullscreen. */
     val stretchFullscreen: Boolean = false,
     val hiddenPlayerControls: Set<String> = emptySet(),
+    val playerToolbarOrder: String = "",
     val zoomToFill: Boolean = false,
     /** Music always plays at 1x, whatever the default or channel speed. */
     val musicNormalSpeed: Boolean = true,
@@ -354,6 +355,7 @@ object K {
     val proxyPort = intPreferencesKey("proxy_port")
     val stretchFullscreen = booleanPreferencesKey("stretch_fullscreen")
     val hiddenPlayerControls = stringSetPreferencesKey("hidden_player_controls")
+    val playerToolbarOrder = stringPreferencesKey("player_toolbar_order")
     val zoomToFill = booleanPreferencesKey("zoom_to_fill")
     val musicNormalSpeed = booleanPreferencesKey("music_normal_speed")
     val skipSilence = booleanPreferencesKey("skip_silence")
@@ -524,6 +526,7 @@ fun Preferences.toSettings(): AppSettings {
         proxyPort = this[K.proxyPort] ?: d.proxyPort,
         stretchFullscreen = this[K.stretchFullscreen] ?: d.stretchFullscreen,
         hiddenPlayerControls = this[K.hiddenPlayerControls] ?: d.hiddenPlayerControls,
+        playerToolbarOrder = this[K.playerToolbarOrder] ?: d.playerToolbarOrder,
         zoomToFill = this[K.zoomToFill] ?: d.zoomToFill,
         musicNormalSpeed = this[K.musicNormalSpeed] ?: d.musicNormalSpeed,
         skipSilence = this[K.skipSilence] ?: d.skipSilence,
@@ -605,6 +608,19 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         store.edit { prefs ->
             val hidden = prefs[K.hiddenPlayerControls].orEmpty()
             prefs[K.hiddenPlayerControls] = if (visible) hidden - id else hidden + id
+        }
+    }
+
+    suspend fun movePlayerToolbarControl(id: String, delta: Int, within: List<String> = PlayerToolbarOrder.defaults) {
+        store.edit { prefs ->
+            prefs[K.playerToolbarOrder] = PlayerToolbarOrder.move(prefs[K.playerToolbarOrder].orEmpty(), id, delta, within)
+        }
+    }
+
+    suspend fun resetPlayerControls() {
+        store.edit { prefs ->
+            prefs.remove(K.hiddenPlayerControls)
+            prefs.remove(K.playerToolbarOrder)
         }
     }
 
