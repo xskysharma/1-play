@@ -10,7 +10,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.NativeKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -24,6 +26,7 @@ import com.streamtube.app.data.db.HistoryEntry
 import com.streamtube.app.data.model.Chapter
 import com.streamtube.app.data.model.VideoDetails
 import com.streamtube.app.data.model.VideoItem
+import com.streamtube.app.data.net.NetworkOptions
 import com.streamtube.app.player.PlayerState
 import com.streamtube.app.player.Progress
 import com.streamtube.app.ui.ActivityHooks
@@ -60,7 +63,18 @@ private const val TV = "w960dp-h540dp-land-television-night-xhdpi-nokeys-dpad"
 class TvScreensTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val c get() = ApplicationProvider.getApplicationContext<StreamTubeApp>().container
-    @org.junit.Before fun warmUp() = warmUpNativeGraphics()
+    @org.junit.Before fun warmUp() {
+        warmUpNativeGraphics()
+        // A real recommendation can take focus before the seeded history row arrives.
+        // Keep fixture-driven remote tests offline unless recording live screens.
+        if (System.getProperty("streamtube.liveScreens") != "true") {
+            NetworkOptions.use(c.settings.current.copy(
+                proxyType = "http", proxyHost = "127.0.0.1", proxyPort = 1, proxyOnlyBlocked = false,
+            ))
+        }
+    }
+
+    @org.junit.After fun restoreNetwork() = NetworkOptions.use(c.settings.current)
 
     private val hooks = object : ActivityHooks {
         override val isInPictureInPicture = false
@@ -416,10 +430,26 @@ class TvScreensTest {
     /** Badges and streams say how sharp a video is; a title never does. */
     @Test fun qualityUnderTheThumbnails() {
         com.streamtube.app.data.innertube.QualityBadges.scan("""{"videoRenderer":{"videoId":"${videos[0].id}","badges":[{"metadataBadgeRenderer":{"label":"4K"}}]}}{"videoRenderer":{"videoId":"${videos[1].id}","badges":[{"metadataBadgeRenderer":{"label":"8K"}}]}}{"videoRenderer":{"videoId":"xxxxxxxxxxx","title":"In 4K"}}""")
-        runBlocking { videos.forEachIndexed { i, v -> c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis() - i * 1000, positionMs = 90_000)) } }
-        show(); settle(1_000)
+        assertEquals(0, com.streamtube.app.data.innertube.QualityBadges.of("xxxxxxxxxxx"))
+        // Keep both fixtures at the front even if the first database write is slow.
+        val now = System.currentTimeMillis()
+        runBlocking {
+            videos.forEachIndexed { i, v ->
+                c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, now - i * 1000L, positionMs = 90_000))
+            }
+        }
+        show()
+        // Match the badge to its own channel so the big preview cannot satisfy the check.
+        // QualityTag clears child text semantics and exposes its own content description.
+        for ((i, name) in listOf("4K", "8K").withIndex()) {
+            val cardBadge = hasContentDescription("Quality $name") and hasAnySibling(hasText(videos[i].channelName))
+            compose.waitUntil(timeoutMillis = 5_000) {
+                settle(100)
+                compose.onAllNodes(cardBadge, useUnmergedTree = true).fetchSemanticsNodes(false).isNotEmpty()
+            }
+            compose.onNode(cardBadge, useUnmergedTree = true).assertExists()
+        }
         shot("quality")
-        for (name in listOf("4K", "8K")) assertTrue(name, compose.onAllNodes(androidx.compose.ui.test.hasText(name)).fetchSemanticsNodes(false).isNotEmpty() || compose.onAllNodes(androidx.compose.ui.test.hasText(name), useUnmergedTree = true).fetchSemanticsNodes(false).isNotEmpty())
     }
 
     private fun load(title: String, status: String, progress: Float, at: Long = System.currentTimeMillis(), v: VideoItem = videos[2]) = com.streamtube.app.data.db.DownloadEntity(
