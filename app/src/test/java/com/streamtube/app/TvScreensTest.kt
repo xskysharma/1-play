@@ -215,6 +215,36 @@ class TvScreensTest {
         assertFalse(compose.activity.isFinishing)
     }
 
+    /** Moving through the top menu follows its visual order and never selects a page
+     * merely because the remote crossed it. Hidden Shorts is skipped. */
+    @Test fun topMenuRemoteFollowsVisibleOrder() {
+        runBlocking {
+            c.settings.set(com.streamtube.app.data.prefs.K.tvMenu, "top")
+            c.settings.set(com.streamtube.app.data.prefs.K.hideShortsNavButton, true)
+        }
+        try {
+            seedContinueWatching()
+            show()
+            compose.onNode(hasContentDescription("Home") and androidx.compose.ui.test.hasClickAction())
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+            settle(400)
+            assertTrue("starts on Home: ${remoteOn()}", focused("Home"))
+            for (place in listOf("Subscriptions", "Library", "History", "Notifications", "Settings", "Downloads")) {
+                press(KeyEvent.KEYCODE_DPAD_RIGHT)
+                assertTrue("Right reaches $place: ${remoteOn()}", focused(place))
+            }
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            assertTrue("Right at the edge stays on Downloads: ${remoteOn()}", focused("Downloads"))
+            for (place in listOf("Settings", "Notifications", "History", "Library", "Subscriptions", "Home")) {
+                press(KeyEvent.KEYCODE_DPAD_LEFT)
+                assertTrue("Left reaches $place: ${remoteOn()}", focused(place))
+            }
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            assertFalse("Down returns to the page: ${remoteOn()}", focused("Home"))
+            assertTrue("focus remains visible", remoteOn().isNotEmpty())
+        } finally { runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.hideShortsNavButton, false) } }
+    }
+
     @Test fun menuAtTheSide() {
         runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.tvMenu, "side"); videos.forEachIndexed { i, v -> c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis() - i * 1000, positionMs = 90_000)) } }
         try {
