@@ -19,9 +19,19 @@ jobs:
       R: repos/xskysharma/1-play
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Verify both desktop build archives and record the installer hashes
+        with:
+          persist-credentials: false
+          sparse-checkout: release-files
+      - name: Verify packages and signed manifest and stage only in the 3.0.10 draft
         run: |
           set -euo pipefail
+          test "$(gh api "$R/releases/latest" --jq .tag_name)" = v3.0.9
+          test "$(gh api "$R/commits/release/soft-310" --jq .sha)" = "$SOURCE"
+          validate_draft() {
+            gh api "$R/releases/501489358" | jq -e --arg sha "$SOURCE" '
+              .draft and .tag_name=="v3.0.10" and .target_commitish==$sha and ((.assets|length)==8 or (.assets|length)==10)'
+          }
+          validate_draft
           fetch() {
             local run="$1" id="$2" name="$3" archive="$4" hash="$5"
             gh api "$R/actions/runs/$run" | jq -e --arg sha "$SOURCE" '
@@ -46,12 +56,29 @@ jobs:
           test "$(dpkg-deb -f dist/*.deb Version)" = 3.0.10
           file dist/*.exe | grep -F 'PE32'
           file dist/*.AppImage | grep -F 'ELF'
-          (cd dist && export LC_ALL=C && sha256sum 1-play* > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
-          test "$(wc -l < dist/SHA256SUMS.txt)" = 5
-          mkdir -p transfer
-          cp dist/SHA256SUMS.txt transfer/desktop.sha
-          git config user.name github-actions[bot]
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f transfer/desktop.sha
-          git commit -m "Record verified checksums for combined 3.0.10 desktop packages"
-          git push origin HEAD:refs/heads/publish/soft-310-5b7b007
+          cat release-files/phone-* > dist/1-play-3.0.10.apk
+          cat release-files/tv-* > dist/1-play-Android-TV-3.0.10.apk
+          cp release-files/{1-play-release.pem,SHA256SUMS.txt,SHA256SUMS.txt.sig} dist/
+          openssl x509 -in dist/1-play-release.pem -outform DER | sha256sum | grep -F ffa386eedfb46e2431ec1b3be727c57a66ee3ecbf636c5b4039051adb5edb5ba
+          openssl x509 -in dist/1-play-release.pem -pubkey -noout > pub.pem
+          openssl dgst -sha256 -verify pub.pem -signature dist/SHA256SUMS.txt.sig dist/SHA256SUMS.txt
+          (cd dist && test "$(wc -l <SHA256SUMS.txt)" = 7 && sha256sum -c SHA256SUMS.txt)
+          sdk=$(ls -d "$ANDROID_HOME"/build-tools/*|sort -V|tail -1)
+          for apk in dist/*.apk;do
+            pkg=app.bbmtube.player
+            if [[ "$apk" == *Android-TV* ]];then pkg=app.bbmtube.tv; fi
+            "$sdk/apksigner" verify --print-certs "$apk" |grep -F 'certificate SHA-256 digest: ffa386eedfb46e2431ec1b3be727c57a66ee3ecbf636c5b4039051adb5edb5ba'
+            "$sdk/zipalign" -c -P 16 4 "$apk"
+            "$sdk/aapt2" dump badging "$apk" >badging
+            grep -F "package: name='$pkg' versionCode='310' versionName='3.0.10'" badging
+            grep -E "^application-label:'1-play( Android TV)?'" badging
+          done
+          validate_draft
+          gh release upload v3.0.10 dist/* --clobber
+          gh api "$R/releases/501489358" > verified.json
+          python3 - <<'PY'
+          import json,hashlib,pathlib
+          r=json.load(open('verified.json'))
+          assert r['draft'] and len(r['assets'])==10
+          assert {f.name:'sha256:'+hashlib.file_digest(f.open('rb'),'sha256').hexdigest() for f in pathlib.Path('dist').iterdir()}=={a['name']:a['digest'] for a in r['assets'] if a['state']=='uploaded'}
+          PY
