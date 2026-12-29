@@ -298,15 +298,23 @@ fun RefreshBox(
 ) {
     val state = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
     val settle = androidx.compose.animation.core.animateFloatAsState(
-        if (refreshing) 1f else 0f, androidx.compose.animation.core.spring(0.64f, 380f), label = "refresh"
+        if (refreshing) 1f else 0f, androidx.compose.animation.core.spring(0.56f, 420f), label = "refresh"
     )
+    // On Android 8+ this reflects the device's animator scale / animation
+    // accessibility preference. The native indicator itself is unchanged.
+    val animate = android.animation.ValueAnimator.areAnimatorsEnabled()
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(
         isRefreshing = refreshing, onRefresh = onRefresh, modifier = modifier, state = state,
         indicator = {
             androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
                 state = state, isRefreshing = refreshing,
                 modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = topInset)
-                    .graphicsLayer { scaleX = 1f + settle.value * 0.13f; scaleY = scaleX; translationY = settle.value * 8.dp.toPx() },
+                    .graphicsLayer {
+                        val motion = refreshMotion(state.distanceFraction, settle.value, animate)
+                        scaleX = motion.scale
+                        scaleY = motion.scale
+                        translationY = motion.drop.dp.toPx()
+                    },
                 containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh,
                 color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
             )

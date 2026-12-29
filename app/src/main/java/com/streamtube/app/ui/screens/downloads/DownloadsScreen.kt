@@ -1,6 +1,6 @@
 package com.streamtube.app.ui.screens.downloads
 
-import com.streamtube.app.ui.components.smoked
+import com.streamtube.app.ui.components.navigationSurface
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusRestorer
 import com.streamtube.app.ui.showChooser
@@ -234,8 +234,8 @@ fun DownloadsScreen() {
                     }
                 }
                 else -> BackTopBar("Downloads") {
-                    if (!all.isNullOrEmpty()) IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, "Search downloads") }
-                    IconButton(onClick = { addLink = true }, modifier = Modifier.smoked(RoundedCornerShape(16.dp))) { Icon(Icons.Rounded.AddLink, "Download from a link", tint = Color.White) }
+                    if (!all.isNullOrEmpty()) RoundAction(Icons.Rounded.Search, "Search downloads", { searching = true }, navigation = true)
+                    RoundAction(Icons.Rounded.AddLink, "Download from a link", { addLink = true }, navigation = true)
                 }
             }
         }
@@ -246,7 +246,7 @@ fun DownloadsScreen() {
             Box(Modifier.fillMaxWidth().padding(top = if (com.streamtube.app.ui.LocalTelevision.current) 0.dp else 18.dp), contentAlignment = Alignment.Center) {
                 if (all.isEmpty()) Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(68.dp).clip(RoundedCornerShape(19.dp))
-                        .smoked(RoundedCornerShape(19.dp)),
+                        .navigationSurface(RoundedCornerShape(19.dp), LocalSettings.current.glassTheme),
                         contentAlignment = Alignment.Center) {
                         Icon(com.streamtube.app.ui.icons.AppIcons.Download, null, Modifier.size(36.dp), tint = Color.White)
                     }
@@ -438,7 +438,9 @@ private fun StorageCard(all: List<DownloadEntity>, speeds: List<Long>) {
             Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = pickFolder).heightIn(min = 44.dp).padding(horizontal = if (com.streamtube.app.ui.LocalTelevision.current) 12.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(Modifier.size(32.dp).navigationSurface(RoundedCornerShape(11.dp), s.glassTheme), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp), tint = Color.White)
+            }
             Text(place, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
             Text("Change", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         }
@@ -510,7 +512,7 @@ private fun FilterStrip(chosen: DownloadFilter, counts: List<Int>, pick: (Downlo
 private fun SortButton(sort: DownloadSort, onSort: (DownloadSort) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort: ${sort.label}") }
+        RoundAction(Icons.AutoMirrored.Rounded.Sort, "Sort: ${sort.label}", { open = true })
         GlassMenu(open, { open = false }) {
             DownloadSort.entries.forEach { o ->
                 DropdownMenuItem(
@@ -603,9 +605,11 @@ private fun ActiveCard(d: DownloadEntity, pace: Pace?, modifier: Modifier, onPau
 }
 
 @Composable
-private fun RoundAction(icon: ImageVector, desc: String, onClick: () -> Unit, quiet: Boolean = false) = IconButton(onClick = onClick) {
-    Box(Modifier.size(36.dp).clip(CircleShape).background(if (quiet) Color.Transparent else MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-        Icon(icon, desc, Modifier.size(20.dp), tint = if (quiet) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
+private fun RoundAction(icon: ImageVector, desc: String, onClick: () -> Unit, quiet: Boolean = false, navigation: Boolean = false) = IconButton(onClick = onClick) {
+    // Keep the full IconButton hit target; only the inset, graphite face is drawn.
+    val glass = if (navigation) LocalSettings.current.glassBar else LocalSettings.current.glassTheme
+    Box(Modifier.size(36.dp).clip(CircleShape).then(if (quiet) Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)) else Modifier.navigationSurface(CircleShape, glass)), contentAlignment = Alignment.Center) {
+        Icon(icon, desc, Modifier.size(20.dp), tint = if (quiet) MaterialTheme.colorScheme.onSurfaceVariant else Color.White)
     }
 }
 
@@ -630,7 +634,7 @@ private fun DoneCard(
     var menu by remember { mutableStateOf(false) }
     // The remote can't reach the small button at the end of the row: holding OK opens what it opens.
     val tv = com.streamtube.app.ui.LocalTelevision.current
-    val back by animateColorAsState(if (picked) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent, label = "pickedColour")
+    val back by animateColorAsState(if (picked) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainer, label = "pickedColour")
     Row(
         modifier.fillMaxWidth().clip(CardShape).background(back).then(if (picked) Modifier.faceted(CardShape, true) else Modifier).combinedClickable(onClick = onOpen, onLongClick = { if (tv && !selecting) menu = true else onPick() }, onLongClickLabel = if (tv) "More" else "Select").padding(start = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -647,7 +651,7 @@ private fun DoneCard(
             Text(statusText(d), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (selecting) Spacer(Modifier.width(12.dp)) else Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More", Modifier.size(20.dp)) }
+            RoundAction(Icons.Filled.MoreVert, "More", { menu = true }, quiet = true)
             GlassMenu(menu, { menu = false }) {
                 DropdownMenuItem({ Text("Play") }, { menu = false; onOpen() }, leadingIcon = { Icon(Icons.Outlined.PlayArrow, null) })
                 DropdownMenuItem({ Text("Open with…") }, { menu = false; onOpenExternally() }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null) })

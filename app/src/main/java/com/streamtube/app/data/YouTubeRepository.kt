@@ -77,9 +77,23 @@ class YouTubeRepository {
     }
     private val channelAvatarCache = ConcurrentHashMap<String, String>()
 
-    fun setLocale(language: String, country: String) {
-        val loc = if (language.isBlank()) Localization.DEFAULT else Localization.fromLocalizationCode(language).orElse(Localization.DEFAULT)
-        NewPipe.setupLocalization(loc, if (country.isBlank()) ContentCountry.DEFAULT else ContentCountry(country))
+    fun setLocale(language: String, country: String, restricted: Boolean = com.streamtube.app.data.innertube.InnerTube.restricted) {
+        val lang = language.ifBlank { java.util.Locale.getDefault().language.ifBlank { "en" } }
+        val region = country.ifBlank { java.util.Locale.getDefault().country.ifBlank { "US" } }
+        val loc = Localization.fromLocalizationCode(lang).orElse(Localization.DEFAULT)
+        val api = com.streamtube.app.data.innertube.InnerTube
+        val localeState = com.streamtube.app.data.innertube.contentLocaleState
+        val before = localeState.current
+        // Keep existing content preference setters; the independent NewPipe/cache epoch
+        // evicts old results without changing the legacy account request implementation.
+        NewPipe.setupLocalization(loc, ContentCountry(region))
+        api.language = lang
+        api.region = region
+        api.restricted = restricted
+        localeState.update(lang, region, restricted)
+        if (localeState.current !== before) {
+            synchronized(detailsCache) { detailsCache.clear() }
+        }
     }
 
     suspend fun search(query: String, filter: SearchFilter): PagedResult<ContentItem> = io {
@@ -110,8 +124,8 @@ class YouTubeRepository {
         PagedResult(more.items.mapNotNull(::mapItem), more.nextPage)
     }
 
-    private fun contentKey(id: String) = with(com.streamtube.app.data.innertube.InnerTube) {
-        "$language/$region/$restricted/$id"
+    private fun contentKey(id: String) = with(com.streamtube.app.data.innertube.contentLocaleState.current) {
+        "$language/$region/$restricted/$revision/$id"
     }
 
     fun cachedDetails(id: String): VideoDetails? = synchronized(detailsCache) {
@@ -139,6 +153,7 @@ class YouTubeRepository {
     private val reading = HashMap<String, kotlinx.coroutines.Deferred<VideoDetails>>()
 
     private suspend fun read(id: String, key: String): VideoDetails {
+        val locale = com.streamtube.app.data.innertube.contentLocaleState.current
         return io {
             val info = StreamInfo.getInfo(yt, "https://www.youtube.com/watch?v=$id")
             if (com.streamtube.app.data.innertube.InnerTube.restricted && info.ageLimit >= 18)
@@ -151,7 +166,10 @@ class YouTubeRepository {
                 }
             } else null
             (if (dash != null) mapped.copy(dashUrl = dash) else mapped).also { d ->
-                synchronized(detailsCache) { detailsCache[key] = System.currentTimeMillis() to d }
+                synchronized(detailsCache) {
+                    if (com.streamtube.app.data.innertube.contentLocaleState.current === locale && key == contentKey(id))
+                        detailsCache[key] = System.currentTimeMillis() to d
+                }
                 d.channelAvatar?.let { channelAvatarCache[d.channelUrl] = it }
             }
         }
@@ -437,7 +455,15 @@ class YouTubeRepository {
 
     private fun epoch(d: DateWrapper?): Long? = runCatching { d?.instant?.toEpochMilli() }.getOrNull()
 
-    private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
+    private suspend fun <T> io(block: suspend () -> T): T {
+        val state = com.streamtube.app.data.innertube.contentLocaleState
+        val locale = state.current
+        return withContext(Dispatchers.IO) {
+            val result = block()
+            if (state.current !== locale) throw java.io.IOException("Content region or language changed; refresh again")
+            result
+        }
+    }
 
     companion object {
         /** Picks the smallest image at least [target] px wide, or the largest one. */

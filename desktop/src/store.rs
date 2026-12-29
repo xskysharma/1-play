@@ -157,6 +157,8 @@ pub struct Settings {
     pub app_language: AppLanguage,
     pub accent: u32,
     pub glass_theme: bool,
+    /// Independent graphite glass for navigation and the top-right controls.
+    pub navigation_glass: bool,
     /// how much shows through the glass: "clear", "balanced" or "solid"
     pub glass_look: String,
     /// hides counts, badges and the dot on the bell
@@ -435,6 +437,7 @@ impl Default for Settings {
             app_language: AppLanguage::default(),
             accent: 0xff0033,
             glass_theme: true,
+            navigation_glass: true,
             glass_look: "balanced".into(),
             focus_mode: false,
             reduce_motion: false,
@@ -750,6 +753,8 @@ pub fn settings_snapshot() -> Arc<Settings> {
     settings_lock().read().clone()
 }
 
+static CONTENT_REVISION: AtomicU64 = AtomicU64::new(0);
+
 static HISTORY_RECORDING_REVISION: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn bump_history_recording_revision() {
@@ -775,6 +780,9 @@ pub fn update_settings(f: impl FnOnce(&mut Settings)) {
         let mut current = settings_lock().write();
         if current.history_enabled != s.history_enabled {
             HISTORY_RECORDING_REVISION.fetch_add(1, Ordering::Relaxed);
+        }
+        if current.language != s.language || current.region != s.region || current.restricted_mode != s.restricted_mode {
+            CONTENT_REVISION.fetch_add(1, Ordering::Relaxed);
         }
         *current = Arc::new(s);
     }
@@ -1364,6 +1372,12 @@ pub fn content_key() -> (String, String, bool) {
     (s.language.clone(), s.region.clone(), s.restricted_mode)
 }
 
+/// Captures locale and revision together, including A -> B -> A transitions.
+pub fn content_stamp() -> ((String, String, bool), u64) {
+    let s = settings_lock().read();
+    ((s.language.clone(), s.region.clone(), s.restricted_mode), CONTENT_REVISION.load(Ordering::Relaxed))
+}
+
 pub fn feed_cache_get(channel_id: &str) -> Option<(Vec<VideoItem>, i64)> {
     let conn = reader();
     conn.query_row(
@@ -1380,9 +1394,12 @@ pub fn feed_cache_get(channel_id: &str) -> Option<(Vec<VideoItem>, i64)> {
     })
 }
 
-pub fn feed_cache_put(channel_id: &str, videos: &[VideoItem]) {
-    if let Ok(j) = serde_json::to_string(&(content_key(), videos)) {
-        let _ = db().lock().execute(
+pub fn feed_cache_put(channel_id: &str, videos: &[VideoItem], stamp: &((String, String, bool), u64)) {
+    if &content_stamp() != stamp { return; }
+    if let Ok(j) = serde_json::to_string(&(&stamp.0, videos)) {
+        let conn = db().lock();
+        if &content_stamp() != stamp { return; }
+        let _ = conn.execute(
             "INSERT INTO feed_cache VALUES (?1, ?2, ?3) ON CONFLICT(channel_id) DO UPDATE SET json=excluded.json, fetched_at=excluded.fetched_at",
             params![channel_id, j, crate::api::json::now()],
         );
@@ -1392,6 +1409,7 @@ pub fn feed_cache_put(channel_id: &str, videos: &[VideoItem]) {
 /// Puts new videos on top of a channel's saved list. When that list was read stays as it was, so the
 /// feed is still refreshed in full when it is due.
 pub fn feed_cache_add(channel_id: &str, videos: &[VideoItem]) {
+    let stamp = content_stamp();
     let (mut list, at) = feed_cache_get(channel_id).unwrap_or_default();
     let known: std::collections::HashSet<String> = list.iter().map(|v| v.id.clone()).collect();
     let fresh: Vec<VideoItem> = videos.iter().filter(|v| !known.contains(&v.id)).cloned().collect();
@@ -1399,8 +1417,10 @@ pub fn feed_cache_add(channel_id: &str, videos: &[VideoItem]) {
         return;
     }
     list.splice(0..0, fresh);
-    if let Ok(j) = serde_json::to_string(&(content_key(), &list)) {
-        let _ = db().lock().execute(
+    if let Ok(j) = serde_json::to_string(&(&stamp.0, &list)) {
+        let conn = db().lock();
+        if content_stamp() != stamp { return; }
+        let _ = conn.execute(
             "INSERT INTO feed_cache VALUES (?1, ?2, ?3) ON CONFLICT(channel_id) DO UPDATE SET json=excluded.json",
             params![channel_id, j, at],
         );
@@ -2389,6 +2409,16 @@ mod settings_tests {
     }
 
     use super::*;
+
+    #[test]
+    fn navigation_glass_is_independent_and_migrates_old_settings() {
+        let old = settings_from_value(serde_json::json!({"glass_theme": false}));
+        assert!(!old.glass_theme && old.navigation_glass);
+        let solid = settings_from_value(serde_json::json!({"glass_theme": true, "navigation_glass": false}));
+        assert!(solid.glass_theme && !solid.navigation_glass);
+        let restored = settings_from_value(serde_json::to_value(solid).unwrap());
+        assert!(restored.glass_theme && !restored.navigation_glass);
+    }
 
     #[test]
     fn blocked_words_can_be_patterns() {

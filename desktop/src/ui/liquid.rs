@@ -414,6 +414,40 @@ pub fn smoked<E: Styled>(d: E) -> E {
         .border_1().border_color(white().opacity(0.24))
 }
 
+fn navigation_body(glass: bool) -> [Hsla; 2] {
+    if glass {
+        [Hsla::from(rgb(0x27272d)).opacity(0.86), Hsla::from(rgb(0x09090c)).opacity(0.94)]
+    } else {
+        [Hsla::from(rgb(0x141419)); 2]
+    }
+}
+
+/// Neutral graphite navigation chrome is intentionally independent of the page palette.
+pub fn navigation_chrome<E: Styled>(d: E, glass: bool) -> E {
+    let d = d.rounded_full().border_1();
+    let [top, bottom] = navigation_body(glass);
+    d.bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(bottom, 1.)))
+        .border_color(white().opacity(if glass { 0.32 } else { 0.18 }))
+}
+
+/// White monochrome controls remain readable in both page themes.
+pub fn navigation_button(id: impl Into<ElementId>, name: &str) -> Stateful<Div> {
+    div().id(id.into()).flex().flex_none().items_center().justify_center()
+        .size_10().rounded_full().cursor_pointer().text_color(white())
+        .hover(|s| s.bg(white().opacity(0.12)))
+        .active(|s| s.bg(white().opacity(0.20)))
+        .child(icon(name).text_color(white()))
+}
+
+/// Independent rounded-square control over the page, with a constant-contrast material.
+pub fn navigation_squircle(id: impl Into<ElementId>, name: &str, glass: bool) -> Stateful<Div> {
+    navigation_chrome(div().id(id.into()).flex().flex_none().items_center().justify_center()
+        .size(rems(3.)).cursor_pointer().text_color(white()), glass)
+        .rounded(rems(1.0))
+        .hover(|s| s.opacity(0.93)).active(|s| s.opacity(0.86))
+        .child(icon(name).size(rems(1.55)).text_color(white()))
+}
+
 pub fn glass_tile(name: &str, size: f32, _cx: &App) -> Div {
     smoked(div().flex().flex_none().items_center().justify_center().size(rems(size)))
         .child(icon(name).size(rems(size * 0.49)).text_color(white()))
@@ -481,6 +515,19 @@ mod tests {
                         s.glass_look = look.into();
                     }
                     f(&Pal::from_settings(dark, &s), format!("dark {dark}, {look}, {accent:06x}"));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn navigation_is_legible_on_both_page_themes() {
+        for glass in [true, false] {
+            for behind in [white(), black(), rgb(0x808080).into()] {
+                for stop in navigation_body(glass) {
+                    let ground = over(stop, behind);
+                    let active = over(white().opacity(0.24), ground);
+                    assert!(contrast(white(), active) >= 4.5, "navigation glass={glass}: {}", contrast(white(), active));
                 }
             }
         }

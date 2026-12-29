@@ -69,29 +69,30 @@ pub fn current_version() -> &'static str {
 
 /// (major, minor, patch, stage, stage number). A plain release ranks above any
 /// alpha / beta / rc of the same number.
-fn parse_version(v: &str) -> (u64, u64, u64, u32, u64) {
-    let v = v.trim().trim_start_matches(['v', 'V']);
+fn parse_version(v: &str) -> Option<(u64, u64, u64, u32, u64)> {
+    let v = v.strip_prefix(['v', 'V']).unwrap_or(v);
     let (core, pre) = v.split_once('-').unwrap_or((v, ""));
-    let mut n = core.split('.').map(|p| p.parse::<u64>().unwrap_or(0));
-    let (a, b, c) = (n.next().unwrap_or(0), n.next().unwrap_or(0), n.next().unwrap_or(0));
-    let pre = pre.to_ascii_lowercase();
-    let stage = if pre.is_empty() {
-        9
-    } else if pre.starts_with("rc") {
-        3
-    } else if pre.starts_with("beta") {
-        2
-    } else if pre.starts_with("alpha") {
-        1
-    } else {
-        0
+    let mut n = core.split('.');
+    let number = |p: &str| {
+        (!p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())).then(|| p.parse::<u64>().ok()).flatten()
     };
-    let num = pre.chars().filter(|c| c.is_ascii_digit()).collect::<String>().parse().unwrap_or(0);
-    (a, b, c, stage, num)
+    let (a, b, c) = (number(n.next()?)?, number(n.next()?)?, number(n.next()?)?);
+    if n.next().is_some() { return None; }
+    let (stage, num) = if pre.is_empty() {
+        if v.contains('-') { return None; }
+        (9, 0)
+    } else {
+        let pre = pre.to_ascii_lowercase();
+        let (stage, suffix) = [(3, "rc"), (2, "beta"), (1, "alpha")].into_iter()
+            .find_map(|(stage, name)| pre.strip_prefix(name).map(|suffix| (stage, suffix)))?;
+        let num = if suffix.is_empty() { 0 } else { number(suffix.strip_prefix('.').unwrap_or(suffix))? };
+        (stage, num)
+    };
+    Some((a, b, c, stage, num))
 }
 
 pub fn is_newer(tag: &str, current: &str) -> bool {
-    parse_version(tag) > parse_version(current)
+    parse_version(tag).zip(parse_version(current)).is_some_and(|(next, current)| next > current)
 }
 
 /// How this copy of the app was installed, which decides how it is replaced.
@@ -145,35 +146,50 @@ pub(crate) fn appimage() -> Option<std::path::PathBuf> {
     (std::env::current_exe().ok()?.starts_with(mount) && file.is_file()).then_some(file)
 }
 
-/// A file is only ever saved under a plain name.
+/// A file is only ever saved under a plain, portable release name.
 fn plain_name(name: &str) -> bool {
-    !name.is_empty() && !name.contains(['/', '\\', ':']) && !name.starts_with('.')
+    !name.is_empty() && name.len() <= 180 && !name.starts_with('.') && !name.ends_with('.')
+        && !name.contains("..") && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
-/// Only files of this project's releases.
-fn from_this_repo(url: &str) -> bool {
-    url.strip_prefix("https://github.com/").and_then(|u| u.strip_prefix(REPO)).and_then(|u| u.strip_prefix("/releases/download/")).is_some_and(|rest| {
-        !rest.contains("..") && !rest.contains(['?', '#', '\\', '%', '@']) && rest.split('/').count() == 2 && rest.split('/').all(|part| !part.is_empty())
-    })
+const MAX_ASSET_SIZE: u64 = 2 << 30;
+const MAX_JOB_SIZE: u64 = 512 * 1024;
+
+fn stable_tag(tag: &str) -> bool {
+    tag.len() <= 64 && parse_version(tag).is_some_and(|(_, _, _, stage, _)| stage == 9)
 }
 
-fn pick_asset(assets: &[Value], kind: Install) -> Option<Asset> {
+/// Bind the asset to the exact repository, release tag and name. HTTPS alone
+/// doesn't prevent a valid checksum/file from another release being paired with this tag.
+fn release_asset_url(tag: &str, name: &str) -> String {
+    format!("https://github.com/{REPO}/releases/download/{tag}/{name}")
+}
+
+fn name_has_version(name: &str, tag: &str) -> bool {
+    let version = tag.strip_prefix(['v', 'V']).unwrap_or(tag);
+    // All current and legacy package names place the version between '-' or '_'
+    // separators. Strip the extension to allow names like 1-play-Setup-3.1.0.exe.
+    name.rsplit_once('.').is_some_and(|(stem, _)| stem.split(['-', '_']).any(|part| {
+        part.strip_prefix(['v', 'V']).unwrap_or(part) == version
+    }))
+}
+
+fn asset_matches_release(tag: &str, asset: &Asset, kind: Install) -> bool {
+    stable_tag(tag) && kind.wants(&asset.name) && plain_name(&asset.name) && name_has_version(&asset.name, tag)
+        && asset.url == release_asset_url(tag, &asset.name)
+        && asset.size > 0 && asset.size < MAX_ASSET_SIZE
+        && asset.sha256.as_deref().is_some_and(|h| h.len() == 64
+            && h.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+}
+
+fn pick_asset(assets: &[Value], tag: &str, kind: Install) -> Option<Asset> {
     assets.iter().find_map(|a| {
-        let name = a.get("name")?.as_str()?;
-        if !kind.wants(name) {
-            return None;
-        }
-        let url = a.get("browser_download_url")?.as_str()?;
-        if !plain_name(name) || !from_this_repo(url) {
-            return None;
-        }
-        let sha256 = a
-            .get("digest")
-            .and_then(Value::as_str)
-            .and_then(|d| d.strip_prefix("sha256:"))
-            .filter(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()))
-            .map(str::to_ascii_lowercase);
-        Some(Asset { name: name.to_string(), url: url.to_string(), size: a.get("size").and_then(Value::as_u64).unwrap_or(0), sha256 })
+        let name = a.get("name")?.as_str()?.to_string();
+        let url = a.get("browser_download_url")?.as_str()?.to_string();
+        let sha256 = a.get("digest").and_then(Value::as_str)
+            .and_then(|d| d.strip_prefix("sha256:")).map(str::to_ascii_lowercase);
+        let asset = Asset { name, url, size: a.get("size").and_then(Value::as_u64)?, sha256 };
+        asset_matches_release(tag, &asset, kind).then_some(asset)
     })
 }
 
@@ -198,28 +214,64 @@ pub(crate) fn file_sha256(path: &std::path::Path) -> Result<String> {
 pub fn check() -> Result<Option<Release>> {
     let v = http::get_json_patiently(&format!("https://api.github.com/repos/{REPO}/releases?per_page=15"))?;
     let list = v.as_array().ok_or_else(|| anyhow!("unexpected reply from GitHub"))?;
-    Ok(newest_release(list, current_version(), Install::current()))
+    let (current, kind) = (current_version(), Install::current());
+    let found = newest_release(list, current, kind);
+    // Don't report "up to date" or choose an older update if the newer published
+    // package exists but doesn't have valid metadata (for example, no digest).
+    let selected = found.as_ref().map_or(current, |r| r.tag.as_str());
+    let malformed = list.iter().any(|r| {
+        let tag = r.get("tag_name").and_then(Value::as_str).unwrap_or_default();
+        let stable = r.get("draft").and_then(Value::as_bool) == Some(false)
+            && r.get("prerelease").and_then(Value::as_bool) == Some(false);
+        stable && stable_tag(tag) && is_newer(tag, selected)
+            && r.get("assets").and_then(Value::as_array).is_some_and(|assets| assets.iter().any(|a| {
+                a.get("name").and_then(Value::as_str).is_some_and(|n| kind.wants(n))
+            }))
+    });
+    anyhow::ensure!(!malformed, "invalid update metadata");
+    Ok(found)
 }
 
 /// The newest release after `current` that has a file for this kind of install.
 fn newest_release(list: &[Value], current: &str, kind: Install) -> Option<Release> {
-    let flag = |r: &Value, k: &str| r.get(k).and_then(Value::as_bool).unwrap_or(false);
+    let published = |r: &Value, k: &str| r.get(k).and_then(Value::as_bool) == Some(false);
     list.iter()
-        .filter(|r| !flag(r, "draft") && !flag(r, "prerelease"))
+        .filter(|r| published(r, "draft") && published(r, "prerelease"))
         .filter_map(|r| {
             let s = |k: &str| r.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
             let tag = s("tag_name");
-            let asset = pick_asset(r.get("assets")?.as_array()?, kind)?;
+            let asset = pick_asset(r.get("assets")?.as_array()?, &tag, kind)?;
             is_newer(&tag, current).then(|| Release {
                 name: Some(s("name")).filter(|n| !n.is_empty()).unwrap_or_else(|| tag.clone()),
-                tag,
+                tag: tag.clone(),
                 notes: s("body"),
-                page: s("html_url"),
+                page: format!("{RELEASES_PAGE}/tag/{tag}"),
                 prerelease: false,
                 asset: Some(asset),
             })
         })
         .max_by_key(|r| parse_version(&r.tag))
+}
+
+/// Re-confirm the exact asset against the live GitHub release before executing it.
+/// Local update metadata and a matching local checksum alone are not a trust anchor.
+fn release_still_published(rel: &Release, current: &str, kind: Install) -> Result<()> {
+    let expected = rel.asset.as_ref().ok_or_else(|| anyhow!("missing release asset"))?;
+    anyhow::ensure!(!rel.prerelease && is_newer(&rel.tag, current) && asset_matches_release(&rel.tag, expected, kind), "invalid update metadata");
+    let fresh = http::get_json_patiently(&format!("https://api.github.com/repos/{REPO}/releases/tags/{}", rel.tag))?;
+    anyhow::ensure!(published_asset_matches(&fresh, rel, expected, current, kind), "update release metadata has changed");
+    Ok(())
+}
+
+fn published_asset_matches(fresh: &Value, rel: &Release, expected: &Asset, current: &str, kind: Install) -> bool {
+    // GitHub explicitly includes these flags. Missing metadata cannot establish trust.
+    fresh.get("draft").and_then(Value::as_bool) == Some(false)
+        && fresh.get("prerelease").and_then(Value::as_bool) == Some(false)
+        && fresh.get("tag_name").and_then(Value::as_str) == Some(rel.tag.as_str())
+        && is_newer(&rel.tag, current)
+        && fresh.get("assets").and_then(Value::as_array).is_some_and(|assets| assets.iter().any(|a| {
+            pick_asset(std::slice::from_ref(a), &rel.tag, kind).as_ref() == Some(expected)
+        }))
 }
 
 fn set_status(st: Status, cx: &mut App) {
@@ -340,6 +392,8 @@ fn look(manual: bool, _dialog: bool, cx: &mut App) {
 fn check_failed(e: &str) -> String {
     if e.contains("HTTP 403") || e.contains("HTTP 429") {
         "GitHub is busy. Try again in an hour".into()
+    } else if e.contains("invalid update metadata") {
+        "The update's metadata could not be verified. Open Releases below".into()
     } else if e.starts_with("HTTP ") {
         format!("GitHub had a problem ({e})")
     } else {
@@ -381,10 +435,18 @@ pub fn check_on_startup(cx: &mut App) {
             let dir = update_dir();
             let begun = load_job(&dir, current_version(), Install::current());
             if begun.is_none() && dir.exists() {
-                if tidy {
-                    let _ = std::fs::remove_dir_all(&dir);
-                } else {
-                    let _ = std::fs::remove_file(dir.join(JOB));
+                // Keep the lock inode even when clearing obsolete downloads. A second process
+                // may still own it, so never remove the whole directory.
+                if let Ok(Some(_guard)) = try_lock(&dir) && load_job(&dir, current_version(), Install::current()).is_none() {
+                    if tidy {
+                        if let Ok(entries) = std::fs::read_dir(&dir) {
+                            for entry in entries.flatten().filter(|e| e.file_name() != LOCK && !e.file_name().to_string_lossy().starts_with("update.json.new.")) {
+                                let _ = std::fs::remove_file(entry.path());
+                            }
+                        }
+                    } else {
+                        let _ = std::fs::remove_file(dir.join(JOB));
+                    }
                 }
             }
             begun.map(|r| {
@@ -398,7 +460,7 @@ pub fn check_on_startup(cx: &mut App) {
             if !matches!(status(cx), Status::Idle) {
                 return;
             }
-            let skipped = |r: &Release| store::kv_get("update_skip").as_deref() == Some(r.tag.as_str());
+            let skipped = |r: &Release| ["update_skip", "update_stopped"].iter().any(|key| store::kv_get(key).as_deref() == Some(r.tag.as_str()));
             match begun {
                 Some((r, Have::All)) if !skipped(&r) => {
                     crate::notify::update(&r.tag, true, cx);
@@ -451,34 +513,57 @@ const LOCK: &str = "lock";
 /// The hidden argument of the copy that finishes a download after the app was closed.
 pub const FINISH_ARG: &str = "--finish-update";
 
-fn save_job(dir: &Path, rel: &Release) -> Result<()> {
+fn ensure_update_dir(dir: &Path) -> Result<()> {
     std::fs::create_dir_all(dir)?;
-    let new = dir.join("update.json.new");
-    std::fs::write(&new, serde_json::to_vec(rel)?)?;
-    std::fs::rename(&new, dir.join(JOB))?;
+    anyhow::ensure!(dir.symlink_metadata()?.is_dir(), "unsafe update directory");
     Ok(())
 }
 
-/// The update that was begun, if it still makes sense. The file is read as if a stranger had
-/// written it: the address, the names and the checksum are looked at again.
+fn save_job(dir: &Path, rel: &Release) -> Result<()> {
+    use std::io::Write as _;
+    ensure_update_dir(dir)?;
+    let data = serde_json::to_vec(rel)?;
+    anyhow::ensure!(data.len() as u64 <= MAX_JOB_SIZE, "update metadata is too large");
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let new = dir.join(format!("update.json.new.{}.{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+    let mut file = std::fs::OpenOptions::new().create_new(true).write(true).open(&new)?;
+    let written = file.write_all(&data).and_then(|_| file.sync_all());
+    drop(file); // no open handles to the source before renaming on Windows
+    let done = written.and_then(|_| std::fs::rename(&new, dir.join(JOB)));
+    if done.is_err() { let _ = std::fs::remove_file(&new); }
+    Ok(done?)
+}
+
+fn read_job(dir: &Path) -> Option<Release> {
+    use std::io::Read as _;
+    if !dir.symlink_metadata().ok()?.is_dir() { return None; }
+    let path = dir.join(JOB);
+    let meta = path.symlink_metadata().ok()?;
+    if !meta.is_file() || meta.len() > MAX_JOB_SIZE { return None; }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path).ok()?.take(MAX_JOB_SIZE + 1).read_to_end(&mut bytes).ok()?;
+    if bytes.len() as u64 > MAX_JOB_SIZE { return None; }
+    serde_json::from_slice(&bytes).ok()
+}
+
+/// The persisted descriptor can recover a download but is not an authority to install it.
 fn load_job(dir: &Path, current: &str, kind: Install) -> Option<Release> {
-    let rel: Release = serde_json::from_slice(&std::fs::read(dir.join(JOB)).ok()?).ok()?;
+    let mut rel = read_job(dir)?;
     let a = rel.asset.as_ref()?;
-    let sum = a.sha256.as_deref().is_some_and(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
-    let whole = a.size > 0 && a.size < 2 << 30;
-    let ours = plain_name(&a.name) && from_this_repo(&a.url) && a.url.ends_with(&format!("/{}", a.name));
-    (kind.updates_itself() && kind.wants(&a.name) && ours && sum && whole && is_newer(&rel.tag, current)).then_some(rel)
+    if !kind.updates_itself() || rel.prerelease || !asset_matches_release(&rel.tag, a, kind)
+        || !is_newer(&rel.tag, current) { return None; }
+    rel.page = format!("{RELEASES_PAGE}/tag/{}", rel.tag);
+    Some(rel)
 }
 
 /// Whether the update in `dir` is still this one and still wanted.
 fn wanted(dir: &Path, asset: &Asset) -> bool {
-    let job = std::fs::read(dir.join(JOB)).ok().and_then(|b| serde_json::from_slice::<Release>(&b).ok());
-    job.and_then(|r| r.asset).is_some_and(|a| a == *asset)
+    read_job(dir).and_then(|r| r.asset).is_some_and(|a| a == *asset)
 }
 
 /// The right to download, given back when it is dropped or its process ends in any way.
 fn try_lock(dir: &Path) -> Result<Option<std::fs::File>> {
-    std::fs::create_dir_all(dir)?;
+    ensure_update_dir(dir)?;
     let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(LOCK))?;
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
@@ -490,7 +575,10 @@ fn try_lock(dir: &Path) -> Result<Option<std::fs::File>> {
 /// [`fetch`] by one process at a time. While another one downloads, this one shows how far it is
 /// and then takes what is there.
 fn fetch_alone(dir: &Path, asset: &Asset, pauses: &[u64], cancel: &AtomicBool, progress: impl Fn(u64)) -> Result<Option<PathBuf>> {
+    let started = Instant::now();
     let _alone = loop {
+        if cancel.load(Ordering::SeqCst) { return Ok(None); }
+        if started.elapsed() >= FINISH_WITHIN { anyhow::bail!("update download wait expired"); }
         if let Some(lock) = try_lock(dir)? {
             break lock;
         }
@@ -623,9 +711,9 @@ impl Have {
 /// Whether the file is exactly the one GitHub has on the release.
 fn verified(path: &Path, asset: &Asset) -> Result<()> {
     let Some(want) = &asset.sha256 else { anyhow::bail!("GitHub gave no checksum for the file. Download it from the releases page") };
-    if asset.size > 0 && std::fs::metadata(path)?.len() != asset.size {
-        anyhow::bail!("the download is incomplete");
-    }
+    let meta = path.symlink_metadata()?;
+    anyhow::ensure!(meta.is_file(), "the download is not a regular file");
+    anyhow::ensure!(asset.size > 0 && asset.size < MAX_ASSET_SIZE && meta.len() == asset.size, "the download is incomplete");
     if file_sha256(path)? != *want {
         anyhow::bail!("the download doesn't match the release's checksum");
     }
@@ -635,32 +723,55 @@ fn verified(path: &Path, asset: &Asset) -> Result<()> {
 /// Downloads the file in the background, going on after an interruption, and checks it.
 /// `pauses` are the seconds before each new try. None when it was cancelled.
 fn fetch(dir: &Path, asset: &Asset, pauses: &[u64], cancel: &AtomicBool, progress: impl Fn(u64)) -> Result<Option<PathBuf>> {
-    if asset.sha256.is_none() {
+    if asset.sha256.as_deref().is_none_or(|h| h.len() != 64 || !h.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))) {
         anyhow::bail!("GitHub gave no checksum for the file. Download it from the releases page");
     }
-    std::fs::create_dir_all(dir)?;
+    anyhow::ensure!(plain_name(&asset.name) && asset.size > 0 && asset.size < MAX_ASSET_SIZE, "invalid update file metadata");
+    if cancel.load(Ordering::SeqCst) { return Ok(None); }
+    ensure_update_dir(dir)?;
     let (path, part) = (dir.join(&asset.name), part_path(dir, asset));
-    // files of other versions
-    let kept = [path.clone(), part.clone(), dir.join(JOB), dir.join(LOCK)];
-    for e in std::fs::read_dir(dir)?.flatten().filter(|e| !kept.contains(&e.path())) {
-        let _ = std::fs::remove_file(e.path());
+    for p in [&path, &part] {
+        match p.symlink_metadata() {
+            Ok(m) => anyhow::ensure!(m.is_file(), "unsafe update file path"),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+            Err(e) => return Err(e.into()),
+        }
     }
+    let started = Instant::now();
+    // Keep the previous cached installer while the replacement is incomplete.
+    // Cleanup is best effort after a complete, verified file is available.
+    let tidy = || {
+        let kept = [&path, &part];
+        if let Ok(entries) = std::fs::read_dir(dir) {
+            for e in entries.flatten().filter(|e| !kept.iter().any(|p| **p == e.path())
+                && e.file_name() != JOB && e.file_name() != LOCK
+                && !e.file_name().to_string_lossy().starts_with("update.json.new")) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    };
     if verified(&path, asset).is_ok() {
+        if cancel.load(Ordering::SeqCst) { return Ok(None); }
+        tidy();
         return Ok(Some(path));
     }
     let length = || std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
     let (mut tries, mut damaged) = (0, false);
     loop {
+        if cancel.load(Ordering::SeqCst) { return Ok(None); }
+        anyhow::ensure!(started.elapsed() < FINISH_WITHIN, "update download timed out; partial saved");
         let before = length();
         let ended = http::download_resumed(&asset.url, &part, asset.size, |have| {
             progress(have);
-            !cancel.load(Ordering::SeqCst)
+            !cancel.load(Ordering::SeqCst) && started.elapsed() < FINISH_WITHIN
         });
         match ended {
             Ok(()) => match verified(&part, asset) {
                 Ok(()) => {
+                    if cancel.load(Ordering::SeqCst) { return Ok(None); }
                     let _ = std::fs::remove_file(&path);
                     std::fs::rename(&part, &path)?;
+                    tidy();
                     return Ok(Some(path));
                 }
                 Err(e) => {
@@ -672,6 +783,7 @@ fn fetch(dir: &Path, asset: &Asset, pauses: &[u64], cancel: &AtomicBool, progres
                     damaged = true;
                 }
             },
+            Err(Stopped::Cancelled) if started.elapsed() >= FINISH_WITHIN => anyhow::bail!("update download timed out; partial saved"),
             Err(Stopped::Cancelled) => return Ok(None),
             // trying again helps neither with a full disk nor with a file that was taken back
             Err(Stopped::Broken(e)) if hopeless(&e) => return Err(e),
@@ -710,6 +822,8 @@ fn fetch_failed(e: &anyhow::Error) -> &'static str {
         t("1-play can't write to its own folder. Check its permissions, then try again")
     } else if said.contains("gave no checksum") {
         t("GitHub gave no checksum for the update, so it wasn't taken. Get it from the releases page")
+    } else if said.contains("invalid update file metadata") || said.contains("invalid update metadata") || said.contains("unsafe update") {
+        t("The update metadata was invalid, so the download was stopped")
     } else if said.contains("checksum") {
         t("The update arrived damaged and was thrown away. Try again")
     } else if said.contains("HTTP 404") || said.contains("HTTP 410") {
@@ -746,9 +860,16 @@ fn start_download(asked: bool, cx: &mut App) {
     let have = Arc::new(std::sync::atomic::AtomicU64::new(0));
     let (h2, size) = (have.clone(), asset.size.max(1));
     let job = rel.clone();
+    let stopped = cancel.clone();
     let mut result = Box::pin(blocking(move || {
         let dir = update_dir();
+        anyhow::ensure!(asset_matches_release(&job.tag, &asset, Install::current()), "invalid update metadata");
+        if cancel.load(Ordering::SeqCst) { return Ok(None); }
         save_job(&dir, &job)?;
+        if cancel.load(Ordering::SeqCst) {
+            if wanted(&dir, &asset) { let _ = std::fs::remove_file(dir.join(JOB)); }
+            return Ok(None);
+        }
         fetch_alone(&dir, &asset, &[2, 5, 10, 20, 40, 60], &cancel, |n| h2.store(n, Ordering::Relaxed))
     }));
     cx.spawn(async move |cx| {
@@ -768,6 +889,7 @@ fn start_download(asked: bool, cx: &mut App) {
             }
         };
         cx.update(|cx| match res {
+            _ if stopped.load(Ordering::SeqCst) => set_status(Status::Available(rel), cx),
             Ok(Some(_)) => {
                 let tag = rel.tag.clone();
                 set_status(Status::Ready(rel), cx);
@@ -805,17 +927,27 @@ pub fn install(cx: &mut App) {
     let Some(asset) = rel.asset.clone() else { return };
     set_status(Status::Installing(rel.clone()), cx);
     cx.spawn(async move |cx| {
-        // checked again: it may have been lying there for days
-        let checked = blocking(move || {
-            let path = update_dir().join(&asset.name);
-            verified(&path, &asset).map(|_| path.clone()).inspect_err(|_| {
+        // Confirm against the live release before launching any executable. If the network
+        // is unavailable, keep the verified download and leave the current app running.
+        let requested = rel.clone();
+        let checked = blocking(move || -> Result<Result<(PathBuf, std::fs::File)>> {
+            release_still_published(&requested, current_version(), Install::current())?;
+            let dir = update_dir();
+            let guard = try_lock(&dir)?.ok_or_else(|| anyhow!("another process is still updating"))?;
+            let path = dir.join(&asset.name);
+            Ok(verified(&path, &asset).inspect_err(|_| {
                 let _ = std::fs::remove_file(&path);
-            })
+            }).map(|_| (path, guard)))
         })
         .await;
         cx.update(|cx| match checked {
-            Ok(path) => run_installer(&path, rel, cx),
+            Ok(Ok((path, guard))) => run_installer(&path, rel, guard, cx),
             Err(e) => {
+                eprintln!("bbm-tube: could not re-confirm the update with GitHub: {e:#}");
+                set_status(Status::Ready(rel), cx);
+                toast(cx, if e.to_string().contains("another process") { t("Another copy is still updating. Try again shortly") } else { t("Could not confirm the update with GitHub. Check your connection and try again") });
+            }
+            Ok(Err(e)) => {
                 eprintln!("bbm-tube: the update is not the file that was checked: {e:#}");
                 set_status(Status::Available(rel), cx);
                 let again: Arc<dyn Fn(&mut Window, &mut App)> = Arc::new(|_, cx| download(cx));
@@ -844,13 +976,16 @@ fn portable_dir(executable: &std::path::Path) -> Option<&std::path::Path> {
     ((name.eq_ignore_ascii_case("bbm-tube.exe") || name.eq_ignore_ascii_case("1-play.exe")) && portable && dir.join("libmpv-2.dll").is_file()).then_some(dir)
 }
 
-fn run_installer(path: &std::path::Path, rel: Release, cx: &mut App) {
+fn run_installer(path: &std::path::Path, rel: Release, guard: std::fs::File, cx: &mut App) {
     #[cfg(target_os = "linux")]
     {
         let path = path.to_path_buf();
         let Some(asset) = rel.asset.clone() else { return };
         cx.spawn(async move |cx| {
-            let res = blocking(move || linux::install(&path, &asset)).await;
+            let res = blocking(move || {
+                let _guard = guard; // don't let a second app change the downloaded file during install
+                linux::install(&path, &asset)
+            }).await;
             cx.update(|cx| match res {
                 Ok(program) => {
                     store::kv_set("update_skip", "");
@@ -867,7 +1002,10 @@ fn run_installer(path: &std::path::Path, rel: Release, cx: &mut App) {
         .detach();
     }
     #[cfg(not(target_os = "linux"))]
-    run_setup(path, rel, cx);
+    {
+        let _guard = guard;
+        run_setup(path, rel, cx);
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -1042,6 +1180,12 @@ mod tests {
         let head = format!("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {from}-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", b.len() - 1, b.len(), b.len() - from);
         (head, b[from..].to_vec())
     }
+    fn unavailable(_: &[u8], _: usize) -> (String, Vec<u8>) {
+        ("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(), vec![])
+    }
+    fn wrong_range(b: &[u8], from: usize) -> (String, Vec<u8>) {
+        (format!("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {from}-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", b.len() - 1, b.len() + 1, b.len() - from), b[from..].to_vec())
+    }
     fn none(_: &[u8], _: usize) -> (String, Vec<u8>) {
         ("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(), vec![])
     }
@@ -1095,12 +1239,24 @@ mod tests {
         assert_eq!(Have::of(&dir, &a), Have::Nothing);
     }
 
+    #[test]
+    fn transient_errors_and_malformed_ranges_do_not_erase_the_partial() {
+        for intermediate in [unavailable, wrong_range] {
+            let (dir, body, mut a) = file("preserve update part test");
+            let (url, server) = serve(vec![cut, intermediate, rest], body.clone());
+            a.url = url;
+            let path = fetch(&dir, &a, &[0, 0], &AtomicBool::new(false), |_| {}).unwrap().unwrap();
+            assert_eq!(std::fs::read(path).unwrap(), body);
+            assert_eq!(server.join().unwrap(), [0, 200_000, 200_000]);
+        }
+    }
+
     /// A begun update as the app leaves it behind when it is closed.
     fn begun(name: &str) -> (PathBuf, Vec<u8>, Release) {
         let (dir, body, mut a) = file(name);
         a.name = "1-play_9.0.0_amd64.deb".into();
         a.url = format!("https://github.com/{REPO}/releases/download/v9.0.0/{}", a.name);
-        let rel = Release { tag: "v9.0.0".into(), name: "BBM-Tube 9.0.0".into(), notes: "- One".into(), page: String::new(), prerelease: false, asset: Some(a) };
+        let rel = Release { tag: "v9.0.0".into(), name: "BBM-Tube 9.0.0".into(), notes: "- One".into(), page: format!("{RELEASES_PAGE}/tag/v9.0.0"), prerelease: false, asset: Some(a) };
         save_job(&dir, &rel).unwrap();
         (dir, body, rel)
     }
@@ -1120,6 +1276,11 @@ mod tests {
         std::fs::remove_file(dir.join(JOB)).unwrap();
         assert!(!wanted(&dir, &a) && load_job(&dir, "2.0.11", Install::Deb).is_none());
         std::fs::write(dir.join(JOB), "{ not json").unwrap();
+        assert!(load_job(&dir, "2.0.11", Install::Deb).is_none());
+        let mut padded = rel.clone();
+        padded.notes = "x".repeat(MAX_JOB_SIZE as usize);
+        assert!(save_job(&dir, &padded).is_err());
+        std::fs::write(dir.join(JOB), padded.notes.as_bytes()).unwrap();
         assert!(load_job(&dir, "2.0.11", Install::Deb).is_none());
     }
 
@@ -1220,11 +1381,15 @@ mod tests {
     #[test]
     fn a_wrong_file_is_refused_and_a_cancelled_one_kept() {
         let (dir, body, mut a) = file("wrong test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let previous = dir.join("1-play-Setup-3.0.9.exe");
+        std::fs::write(&previous, b"previous installer").unwrap();
         let (url, server) = serve(vec![whole, whole], body.iter().map(|b| b ^ 1).collect());
         a.url = url;
         assert!(fetch(&dir, &a, &[0], &AtomicBool::new(false), |_| {}).unwrap_err().to_string().contains("checksum"));
         server.join().unwrap();
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        assert_eq!(std::fs::read(&previous).unwrap(), b"previous installer");
 
         let (url, server) = serve(vec![whole], body);
         a.url = url;
@@ -1250,6 +1415,7 @@ mod tests {
     #[test]
     fn portable_update_targets_the_running_copy() {
         let dir = crate::store::data_dir().join("Папка BBM-Tube");
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let executable = dir.join("bbm-tube.exe");
         let setup = std::path::Path::new("update-setup.exe");
@@ -1275,25 +1441,97 @@ mod tests {
         assert!(!is_newer("v0.1.0-alpha", "0.1.0"));
     }
 
-    fn asset(name: &str, repo: &str) -> serde_json::Value {
-        serde_json::json!({ "name": name, "browser_download_url": format!("https://github.com/{repo}/releases/download/v1.0.0/{name}"), "size": 5, "digest": format!("sha256:{}", "AB".repeat(32)) })
+    fn asset(name: &str, repo: &str, tag: &str) -> serde_json::Value {
+        serde_json::json!({ "name": name, "browser_download_url": format!("https://github.com/{repo}/releases/download/{tag}/{name}"), "size": 5, "digest": format!("sha256:{}", "AB".repeat(32)) })
     }
 
     #[test]
     fn assets_come_from_this_repo_with_a_checksum() {
         let deb = "bbm-tube_1.0.0_amd64.deb";
-        let ok = pick_asset(&[asset(deb, super::REPO)], Install::Deb).unwrap();
+        let ok = pick_asset(&[asset(deb, super::REPO, "v1.0.0")], "v1.0.0", Install::Deb).unwrap();
         assert_eq!(ok.sha256.as_deref(), Some("ab".repeat(32).as_str()));
         // another repository, or a name that is a path
-        assert!(pick_asset(&[asset(deb, "someone/else")], Install::Deb).is_none());
-        assert!(pick_asset(&[asset(deb, &format!("{}-fork", super::REPO))], Install::Deb).is_none());
-        assert!(pick_asset(&[asset(&format!("bbm-tube/../{deb}"), super::REPO)], Install::Deb).is_none());
+        assert!(pick_asset(&[asset(deb, "someone/else", "v1.0.0")], "v1.0.0", Install::Deb).is_none());
+        assert!(pick_asset(&[asset(deb, &format!("{}-fork", super::REPO), "v1.0.0")], "v1.0.0", Install::Deb).is_none());
+        assert!(pick_asset(&[asset(&format!("bbm-tube/../{deb}"), super::REPO, "v1.0.0")], "v1.0.0", Install::Deb).is_none());
+    }
+
+    #[test]
+    fn asset_metadata_is_bound_to_the_published_tag_and_file() {
+        let name = "1-play_3.1.0_amd64.deb";
+        let mut v = asset(name, REPO, "v3.1.0");
+        assert!(pick_asset(&[v.clone()], "v3.2.0", Install::Deb).is_none());
+        let old_under_new_tag = asset("1-play_3.0.8_amd64.deb", REPO, "v3.1.0");
+        assert!(pick_asset(&[old_under_new_tag], "v3.1.0", Install::Deb).is_none());
+        assert!(pick_asset(&[v.clone()], "v3.1.0-rc1", Install::Deb).is_none());
+        assert!(pick_asset(&[v.clone()], "v3.1.0", Install::Deb).is_some());
+        v["name"] = serde_json::json!("1-play_other_amd64.deb");
+        assert!(pick_asset(&[v.clone()], "v3.1.0", Install::Deb).is_none());
+        v["name"] = serde_json::json!(name);
+        for size in [0, MAX_ASSET_SIZE] {
+            v["size"] = serde_json::json!(size);
+            assert!(pick_asset(&[v.clone()], "v3.1.0", Install::Deb).is_none());
+        }
+        v["size"] = serde_json::json!(5);
+        v["digest"] = Value::Null;
+        assert!(pick_asset(&[v], "v3.1.0", Install::Deb).is_none());
+    }
+
+    #[test]
+    fn cached_metadata_cannot_override_the_live_published_release() {
+        let name = "1-play_3.1.0_amd64.deb";
+        let mut fresh = serde_json::json!({"tag_name":"v3.1.0", "assets":[asset(name, REPO, "v3.1.0")], "draft":false, "prerelease":false});
+        let rel = newest_release(&[fresh.clone()], "3.0.10", Install::Deb).unwrap();
+        let a = rel.asset.as_ref().unwrap();
+        assert!(published_asset_matches(&fresh, &rel, a, "3.0.10", Install::Deb));
+        // Asset ordering may differ between GitHub's list and release-tag endpoints.
+        fresh["assets"].as_array_mut().unwrap().insert(0, asset("bbm-tube_3.1.0_amd64.deb", REPO, "v3.1.0"));
+        assert!(published_asset_matches(&fresh, &rel, a, "3.0.10", Install::Deb));
+        fresh["assets"].as_array_mut().unwrap().remove(0);
+        fresh["assets"][0]["digest"] = serde_json::json!(format!("sha256:{}", "CD".repeat(32)));
+        assert!(!published_asset_matches(&fresh, &rel, a, "3.0.10", Install::Deb));
+        fresh["assets"][0] = asset(name, REPO, "v3.1.0");
+        fresh["draft"] = serde_json::json!(true);
+        assert!(!published_asset_matches(&fresh, &rel, a, "3.0.10", Install::Deb));
+        fresh["draft"] = Value::Null;
+        assert!(!published_asset_matches(&fresh, &rel, a, "3.0.10", Install::Deb));
+    }
+
+    #[test]
+    fn invalid_version_strings_are_not_updates() {
+        for bad in ["v999", "v999.0.0.1", "v999.text.0", "v999.0.0-", "v999.0.0-cat", "v999.0.0-alpha-evil", " v999.0.0", "v999.0.0/../../"] {
+            assert!(!is_newer(bad, "3.0.10"), "{bad}");
+        }
+        assert!(!is_newer("v3.1.0", "unknown"));
+    }
+
+    #[test]
+    fn cancelled_update_does_not_open_or_create_files() {
+        let (dir, _, a) = file("cancel before downloading test");
+        let stop = AtomicBool::new(true);
+        assert!(fetch(&dir, &a, &[], &stop, |_| {}).unwrap().is_none());
+        assert!(!dir.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn update_cache_refuses_symlinks() {
+        use std::os::unix::fs::symlink;
+        let (dir, body, a) = file("symlink update test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("target");
+        std::fs::write(&target, &body).unwrap();
+        let path = dir.join(&a.name);
+        symlink(&target, &path).unwrap();
+        assert!(verified(&path, &a).is_err());
+        assert!(fetch(&dir, &a, &[], &AtomicBool::new(false), |_| {}).is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), body);
     }
 
     #[test]
     fn stable_one_play_303_is_visible_to_300() {
         let names = ["1-play-Setup-3.0.3.exe", "1-play_3.0.3_amd64.deb", "1-play-3.0.3-x86_64.AppImage"];
-        let mut release = serde_json::json!({"tag_name":"v3.0.3","assets":names.map(|n| asset(n, super::REPO))});
+        let mut release = serde_json::json!({"tag_name":"v3.0.3","draft":false,"prerelease":false,"assets":names.map(|n| asset(n, super::REPO, "v3.0.3"))});
         for (kind, name) in [Install::Windows, Install::Deb, Install::AppImage].into_iter().zip(names) {
             let list = std::slice::from_ref(&release);
             assert_eq!(newest_release(list, "3.0.0", kind).unwrap().asset.unwrap().name, name);
@@ -1305,8 +1543,8 @@ mod tests {
 
     #[test]
     fn each_install_takes_its_own_kind_of_file() {
-        let all = ["BBM-Tube-1.0.2-arm64-v8a.apk", "bbm-tube_1.0.2_amd64.deb", "BBM-Tube-1.0.2-x86_64.AppImage", "BBM-Tube-1.0.2-setup.exe"].map(|n| asset(n, super::REPO));
-        let name = |kind| pick_asset(&all, kind).unwrap().name;
+        let all = ["BBM-Tube-1.0.2-arm64-v8a.apk", "bbm-tube_1.0.2_amd64.deb", "BBM-Tube-1.0.2-x86_64.AppImage", "BBM-Tube-1.0.2-setup.exe"].map(|n| asset(n, super::REPO, "v1.0.2"));
+        let name = |kind| pick_asset(&all, "v1.0.2", kind).unwrap().name;
         assert_eq!(name(Install::Deb), "bbm-tube_1.0.2_amd64.deb");
         assert_eq!(name(Install::AppImage), "BBM-Tube-1.0.2-x86_64.AppImage");
         assert_eq!(name(Install::Windows), "BBM-Tube-1.0.2-setup.exe");
@@ -1315,7 +1553,7 @@ mod tests {
     #[test]
     fn a_release_without_a_file_for_this_system_is_no_update() {
         let release = |tag: &str, files: &[&str], pre: bool| {
-            serde_json::json!({ "tag_name": tag, "draft": false, "prerelease": pre, "assets": files.iter().map(|f| asset(f, super::REPO)).collect::<Vec<_>>() })
+            serde_json::json!({ "tag_name": tag, "draft": false, "prerelease": pre, "assets": files.iter().map(|f| asset(f, super::REPO, tag)).collect::<Vec<_>>() })
         };
         let list = [
             release("v1.0.4", &["bbm-tube_1.0.4_amd64.deb"], true),

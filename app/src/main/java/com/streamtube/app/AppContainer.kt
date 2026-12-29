@@ -59,20 +59,7 @@ class AppContainer(val context: Context) {
         // Before anything is requested, so that nothing goes around a proxy at start.
         NetworkOptions.use(settings.current)
         val initial = settings.current
-        com.streamtube.app.data.innertube.InnerTube.apply {
-            restricted = initial.restrictedMode
-            language = initial.contentLanguage.ifBlank { java.util.Locale.getDefault().language.ifBlank { "en" } }
-            region = initial.region.ifBlank { java.util.Locale.getDefault().country.ifBlank { "US" } }
-        }
-        scope.launch {
-            settings.settings.map { it.restrictedMode }.distinctUntilChanged().collect { enabled ->
-                val api = com.streamtube.app.data.innertube.InnerTube
-                if (enabled != api.restricted) {
-                    api.restricted = enabled
-                    if (enabled && player.state.value.current != null) player.stop()
-                }
-            }
-        }
+        youtube.setLocale(initial.contentLanguage, initial.region, initial.restrictedMode)
         proxyLogin
         com.streamtube.app.player.MediaCache.init(context, settings.current.mediaCacheMb)
         // The other pages' icons are read once the first page is up and still.
@@ -131,9 +118,9 @@ class AppContainer(val context: Context) {
         }
         scope.launch {
             settings.settings.map { Triple(it.contentLanguage, it.region, it.restrictedMode) }.distinctUntilChanged().collect { (lang, region, restricted) ->
-                youtube.setLocale(lang, region)
-                com.streamtube.app.data.innertube.InnerTube.language = lang.ifBlank { java.util.Locale.getDefault().language.ifBlank { "en" } }
-                com.streamtube.app.data.innertube.InnerTube.region = region.ifBlank { java.util.Locale.getDefault().country.ifBlank { "US" } }
+                val wasRestricted = com.streamtube.app.data.innertube.InnerTube.restricted
+                youtube.setLocale(lang, region, restricted)
+                if (!wasRestricted && restricted && player.state.value.current != null) player.stop()
                 appliedLocale.value = Triple(lang, region, restricted)
             }
         }

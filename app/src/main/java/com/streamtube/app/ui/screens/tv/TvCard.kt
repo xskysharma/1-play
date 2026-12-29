@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +52,7 @@ import androidx.compose.ui.zIndex
 import com.streamtube.app.data.model.VideoItem
 import com.streamtube.app.ui.LocalActions
 import com.streamtube.app.ui.LocalContainer
+import com.streamtube.app.ui.LocalSettings
 import com.streamtube.app.ui.components.VideoThumbnail
 import com.streamtube.app.ui.components.pressable
 import com.streamtube.app.ui.theme.StreamTubeTheme
@@ -71,8 +73,6 @@ internal class TvPace {
     companion object { const val STEP = 95L }
 }
 
-private val Corner = 20.dp
-private val PosterShape = RoundedCornerShape(Corner)
 
 /**
  * A video on the TV: a pane of glass that rises to the remote, with a lit rim, its own edge below it and a soft
@@ -82,6 +82,9 @@ private val PosterShape = RoundedCornerShape(Corner)
 fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, width: Dp? = 200.dp, fromHistory: Boolean = false, playlistId: Long? = null, menu: Boolean = true, onReach: () -> Unit = {}, onClick: () -> Unit) {
     val actions = LocalActions.current
     val c = LocalContainer.current
+    val rounded = LocalSettings.current.roundedThumbnails
+    val corner = if (rounded) 20.dp else 0.dp
+    val posterShape = RoundedCornerShape(corner)
     var focused by remember { mutableStateOf(false) }
     // Read only while drawing: a card that rises is never built anew.
     val rise = animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 1f, stiffness = 570f), label = "tvCard")
@@ -95,24 +98,25 @@ fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, wid
                 scaleX = 1f + 0.028f * r; scaleY = scaleX
 
             }
-            .lifted(rise::value)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (focused) 0.42f else 0.20f), PosterShape)
+            .lifted(corner, rise::value)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (focused) 0.42f else 0.26f), posterShape)
+            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = if (focused) 0.24f else 0.10f), posterShape)
             // Menu and Info do what holding OK does.
             .onPreviewKeyEvent {
                 val code = it.nativeKeyEvent.keyCode
                 if (!menu || (code != KeyEvent.KEYCODE_MENU && code != KeyEvent.KEYCODE_INFO)) false
                 else { if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) actions.showVideoMenu(video, playlistId, fromHistory); true }
             }
-            .pressable(onClick = onClick, onLongClick = if (menu) ({ actions.showVideoMenu(video, playlistId, fromHistory) }) else null, corner = Corner, sink = 0.96f, highlight = false, ring = false),
+            .pressable(onClick = onClick, onLongClick = if (menu) ({ actions.showVideoMenu(video, playlistId, fromHistory) }) else null, corner = corner, sink = 0.96f, highlight = false, ring = false),
     ) {
-        VideoThumbnail(video, Modifier.fillMaxWidth(), shape = PosterShape, progress = progress) { if (focused) Sheen() }
+        VideoThumbnail(video, Modifier.fillMaxWidth(), shape = posterShape, progress = progress) { if (focused) Sheen() }
         val ink = MaterialTheme.colorScheme.onBackground
         Text(
-            video.title.replace('\n', ' '), Modifier.padding(start = 4.dp, end = 4.dp, top = 9.dp), color = if (focused) ink else ink.copy(alpha = 0.92f), fontSize = 16.sp, lineHeight = 20.sp,
+            video.title.replace('\n', ' '), Modifier.padding(start = 8.dp, end = 8.dp, top = 9.dp), color = if (focused) ink else ink.copy(alpha = 0.92f), fontSize = 16.sp, lineHeight = 20.sp,
             // The same weight in either state: a title that grew bold would break its lines anew.
             fontWeight = FontWeight.SemiBold, maxLines = if (width == null) 2 else 1, overflow = TextOverflow.Ellipsis,
         )
-        Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 1.dp, bottom = 4.dp).height(18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 3.dp, bottom = 8.dp).height(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(video.channelName, Modifier.weight(1f, fill = false), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (quality > 0) QualityTag(quality, Modifier.padding(start = 8.dp))
         }
@@ -121,13 +125,13 @@ fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, wid
 
 /** The light around a thumbnail in focus, at the top of the item it is drawn behind. */
 @Composable
-private fun Modifier.lifted(rise: () -> Float): Modifier {
+private fun Modifier.lifted(cornerRadius: Dp, rise: () -> Float): Modifier {
     val glow = StreamTubeTheme.extra.glow
     // White around a picture is lost on a light page: there it is the accent.
     val light = !StreamTubeTheme.extra.isDark
     return drawWithCache {
         val poster = Size(size.width, size.width * 9f / 16f)
-        val corner = Corner.toPx()
+        val corner = cornerRadius.toPx()
         val halo = 12.dp.toPx()
         val ring = halo / RINGS
         val stroke = Stroke(ring * 1.6f)

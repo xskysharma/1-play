@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.AtomicFile
 import androidx.core.app.NotificationCompat
 import androidx.core.content.IntentCompat
 import androidx.core.content.pm.PackageInfoCompat
@@ -41,21 +42,24 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /** One thing that is new: a few words, and a line about it if there is one. */
@@ -87,6 +91,33 @@ val UpdateState.about: AppRelease? get() = when (this) {
     else -> null
 }
 
+/** A replaced or cancelled work request may not change the state of a newer attempt. */
+internal class UpdateAttempt {
+    private var worker: UUID? = null
+    private val stopped = UUID(0, 0)
+
+    // Only short, non-suspending state publications are allowed inside this guard.
+    @Synchronized fun begin(id: UUID, publish: () -> Unit = {}) {
+        worker = id
+        publish()
+    }
+    @Synchronized fun claim(id: UUID): Boolean {
+        if (worker == null) worker = id // process restart with an existing WorkManager request
+        return worker == id
+    }
+    @Synchronized fun stop(publish: () -> Boolean = { true }): Boolean {
+        if (!publish()) return false
+        worker = stopped
+        return true
+    }
+    @Synchronized fun publish(id: UUID, action: () -> Unit): Boolean {
+        if (worker != id) return false
+        action()
+        return true
+    }
+    @Synchronized fun isCurrent(id: UUID) = worker == id
+}
+
 /**
  * Updates the app from the GitHub releases of the repository picked in Settings › About.
  *
@@ -102,6 +133,11 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     val dialog: StateFlow<Boolean> = _dialog.asStateFlow()
     // Not in the cache, which Android empties when it likes: a download that stopped halfway is worth keeping.
     private val dir = File(context.noBackupFilesDir, "updates")
+    private val staged = Mutex()
+    // A replaced WorkManager job can finish its cancellation handler after the new job starts.
+    // It must not publish a Ready/Error/Waiting state for the new attempt.
+    private val attempt = UpdateAttempt()
+    private val keptFile get() = AtomicFile(File(dir, KEPT))
 
     val repo: String get() = cleanRepo(BuildConfig.UPDATE_REPO).orEmpty()
     private val busy get() = _state.value.let { it is UpdateState.Checking || it is UpdateState.Downloading || it is UpdateState.Installing }
@@ -194,25 +230,37 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         _state.value = UpdateState.Checking
         try {
             val found = withContext(Dispatchers.IO) { latest(repo) }
+            if (_state.value !is UpdateState.Checking) return
             missed = false
             retry?.cancel()
             retry = null
             settings.set(K.updateCheckedAt, System.currentTimeMillis())
             if (found == null) {
-                withContext(Dispatchers.IO) { dir.deleteRecursively() }
-                notices.upToDate()
-                _state.compareAndSet(UpdateState.Checking, UpdateState.UpToDate)
+                // WorkManager can still be finishing a previous request after a process restart.
+                // Only discard old staging files when no download is using them.
+                if (!atWork(assumeActiveOnFailure = true)) withContext(Dispatchers.IO) {
+                    staged.withLock {
+                        if (_state.value is UpdateState.Checking && !atWork(assumeActiveOnFailure = true)) dir.deleteRecursively()
+                    }
+                }
+                if (_state.compareAndSet(UpdateState.Checking, UpdateState.UpToDate)) notices.upToDate()
                 return
             }
-            val here = withContext(Dispatchers.IO) { isHere(found) }
+            // Left halfway, by a restart of the phone say: do not wait on the staging lock
+            // behind a download. The worker will publish Ready after verification.
+            if (atWork()) {
+                val got = withContext(Dispatchers.IO) { have(found) }
+                _state.compareAndSet(UpdateState.Checking, UpdateState.Downloading(found, got, waiting = true))
+                return
+            }
+            val here = withContext(Dispatchers.IO) { staged.withLock { verifiedHere(found) } }
+            if (_state.value !is UpdateState.Checking) return
             val s = settings.current
             when {
-                here -> { _state.compareAndSet(UpdateState.Checking, UpdateState.Ready(found)); notices.update(found.version, ready = true) }
-                // Left halfway, by a restart of the phone say: the worker is at it already.
-                atWork() -> { val got = withContext(Dispatchers.IO) { have(found) }; _state.compareAndSet(UpdateState.Checking, UpdateState.Downloading(found, got, waiting = true)); return }
+                here -> { if (_state.compareAndSet(UpdateState.Checking, UpdateState.Ready(found))) notices.update(found.version, ready = true) }
                 // On mobile data it is offered instead of waiting unseen for Wi-Fi: "Update" there means now.
                 !manual && bySelf(s.updateFetch, metered()) -> { fetch(found, wifiOnly = s.updateFetch == "wifi", asked = false); return }
-                else -> { _state.compareAndSet(UpdateState.Checking, UpdateState.Available(found)); notices.update(found.version, ready = false) }
+                else -> { if (_state.compareAndSet(UpdateState.Checking, UpdateState.Available(found))) notices.update(found.version, ready = false) }
             }
             if (manual) showDialog(true)
             else if (!putOff(found.version) && s.updateLater.startsWith("${found.version} ")) {
@@ -233,7 +281,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
                 }
             }
             // Without a connection, a file that is here and checked can still be installed.
-            val kept = if (before is UpdateState.Idle) withContext(Dispatchers.IO) { kept() } else null
+            val kept = if (before is UpdateState.Idle) withContext(Dispatchers.IO) { staged.withLock { kept() } } else null
             _state.compareAndSet(UpdateState.Checking, if (kept != null) UpdateState.Ready(kept) else if (manual) UpdateState.Error(e.message ?: "Couldn't check for updates") else if (before == UpdateState.Idle) UpdateState.Error("Couldn’t check for updates. Reconnect to try again.") else before)
         }
     }
@@ -243,15 +291,17 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         val now = _state.value
         // One that waits, for Wi-Fi say, starts at once when somebody asks for it.
         if (busy && now !is UpdateState.Checking && !(now is UpdateState.Downloading && now.waiting)) return
+        if (!validRelease(release, repo)) { _state.value = UpdateState.Error("Invalid update metadata"); return }
         // Somebody who asks for it now wants to hear when it is here, whatever they said before.
         if (asked && settings.current.updateLater.startsWith("${release.version} ")) scope.launch { settings.set(K.updateLater, "") }
-        _state.value = UpdateState.Downloading(release, have(release), waiting = true)
-        _dialog.value = false
         val work = OneTimeWorkRequestBuilder<UpdateWorker>()
             .setInputData(workDataOf("version" to release.version, "name" to release.apkName, "url" to release.apkUrl, "size" to release.apkSize, "sha" to release.sha256))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.LINEAR, 15, TimeUnit.SECONDS)
             .build()
+        val initial = UpdateState.Downloading(release, have(release), waiting = true)
+        attempt.begin(work.id) { _state.value = initial }
+        _dialog.value = false
         val manager = WorkManager.getInstance(context)
         val operation = manager.enqueueUniqueWork(WORK, ExistingWorkPolicy.REPLACE, work)
         scope.launch {
@@ -261,7 +311,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
                     list.none { it.id == work.id && !it.state.isFinished }
                 }.firstOrNull { it.id == work.id }
                 val current = state.value as? UpdateState.Downloading ?: return@launch
-                if (current.release.sha256 == release.sha256 && !atWork()) {
+                if (current.release.sha256 == release.sha256 && !atWork()) attempt.publish(work.id) {
                     if (terminal?.state == androidx.work.WorkInfo.State.FAILED) {
                         _state.compareAndSet(current, UpdateState.Error("Could not start the download. Try again.", release))
                     } else if (terminal?.state == androidx.work.WorkInfo.State.CANCELLED) {
@@ -272,89 +322,177 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
                 throw e
             } catch (e: Exception) {
                 val current = state.value as? UpdateState.Downloading ?: return@launch
-                if (current.release.sha256 == release.sha256)
+                if (current.release.sha256 == release.sha256) attempt.publish(work.id) {
                     _state.compareAndSet(current, UpdateState.Error("Couldn't schedule the download. Try again.", release))
+                }
             }
         }
     }
 
     /** Stops the download; what is here stays for the next time. */
     fun stop() {
-        val r = (_state.value as? UpdateState.Downloading)?.release ?: return
+        if (!attempt.stop {
+                val r = (_state.value as? UpdateState.Downloading)?.release ?: return@stop false
+                _state.value = UpdateState.Available(r)
+                true
+            }) return
         WorkManager.getInstance(context).cancelUniqueWork(WORK)
-        _state.value = UpdateState.Available(r)
     }
 
-    private suspend fun atWork(): Boolean = runCatching {
+    private suspend fun atWork(assumeActiveOnFailure: Boolean = false): Boolean = try {
         WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(WORK).first().any { !it.state.isFinished }
-    }.getOrDefault(false)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // Treat an uncertain answer as work still being present before deleting staging files.
+        assumeActiveOnFailure
+    }
 
     /** The worker's part: the file, whole and checked. An [IOException] is worth another try. */
-    internal suspend fun bring(given: AppRelease, stopped: () -> Boolean, onProgress: suspend (Float) -> Unit) {
+    internal suspend fun bring(given: AppRelease, worker: UUID, isStopped: () -> Boolean, onProgress: suspend (Float) -> Unit) {
+        // On process restart, the first scheduled worker claims the updater. A worker that
+        // was superseded or explicitly stopped in this process cannot claim it again.
+        if (!attempt.claim(worker)) throw CancellationException("superseded")
+        val stopped = { isStopped() || !attempt.isCurrent(worker) }
+        if (stopped()) throw CancellationException("superseded")
         // The worker's copy has no notes; the one the user was shown does.
         val release = _state.value.about?.takeIf { it.sha256 == given.sha256 } ?: given
-        if (compareVersions(given.version, BuildConfig.VERSION_NAME) <= 0) { _state.value = UpdateState.UpToDate; return }
-        _state.value = UpdateState.Downloading(release, have(release))
+        require(validRelease(release, repo)) { "Invalid update metadata" }
+        fun publish(state: UpdateState) {
+            if (!attempt.publish(worker) { _state.value = state }) throw CancellationException("superseded")
+        }
+        if (compareVersions(given.version, BuildConfig.VERSION_NAME) <= 0) { publish(UpdateState.UpToDate); return }
         withContext(Dispatchers.IO) {
-            if (release.apkSize !in 1..MAX_SIZE) error("Invalid update size")
-            dir.mkdirs()
-            dir.listFiles()?.filter { it != part(release) && it != done(release) }?.forEach { it.deleteRecursively() }
-            if (!isHere(release)) {
-                if (dir.usableSpace < release.apkSize - part(release).length() + 16L * 1024 * 1024) error("Not enough free space for the update. Free about ${release.apkSize / 1_048_576 + 16} MB and try again")
-                var shown = -1
-                pull(Http.mediaClient, release.apkUrl, release.apkSize, release.sha256, part(release), stopped) { got ->
-                    val pct = (got * 100 / release.apkSize).toInt()
-                    if (pct != shown) {
-                        if (stopped()) throw CancellationException("paused")
-                        shown = pct
-                        _state.value = UpdateState.Downloading(release, pct / 100f)
-                        onProgress(pct / 100f)
+            staged.withLock {
+                if (stopped()) throw CancellationException("paused")
+                publish(UpdateState.Downloading(release, have(release)))
+                check(dir.isDirectory || dir.mkdirs()) { "The update directory couldn't be created" }
+                // Keep the previous verified APK and its metadata until the new one is verified.
+                // Other partial downloads can go to bound disk usage.
+                dir.listFiles()?.filter { it.name.endsWith(".part") && it != part(release) }?.forEach { it.delete() }
+                if (!verifiedHere(release)) {
+                    val remaining = (release.apkSize - part(release).length()).coerceAtLeast(0)
+                    if (dir.usableSpace < remaining + 16L * 1024 * 1024) error("Not enough free space for the update. Free about ${release.apkSize / 1_048_576 + 16} MB and try again")
+                    var shown = -1
+                    pull(Http.mediaClient, release.apkUrl, release.apkSize, release.sha256, part(release), stopped) { got ->
+                        val pct = (got * 100 / release.apkSize).toInt()
+                        if (pct != shown) {
+                            if (stopped()) throw CancellationException("paused")
+                            shown = pct
+                            publish(UpdateState.Downloading(release, pct / 100f))
+                            onProgress(pct / 100f)
+                        }
                     }
+                    if (stopped()) throw CancellationException("paused")
+                    // Some Android package parsers require an .apk filename. No Ready state or
+                    // metadata is published until after the renamed file passes verification.
+                    if (!part(release).renameTo(done(release))) error("The update couldn't be saved")
+                    verify(done(release), release)
                 }
                 if (stopped()) throw CancellationException("paused")
-                verify(part(release))
-                if (stopped()) throw CancellationException("paused")
-                if (!part(release).renameTo(done(release))) error("The update couldn't be saved")
+                remember(release)
+                dir.listFiles()?.filter { it.name.endsWith(".apk") && it != done(release) }?.forEach { it.delete() }
             }
         }
         if (stopped()) throw CancellationException("paused")
-        withContext(Dispatchers.IO) { runCatching { File(dir, KEPT).writeText(listOf(release.version, release.apkName, release.apkUrl, release.apkSize, release.sha256).joinToString("\n")) } }
-        _state.value = UpdateState.Ready(release)
-        notices.update(release.version, ready = true)
+        publish(UpdateState.Ready(release))
+        if (attempt.isCurrent(worker)) notices.update(release.version, ready = true)
         // The banner observes Ready directly, even after a background download.
     }
 
     private fun metered() = context.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered != false
 
     /** The job ended early: by the user's "Stop", or by Android, which starts it again when it can. */
-    internal fun cutOff() {
-        held()
+    internal fun cutOff(worker: UUID) {
+        if (!attempt.isCurrent(worker)) return
+        held(worker)
         scope.launch {
             delay(1_500)
             val s = _state.value as? UpdateState.Downloading ?: return@launch
-            if (s.waiting && !atWork()) _state.value = UpdateState.Available(s.release)
+            if (s.waiting && !atWork()) attempt.publish(worker) { _state.compareAndSet(s, UpdateState.Available(s.release)) }
         }
     }
 
-    internal fun held() { (_state.value as? UpdateState.Downloading)?.let { _state.value = it.copy(waiting = true) } }
-    internal fun failed(e: Exception, given: AppRelease) {
-        _state.value = UpdateState.Error(e.message ?: "The update couldn't be downloaded", _state.value.about ?: given)
+    internal fun held(worker: UUID) {
+        attempt.publish(worker) {
+            val state = _state.value as? UpdateState.Downloading ?: return@publish
+            _state.compareAndSet(state, state.copy(waiting = true))
+        }
+    }
+
+    internal fun failed(e: Exception, given: AppRelease, worker: UUID) {
+        attempt.publish(worker) {
+            val state = _state.value
+            _state.compareAndSet(state, UpdateState.Error(e.message ?: "The update couldn't be downloaded", state.about ?: given))
+        }
     }
 
     /** The checked download, known without asking GitHub. */
     private fun kept(): AppRelease? = runCatching {
-        val (version, name, url, size, sha) = File(dir, KEPT).readLines()
-        AppRelease(version, "", name, url, size.toLong(), sha).takeIf { isHere(it) && compareVersions(version, BuildConfig.VERSION_NAME) > 0 }
+        // Bound metadata before reading: a torn or malformed file is not proof of readiness.
+        val bytes = keptFile.openRead().use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(2048)
+            while (out.size() < 16 * 1024) {
+                val n = input.read(buf, 0, minOf(buf.size, 16 * 1024 - out.size()))
+                if (n < 0) break
+                out.write(buf, 0, n)
+            }
+            out.toByteArray()
+        }
+        val lines = bytes.toString(Charsets.UTF_8).lines()
+        if (lines.size != 5 || bytes.size >= 16 * 1024) return@runCatching null
+        val (version, name, url, size, sha) = lines
+        AppRelease(version, "", name, url, size.toLong(), sha).takeIf {
+            validRelease(it, repo) && compareVersions(version, BuildConfig.VERSION_NAME) > 0 && verifiedHere(it)
+        }
     }.getOrNull()
+
+    private fun remember(release: AppRelease) {
+        val atomic = keptFile
+        val out = atomic.startWrite()
+        try {
+            out.write(listOf(release.version, release.apkName, release.apkUrl, release.apkSize, release.sha256).joinToString("\n").toByteArray(Charsets.UTF_8))
+            atomic.finishWrite(out)
+        } catch (e: Exception) {
+            atomic.failWrite(out)
+            throw e
+        }
+    }
 
     private fun part(r: AppRelease) = File(dir, "${r.sha256.take(16)}.part")
     private fun done(r: AppRelease) = File(dir, "${r.sha256.take(16)}.apk")
-    private fun isHere(r: AppRelease) = done(r).length() == r.apkSize
-    private fun have(r: AppRelease) = if (r.apkSize > 0) (part(r).length().toFloat() / r.apkSize).coerceIn(0f, 1f) else 0f
+    private fun isHere(r: AppRelease) = validRelease(r, repo) && done(r).isFile && done(r).length() == r.apkSize
+
+    /** Run only on IO: matching size alone must not advertise a corrupt APK as installable. */
+    private fun verifiedHere(r: AppRelease): Boolean {
+        if (!validRelease(r, repo)) return false
+        val file = done(r)
+        if (!isHere(r)) {
+            if (file.isFile) file.delete()
+            return false
+        }
+        return try {
+            if (sha256(file) != r.sha256) {
+                file.delete()
+                false
+            } else {
+                verify(file, r)
+                true
+            }
+        } catch (_: Exception) {
+            // The package verifier removes definite signature/package/version mismatches.
+            // A transient IO or PackageManager failure need not destroy the staged file.
+            false
+        }
+    }
+
+    private fun have(r: AppRelease) = if (validRelease(r, repo)) (part(r).length().toFloat() / r.apkSize).coerceIn(0f, 1f) else 0f
 
     fun install(release: AppRelease) {
         if (busy) return
         waiting = null
+        if (!validRelease(release, repo)) { _state.value = UpdateState.Error("Invalid update metadata"); return }
         if (!isHere(release)) { fetch(release); return }
         if (!context.packageManager.canRequestPackageInstalls()) {
             // Android asks once whether BBM-Tube may install apps; the update goes on when the user comes back.
@@ -371,10 +509,12 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    val file = done(release)
-                    if (sha256(file) != release.sha256) { file.delete(); error("The update on this device is damaged. Download it again") }
-                    verify(file)
-                    handOver(file)
+                    staged.withLock {
+                        val file = done(release)
+                        if (sha256(file) != release.sha256) { file.delete(); error("The update on this device is damaged. Download it again") }
+                        verify(file, release)
+                        handOver(file)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -406,7 +546,8 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     private fun latest(repo: String): AppRelease? {
         val req = Request.Builder().url("https://api.github.com/repos/$repo/releases?per_page=15")
             .header("Accept", "application/vnd.github+json").header("Cache-Control", "no-cache").header("User-Agent", "1-play").build()
-        val body = Http.client.newCall(req).execute().use { r ->
+        val body = Http.client.newBuilder().followSslRedirects(false).build().newCall(req).execute().use { r ->
+            if (!r.request.url.isHttps) error("Insecure update redirect")
             if (r.code == 404) error("There is no public repository called $repo")
             if (!r.isSuccessful) error("GitHub answered with HTTP ${r.code}")
             r.body.string()
@@ -415,7 +556,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     }
 
     /** Android refuses a file with another signature too; checking first gives a clear reason. */
-    private fun verify(file: File) {
+    private fun verify(file: File, release: AppRelease) {
         val pm = context.packageManager
         val flags = signerFlags(Build.VERSION.SDK_INT)
         val theirs = pm.getPackageArchiveInfo(file.path, flags)
@@ -425,6 +566,10 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
             ours.packageName, PackageInfoCompat.getLongVersionCode(ours), signers(ours),
         )
         if (problem != null) { file.delete(); error(problem) }
+        if (!matchesVersion(theirs?.versionName, release.version)) {
+            file.delete()
+            error("The download's version does not match the advertised update")
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -438,7 +583,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     private fun handOver(file: File) {
         val installer = context.packageManager.packageInstaller
         // A try whose question was never answered keeps a whole copy of the app: it goes before the next one.
-        val before = runCatching { installer.mySessions.map { it.sessionId } }.getOrDefault(emptyList())
+        val before = runCatching { installer.mySessions.filter { it.appPackageName == context.packageName }.map { it.sessionId } }.getOrDefault(emptyList())
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
             setSize(file.length())
@@ -479,6 +624,34 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
 
         internal fun bySelf(choice: String, metered: Boolean) = choice == "any" || choice == "wifi" && !metered
 
+        private val SHA = Regex("[0-9a-f]{64}")
+        private val RANGE = Regex("bytes (\\d+)-(\\d+)/(\\d+)")
+
+        internal fun validRelease(r: AppRelease, repo: String): Boolean =
+            r.apkSize in 1..MAX_SIZE && SHA.matches(r.sha256) && VERSION.matches(r.version) &&
+                r.apkName.endsWith(".apk", ignoreCase = true) && r.apkName.none { it == '/' || it == '\\' || it.isISOControl() } &&
+                validAssetUrl(r.apkUrl, repo, r.apkName, version = r.version)
+
+        private fun validAssetUrl(text: String, repo: String, name: String, version: String, expectedTag: String? = null): Boolean {
+            val url = text.toHttpUrlOrNull() ?: return false
+            val segments = url.pathSegments
+            return url.isHttps && url.host == "github.com" && url.port == 443 &&
+                url.username.isEmpty() && url.password.isEmpty() && url.query == null && url.fragment == null &&
+                repo.isNotEmpty() && segments.size == 6 &&
+                "${segments[0]}/${segments[1]}".equals(repo, ignoreCase = true) &&
+                segments[2] == "releases" && segments[3] == "download" && segments[5] == name &&
+                VERSION.find(segments[4])?.value == version && (expectedTag == null || segments[4] == expectedTag)
+        }
+
+        internal fun matchesVersion(actual: String?, advertised: String): Boolean =
+            actual != null && VERSION.matches(actual) && VERSION.matches(advertised) && compareVersions(actual, advertised) == 0
+
+        internal fun validRange(header: String?, offset: Long, size: Long): Boolean {
+            if (offset !in 1L until size || header == null) return false
+            val (from, to, total) = RANGE.matchEntire(header)?.destructured ?: return false
+            return from.toLongOrNull() == offset && to.toLongOrNull() == size - 1 && total.toLongOrNull() == size
+        }
+
         private fun hex(d: MessageDigest) = d.digest().joinToString("") { "%02x".format(it) }
         private fun MessageDigest.eat(file: File): MessageDigest = apply { file.inputStream().use { i -> val b = ByteArray(256 * 1024); while (true) { val n = i.read(b); if (n < 0) break; update(b, 0, n) } } }
         internal fun sha256(file: File) = hex(MessageDigest.getInstance("SHA-256").eat(file))
@@ -489,21 +662,31 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
          */
         internal suspend fun pull(client: OkHttpClient, url: String, size: Long, sha: String, part: File, stopped: () -> Boolean, onProgress: suspend (Long) -> Unit) {
             require(size in 1..MAX_SIZE) { "Invalid update size" }
+            require(SHA.matches(sha)) { "Invalid update checksum" }
+            require(url.toHttpUrlOrNull()?.isHttps == true) { "Insecure update source" }
             if (stopped()) throw CancellationException("paused")
-            if (part.length() > size) part.delete()
+            if (part.length() > size && !part.delete()) error("The incomplete update couldn't be reset")
             var have = part.length()
             var digest = MessageDigest.getInstance("SHA-256").apply { if (have > 0) eat(part) }
             if (have < size) {
-                val ask = Request.Builder().url(url).header("Cache-Control", "no-cache").header("User-Agent", "1-play").apply { if (have > 0) header("Range", "bytes=$have-") }.build()
-                client.newCall(ask).execute().use { r ->
+                val ask = Request.Builder().url(url).header("Cache-Control", "no-cache").header("User-Agent", "1-play").header("Accept-Encoding", "identity").apply { if (have > 0) header("Range", "bytes=$have-") }.build()
+                client.newBuilder().followSslRedirects(false).build().newCall(ask).execute().use { r ->
                     if (!r.request.url.isHttps) error("Insecure update redirect")
+                    if (r.header("Content-Encoding")?.equals("identity", ignoreCase = true) == false)
+                        error("Encoded update response is not supported")
                     when {
-                        r.code == 206 && r.header("Content-Range").orEmpty().startsWith("bytes $have-") -> Unit
+                        r.code == 206 && validRange(r.header("Content-Range"), have, size) -> Unit
                         // A server that sends everything again: start over.
                         r.code == 200 -> { have = 0; digest = MessageDigest.getInstance("SHA-256") }
-                        r.code == 206 || r.code == 416 -> { part.delete(); throw IOException("The download has to start again") }
+                        have > 0 && (r.code == 206 || r.code == 416) -> { part.delete(); throw IOException("The download has to start again") }
                         r.code == 408 || r.code == 429 || r.code >= 500 -> throw IOException("GitHub is busy (HTTP ${r.code})")
                         else -> error("The download failed (HTTP ${r.code})")
+                    }
+                    val expected = size - have
+                    val length = r.body.contentLength()
+                    if (length >= 0 && length != expected) {
+                        part.delete()
+                        error("Update response has an unexpected size")
                     }
                     FileOutputStream(part, have > 0).use { out ->
                         r.body.byteStream().use { input ->
@@ -536,35 +719,38 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         /** The newest finished release above [current] with an APK for this phone. */
         internal fun pick(body: String, repo: String, current: String, abis: List<String>, television: Boolean = false): AppRelease? =
             json.parseToJsonElement(body).jsonArray.mapNotNull { e ->
-                val o = e.jsonObject
-                if (o.flag("draft") || o.flag("prerelease")) null else apkOf(o, repo, abis, television)
+                val o = e as? JsonObject ?: return@mapNotNull null
+                if (o.isExplicitFalse("draft") && o.isExplicitFalse("prerelease")) apkOf(o, repo, abis, television) else null
             }.filter { compareVersions(it.version, current) > 0 }.maxWithOrNull { a, b -> compareVersions(a.version, b.version) }
 
-        private fun JsonObject.flag(key: String) = this[key]?.jsonPrimitive?.booleanOrNull == true
-        private fun JsonObject.text(key: String) = this[key]?.jsonPrimitive?.contentOrNull
+        private fun JsonObject.isExplicitFalse(key: String): Boolean =
+            (this[key] as? JsonPrimitive)?.let { !it.isString && it.booleanOrNull == false } == true
+        private fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
 
         private val ABIS = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 
         private fun apkOf(release: JsonObject, repo: String, abis: List<String>, television: Boolean): AppRelease? {
             val tag = release.text("tag_name") ?: return null
-            val apks = (release["assets"] as? JsonArray).orEmpty().map { it.jsonObject }.filter { a ->
+            val tagVersion = VERSION.find(tag)?.value ?: return null
+            val apks = (release["assets"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { a ->
                 val name = a.text("name").orEmpty()
                 val made = ABIS.firstOrNull { name.contains(it) }
-                (a["size"]?.jsonPrimitive?.longOrNull ?: 0L) in 1..MAX_SIZE &&
+                ((a["size"] as? JsonPrimitive)?.longOrNull ?: 0L) in 1..MAX_SIZE &&
                     a.text("digest")?.matches(Regex("sha256:[a-fA-F0-9]{64}")) == true &&
                     name.endsWith(".apk", true) && name.contains("Android-TV", true) == television && (made == null || made in abis) &&
-                    a.text("browser_download_url").orEmpty().startsWith("https://github.com/$repo/releases/download/", true)
+                    validAssetUrl(a.text("browser_download_url").orEmpty(), repo, name, tagVersion, tag) &&
+                    (VERSION.find(name)?.value?.let { it == tagVersion } != false)
             }
             val a = apks.minByOrNull { x -> abis.indexOfFirst { x.text("name").orEmpty().contains(it) }.let { if (it < 0) 99 else it } } ?: return null
             // GitHub works out this checksum itself for every uploaded file.
             val sha = a.text("digest")?.removePrefix("sha256:")?.lowercase()?.takeIf { it.matches(Regex("[0-9a-f]{64}")) } ?: return null
             val name = a.text("name").orEmpty()
             return AppRelease(
-                version = VERSION.find(name)?.value ?: VERSION.find(tag)?.value ?: return null,
+                version = tagVersion,
                 notes = release.text("body").orEmpty(),
                 apkName = name, apkUrl = a.text("browser_download_url").orEmpty(),
-                apkSize = a["size"]?.jsonPrimitive?.longOrNull ?: 0, sha256 = sha,
-            )
+                apkSize = (a["size"] as? JsonPrimitive)?.longOrNull ?: 0, sha256 = sha,
+            ).takeIf { validRelease(it, repo) }
         }
 
         private val VERSION = Regex("\\d+\\.\\d+\\.\\d+")
@@ -638,19 +824,19 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         show(release, 0f)
         var last = 0L
         return try {
-            updater.bring(release, { isStopped }) { p ->
+            updater.bring(release, id, { isStopped }) { p ->
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (now - last > 700) { last = now; show(release, p) }
             }
             Result.success()
         } catch (e: CancellationException) {
-            updater.cutOff()
+            updater.cutOff(id)
             throw e
         } catch (e: IOException) {
             // Android counts every start, also after Wi-Fi came back or the phone was restarted: no number of them is the last.
-            updater.held(); Result.retry()
+            updater.held(id); Result.retry()
         } catch (e: Exception) {
-            updater.failed(e, release)
+            updater.failed(e, release, id)
             Result.failure()
         }
     }

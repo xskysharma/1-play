@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.streamtube.app.R
 import com.streamtube.app.ui.LocalActions
+import com.streamtube.app.ui.NavigationStyle
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -198,6 +199,7 @@ private fun WhereItFits(modifier: Modifier, content: @Composable () -> Unit) = a
 @Composable
 fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
     val actions = LocalActions.current
+    val navGlass = com.streamtube.app.ui.LocalSettings.current.glassBar
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(start = 16.dp, end = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -206,7 +208,7 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
         val active = downloads.filter { it.status == DownloadEntity.RUNNING || it.status == DownloadEntity.MERGING }
         Box(Modifier.weight(1f)) {
             if (active.isEmpty()) AppLogo(Modifier.fillMaxWidth(), premium = true, under = true)
-            else Row(Modifier.smoked(CircleShape).clickable { actions.openDownloads() }
+            else Row(Modifier.navigationSurface(CircleShape, navGlass).clickable { actions.openDownloads() }
                 .animateContentSize().padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Active downloads", Modifier.size(18.dp), tint = Color.White)
@@ -220,42 +222,50 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
             IconButton(onClick = {
                 c.scope.launch { c.settings.set(com.streamtube.app.data.prefs.K.incognito, false) }
                 actions.toast("Incognito is off")
-            }) { Icon(Icons.Outlined.VisibilityOff, "Incognito is on. Turn it off", tint = MaterialTheme.colorScheme.primary) }
+            }, modifier = Modifier.size(48.dp).navigationSurface(CircleShape, navGlass)) {
+                Icon(Icons.Outlined.VisibilityOff, "Incognito is on. Turn it off", tint = Color.White)
+            }
         }
         // Search and the microphone are in the bar at the foot of the screen.
         val shape = RoundedCornerShape(25.dp)
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val current by rememberUpdatedState(actions)
         var over by remember { mutableIntStateOf(-1) }
+        var finger by remember { mutableFloatStateOf(Float.NaN) }
         val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-        val highlight = androidx.compose.animation.core.animateFloatAsState(over.coerceAtLeast(0).toFloat(), androidx.compose.animation.core.spring(0.85f, 720f), label = "tool")
-        val island = Modifier.smoked(shape).pointerInput(rtl) {
-            var x = 0f
-            fun follow() {
-                val physical = (x / size.width * 4).toInt().coerceIn(0, 3)
-                val next = if (rtl) 3 - physical else physical
-                if (next != over) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                over = next
+        val selectionInk = remember { Brush.verticalGradient(listOf(NavigationChrome.lensTop, NavigationChrome.lensBottom)) }
+        val island = Modifier.navigationSurface(shape, navGlass).pointerInput(rtl) {
+            fun follow(x: Float) {
+                val margin = 3.dp.toPx()
+                val hit = NavigationStyle.sweep(x - margin, size.width - margin * 2, 4, rtl)
+                if (hit == null) { over = -1; finger = Float.NaN; return }
+                if (over >= 0 && hit.selected != over) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                over = hit.selected
+                finger = hit.position
             }
+            fun clear() { over = -1; finger = Float.NaN }
             detectHorizontalDragGestures(
-                onDragStart = { x = it.x; follow() },
-                onDragCancel = { over = -1 },
+                onDragStart = { follow(it.x) },
+                onDragCancel = ::clear,
                 onDragEnd = {
                     val target = over
-                    over = -1
-                    if (x in 0f..size.width.toFloat()) when (target) {
+                    clear()
+                    when (target) {
                         0 -> current.openDownloads()
                         1 -> current.moveChannels()
                         2 -> current.openNotices()
                         3 -> current.openSettings()
                     }
                 }
-            ) { change, delta -> change.consume(); x += delta; follow() }
+            ) { change, _ -> change.consume(); follow(change.position.x) }
         }.drawBehind {
-            if (over >= 0) {
-                val w = size.width / 4
-                val at = if (rtl) 3 - highlight.value else highlight.value
-                drawRoundRect(Color(0x35FFFFFF), Offset(at * w, 2.dp.toPx()), Size(w, size.height - 4.dp.toPx()), CornerRadius(w / 2))
+            // Pointer state is only read here, not animated separately for every crossed icon.
+            val pos = finger
+            if (pos.isFinite()) {
+                val margin = 3.dp.toPx()
+                val w = ((size.width - margin * 2) / 4).coerceAtLeast(0f)
+                val at = if (rtl) 3f - pos else pos
+                drawRoundRect(selectionInk, Offset(margin + at * w, 2.dp.toPx()), Size(w, (size.height - 4.dp.toPx()).coerceAtLeast(0f)), CornerRadius((size.height - 4.dp.toPx()).coerceAtLeast(0f) / 2))
             }
         }
         Row(Modifier.height(50.dp).then(island).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -278,7 +288,7 @@ private fun NoticeBell() {
         update is com.streamtube.app.data.update.UpdateState.Ready
     val getting = update as? com.streamtube.app.data.update.UpdateState.Downloading
     val accent = MaterialTheme.colorScheme.primary
-    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    val track = Color.White.copy(alpha = 0.20f)
     IconButton(onClick = { actions.openNotices() }, Modifier.size(48.dp)) {
         Box(
             Modifier.size(34.dp).drawBehind {
@@ -312,7 +322,7 @@ fun BackTopBar(title: String, subtitle: String? = null, actions: @Composable Row
         Modifier.fillMaxWidth().statusBarsPadding().height(62.dp).padding(start = 16.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = { app.back() }, Modifier.size(48.dp).smoked(androidx.compose.foundation.shape.CircleShape)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Color.White) }
+        IconButton(onClick = { app.back() }, Modifier.size(48.dp).navigationSurface(CircleShape, com.streamtube.app.ui.LocalSettings.current.glassBar)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Color.White) }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(title, style = if (subtitle == null) MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.7).sp) else MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)

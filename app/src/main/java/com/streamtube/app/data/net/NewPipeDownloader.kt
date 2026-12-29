@@ -11,6 +11,7 @@ import org.schabi.newpipe.extractor.downloader.Request as NpRequest
 /** Bridges NewPipeExtractor's network calls to OkHttp. */
 class NewPipeDownloader : Downloader() {
     override fun execute(request: NpRequest): Response {
+        val locale = com.streamtube.app.data.innertube.contentLocaleState.current
         val method = request.httpMethod()
         val api = "/youtubei/v1/" in request.url()
         val data = request.dataToSend()?.let { raw ->
@@ -18,8 +19,8 @@ class NewPipeDownloader : Downloader() {
             else {
                 val json = org.json.JSONObject(raw.decodeToString())
                 val context = json.optJSONObject("context") ?: return@let raw
-                context.optJSONObject("client")?.put("hl", InnerTube.language)?.put("gl", InnerTube.region)
-                if (InnerTube.restricted) {
+                context.optJSONObject("client")?.put("hl", locale.language)?.put("gl", locale.region)
+                if (locale.restricted) {
                     val user = context.optJSONObject("user") ?: org.json.JSONObject()
                     context.put("user", user.put("enableSafetyMode", true).put("lockedSafetyMode", true))
                     json.remove("racyCheckOk")
@@ -41,12 +42,13 @@ class NewPipeDownloader : Downloader() {
             builder.removeHeader(name)
             values.forEach { builder.addHeader(name, it) }
         }
-        if (api) builder.header("Accept-Language", InnerTube.language).removeHeader("Content-Length")
+        if (api) builder.header("Accept-Language", locale.language).removeHeader("Content-Length")
         Http.client.newCall(builder.build()).execute().use { response ->
             if (response.code == 429) {
                 throw ReCaptchaException("reCaptcha challenge requested", request.url())
             }
             val text = response.body.string()
+            if (com.streamtube.app.data.innertube.contentLocaleState.current !== locale) throw java.io.IOException("Content locale changed")
             if ("/search" in request.url()) runCatching { com.streamtube.app.data.innertube.QualityBadges.scan(text) }
             return Response(
                 response.code,

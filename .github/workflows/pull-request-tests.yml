@@ -33,9 +33,9 @@ jobs:
           set -euo pipefail
           # Match the offline production suite. Live network probes depend on external services.
           if [ "$DEVICE" = Phone ]; then
-            suite=(Release105Test AdaptiveTest WidgetsTest LiveRewindTest AppUpdaterTest ShortsDeckTest WindowSizeTest FloatingResizeTest TimeToSpareTest)
+            suite=(Release105Test AdaptiveTest WidgetsTest LiveRewindTest AppUpdaterTest ShortsDeckTest WindowSizeTest FloatingResizeTest TimeToSpareTest NavigationStyleTest FeedCardStyleTest RefreshMotionTest ContentLocaleTest NoticesTest)
           else
-            suite=(TelevisionTest TvScreensTest)
+            suite=(TelevisionTest TvScreensTest AppUpdaterTest NoticesTest NavigationStyleTest FeedCardStyleTest RefreshMotionTest ContentLocaleTest)
           fi
           args=()
           for test in "${suite[@]}"; do args+=(--tests "*$test"); done

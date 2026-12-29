@@ -1,6 +1,6 @@
 package com.streamtube.app.ui.screens.settings
 
-import com.streamtube.app.ui.components.smoked
+import com.streamtube.app.ui.components.navigationSurface
 import com.streamtube.app.ui.screens.tv.tvGlass
 import com.streamtube.app.ui.components.capsule
 import com.streamtube.app.ui.showChooser
@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -365,6 +366,7 @@ private fun generalItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
             s.showNavLabels, icon = Icons.AutoMirrored.Outlined.Label,
         ) { e.set(K.showNavLabels, it) },
         PrefItem.Toggle("Glass theme", "Menus, sheets and dialogs are frosted glass over the page", "Menus, sheets and dialogs are solid", s.glassTheme, icon = Icons.Outlined.BlurOn) { e.set(K.glassTheme, it) },
+        PrefItem.Toggle(context.getString(R.string.settings_navigation_glass), context.getString(R.string.settings_navigation_glass_on), context.getString(R.string.settings_navigation_glass_off), s.glassBar, icon = Icons.Outlined.BlurOn) { e.set(K.glassBar, it) },
         PrefItem.Choice("Interface font", listOf("Inter", "System default", "Serif", "Monospace"),
             listOf("inter", "system", "serif", "mono").indexOf(s.interfaceFont).coerceAtLeast(0),
             description = "Applies immediately to menus, titles and lists. Captions keep their own style.") {
@@ -379,20 +381,34 @@ private fun generalItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Group("Links"),
         PrefItem.Custom("YouTube links", "open links default browser share") { LinksRow(e) },
         PrefItem.Group(context.getString(R.string.settings_language_group)),
-        PrefItem.Action(
-            context.getString(R.string.settings_app_language),
-            context.getString(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) R.string.settings_app_language_picker else R.string.settings_app_language_system),
-            icon = Icons.Outlined.Translate,
-            enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
-        ) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val uri = Uri.fromParts("package", context.packageName, null)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val manager = context.getSystemService(android.app.LocaleManager::class.java)
+            val choices = listOf("" to context.getString(R.string.settings_device_language), "en" to "English", "ru" to "Русский")
+            val selected = manager?.applicationLocales?.takeUnless { it.isEmpty }?.get(0)?.language.orEmpty()
+            PrefItem.Choice(
+                context.getString(R.string.settings_app_language), choices.map { it.second },
+                idx(choices, selected), description = context.getString(R.string.settings_app_language_picker),
+                icon = Icons.Outlined.Translate, enabled = manager != null,
+            ) { index ->
+                // Android persists the selection and recreates the activity to apply resources.
                 try {
-                    context.startActivity(Intent(Settings.ACTION_APP_LOCALE_SETTINGS, uri))
-                } catch (_: ActivityNotFoundException) {
+                    val code = choices[index].first
+                    manager?.applicationLocales = android.os.LocaleList.forLanguageTags(code)
+                } catch (_: Exception) {
                     e.actions.toast(context.getString(R.string.settings_app_language_unavailable))
                 }
             }
+        } else PrefItem.Action(
+            context.getString(R.string.settings_app_language), context.getString(R.string.settings_app_language_system),
+            icon = Icons.Outlined.Translate, enabled = false,
+        ) {},
+        PrefItem.Action(
+            context.getString(R.string.settings_reload_interface), context.getString(R.string.settings_reload_interface_summary),
+            icon = Icons.Outlined.PowerSettingsNew,
+        ) {
+            val activity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+                .filterIsInstance<android.app.Activity>().firstOrNull()
+            activity?.recreate()
         },
         PrefItem.Choice(
             context.getString(R.string.settings_youtube_language),
@@ -1308,7 +1324,7 @@ private fun sectionTitle(key: String) = when (key) {
 }
 @Composable
 private fun IconTile(cat: SettingsCategory) {
-    Box(Modifier.size(42.dp).smoked(RoundedCornerShape(21.dp)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(44.dp).navigationSurface(RoundedCornerShape(15.dp), LocalSettings.current.glassBar), contentAlignment = Alignment.Center) {
         Icon(cat.icon, null, Modifier.size(21.dp), tint = Color.White)
     }
 }
@@ -1330,8 +1346,8 @@ private fun RootSettings(s: AppSettings, env: SettingsEnv, categories: List<Sett
     var query by rememberSaveable { mutableStateOf("") }
     BackTopBar(stringResource(R.string.settings_title))
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp))
-            .smoked(RoundedCornerShape(28.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().heightIn(min = 56.dp).navigationSurface(RoundedCornerShape(28.dp), s.glassBar)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Outlined.Search, null, tint = Color.White.copy(alpha = 0.8f))
@@ -1344,7 +1360,7 @@ private fun RootSettings(s: AppSettings, env: SettingsEnv, categories: List<Sett
                 cursorBrush = SolidColor(Color.White), modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (query.isNotEmpty()) IconButton(onClick = { query = "" }, modifier = Modifier.size(24.dp)) { Icon(Icons.Outlined.Close, stringResource(R.string.settings_clear), tint = Color.White) }
+        if (query.isNotEmpty()) IconButton(onClick = { query = "" }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Close, stringResource(R.string.settings_clear), tint = Color.White) }
     }
     AnimatedContent(query.isBlank(), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "settingsSearch") { browsing ->
         if (browsing) LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -1354,10 +1370,10 @@ private fun RootSettings(s: AppSettings, env: SettingsEnv, categories: List<Sett
                 val cards = keys.mapNotNull { k -> categories.firstOrNull { it.key == k } }
                 if (cards.isNotEmpty()) item(key = "gap:${keys.first()}") {
                     Text(sectionTitle(keys.first()), Modifier.padding(start = 20.dp, top = 18.dp, bottom = 6.dp),
-                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 items(cards, key = { it.key }) { cat ->
-                    CardRow(first = cat == cards.first(), last = cat == cards.last(), picked = cat.key == open, inset = 74.dp) {
+                    CardRow(first = cat == cards.first(), last = cat == cards.last(), picked = cat.key == open, inset = 78.dp) {
                         BaseRow(cat.title, cat.summary, onClick = { onOpen(cat.key) }, leading = { IconTile(cat) })
                     }
                 }
@@ -1443,7 +1459,7 @@ private fun AccountEntry(env: SettingsEnv) {
         onClick = { env.actions.openAccount() },
         leading = {
             if (account?.avatar != null) com.streamtube.app.ui.components.Avatar(account?.avatar, 40.dp)
-            else Box(Modifier.size(40.dp).clip(CircleShape).smoked(CircleShape), contentAlignment = Alignment.Center) {
+            else Box(Modifier.size(40.dp).navigationSurface(CircleShape, LocalSettings.current.glassBar), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.AccountCircle, null, tint = Color.White, modifier = Modifier.size(22.dp))
             }
         },

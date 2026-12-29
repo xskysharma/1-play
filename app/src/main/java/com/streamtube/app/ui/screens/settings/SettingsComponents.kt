@@ -1,6 +1,7 @@
 package com.streamtube.app.ui.screens.settings
 
-import com.streamtube.app.ui.components.smoked
+import com.streamtube.app.ui.components.navigationSurface
+import com.streamtube.app.ui.LocalSettings
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -126,7 +127,7 @@ internal fun CardRow(first: Boolean, last: Boolean, picked: Boolean = false, ins
     val top = if (first) 24.dp else 0.dp
     val bottom = if (last) 24.dp else 0.dp
     val color by androidx.compose.animation.animateColorAsState(
-        if (picked) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainer, label = "cardRow",
+        if (picked) androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.primary, 0.14f) else MaterialTheme.colorScheme.surfaceContainer, label = "cardRow",
     )
     Column(Modifier.padding(horizontal = 14.dp).fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(top, top, bottom, bottom)).background(color)) {
         content()
@@ -195,7 +196,7 @@ private fun ToggleRow(p: PrefItem.Toggle) {
 internal fun PrefIcon(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     // Neutral glass: the accent is kept for what is switched on or chosen.
     val plain = tint == MaterialTheme.colorScheme.onSurfaceVariant
-    Box(Modifier.size(38.dp).smoked(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(40.dp).navigationSurface(androidx.compose.foundation.shape.RoundedCornerShape(13.dp), LocalSettings.current.glassBar), contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(21.dp), tint = if (plain) Color.White else Color(0xFFFFA8A8))
     }
 }
@@ -211,7 +212,7 @@ private fun ChoiceRow(p: PrefItem.Choice) {
     val current = p.options.getOrNull(p.selected).orEmpty()
     BaseRow(
         p.title, p.summary ?: p.description, p.enabled, onClick = { open = true },
-        leading = { if (p.leading != null) Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) { ColorDot(p.leading) } else PrefIcon(p.icon ?: settingIcon(p.title)) },
+        leading = { if (p.leading != null) Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { ColorDot(p.leading) } else PrefIcon(p.icon ?: settingIcon(p.title)) },
         role = Role.DropdownList,
         trailing = {
             Box {

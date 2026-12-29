@@ -165,8 +165,12 @@ class ScreenSizesTest {
         show("watch_live_phone")
     }
     /** The bar at the foot of the screen: whole on every width, each place wide enough for a thumb and its word uncut. */
-    private fun bar(name: String, light: Boolean = false, glass: Boolean = true) {
-        runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.theme, if (light) "light" else "dark"); c.settings.set(com.streamtube.app.data.prefs.K.glassBar, glass) }
+    private fun bar(name: String, light: Boolean = false, glass: Boolean = true, pageGlass: Boolean = true) {
+        runBlocking {
+            c.settings.set(com.streamtube.app.data.prefs.K.theme, if (light) "light" else "dark")
+            c.settings.set(com.streamtube.app.data.prefs.K.glassBar, glass)
+            c.settings.set(com.streamtube.app.data.prefs.K.glassTheme, pageGlass)
+        }
         try {
             show(name)
             for (n in listOf("Home", "Shorts", "Subscriptions", "You", "Search", "Search by voice")) {
@@ -174,12 +178,18 @@ class ScreenSizesTest {
                 val d = compose.density.density
                 org.junit.Assert.assertTrue("$n is too small: ${b.width / d} x ${b.height / d}", b.width / d >= 46f && b.height / d >= 46f)
             }
-        } finally { runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.theme, "dark"); c.settings.set(com.streamtube.app.data.prefs.K.glassBar, true) } }
+        } finally { runBlocking {
+            c.settings.set(com.streamtube.app.data.prefs.K.theme, "dark")
+            c.settings.set(com.streamtube.app.data.prefs.K.glassBar, true)
+            c.settings.set(com.streamtube.app.data.prefs.K.glassTheme, true)
+        } }
     }
 
     @Test @Config(qualifiers = PHONE) fun barPhone() = bar("bar_phone")
     @Test @Config(qualifiers = PHONE) fun barLight() = bar("bar_light", light = true)
     @Test @Config(qualifiers = PHONE) fun barSolid() = bar("bar_solid", glass = false)
+    @Test @Config(qualifiers = PHONE) fun barPageGlassOff() = bar("bar_page_glass_off", light = true, glass = true, pageGlass = false)
+    @Test @Config(qualifiers = PHONE) fun barSolidLight() = bar("bar_solid_light", light = true, glass = false, pageGlass = true)
     @Test @Config(qualifiers = "w360dp-h760dp-420dpi") fun barNarrow() { bar("bar_narrow"); compose.onNodeWithText("Premium").assertIsDisplayed() }
     @Test @Config(qualifiers = TABLET) fun barTablet() = bar("bar_tablet")
 

@@ -299,7 +299,7 @@ private fun TvShelf(shelf: Shelf, progress: Map<String, Float>, first: FocusRequ
         horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         if (shelf.videos.isEmpty() && shelf.loading) items(5) {
-            Box(Modifier.width(tvCardWidth(LocalSettings.current)).aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).background(StreamTubeTheme.extra.skeleton))
+            Box(Modifier.width(tvCardWidth(LocalSettings.current)).aspectRatio(16f / 9f).clip(RoundedCornerShape(if (LocalSettings.current.roundedThumbnails) 20.dp else 0.dp)).background(StreamTubeTheme.extra.skeleton))
         }
         items(shelf.videos.size, key = { shelf.videos[it].id }) { i ->
             val v = shelf.videos[i]

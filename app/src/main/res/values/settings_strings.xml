@@ -36,7 +36,7 @@
     <string name="settings_account_signed_in">Google account, sync and sign-out</string>
     <string name="settings_account_signed_out">Like, subscribe and comment with your YouTube account</string>
     <string name="settings_app_language">App language</string>
-    <string name="settings_app_language_picker">Choose the interface language in Android settings.</string>
+    <string name="settings_app_language_picker">Choose the app language. Android applies it immediately.</string>
     <string name="settings_app_language_system">The app follows the device language.</string>
     <string name="settings_app_language_unavailable">Language settings are unavailable on this device.</string>
     <string name="settings_language_group">Language and region</string>
@@ -108,4 +108,9 @@
         <item quantity="one">%1$d column</item>
         <item quantity="other">%1$d columns</item>
     </plurals>
+    <string name="settings_reload_interface">Reload interface</string>
+    <string name="settings_reload_interface_summary">Reopen this screen if any interface text has not refreshed.</string>
+    <string name="settings_navigation_glass">Navigation glass</string>
+    <string name="settings_navigation_glass_on">Floating navigation, top tools and search buttons use a separate graphite glass style</string>
+    <string name="settings_navigation_glass_off">Floating navigation stays visible in solid graphite</string>
 </resources>
