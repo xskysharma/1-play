@@ -1728,7 +1728,7 @@ impl SettingsPage {
                     cx.notify();
                 })), cx))
             .when(self.show_changes, |d| d.child(div().p_3().rounded_xl().bg(pal(cx).well()).text_sm()
-                .child("Check for updates now has its own Settings page. Swipe across the top controls on a touchpad to switch panels. Start Cast over LAN in General and scan the code in your Android player. Language, region and Restricted mode now refresh recommendations. History avoids repeated loads at the end of the list.")))
+                .child("Change speed directly on recorded videos. Open Customize player controls in the player menu to hide, reorder or reset shortcuts. Check for updates now has its own Settings page. Swipe across the top controls on a touchpad to switch panels. Start Cast over LAN in General and scan the code in your Android player. Language, region and Restricted mode now refresh recommendations. History avoids repeated loads at the end of the list.")))
             .child(row("Releases", "Changelog and downloads on GitHub", pill("upd-page", Some("external-link"), "Open", cx).on_click(|_, _, _| {
                 crate::ui::open_outside(crate::updater::RELEASES_PAGE);
             }), cx))

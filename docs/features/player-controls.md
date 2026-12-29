@@ -1,6 +1,14 @@
 # Customisable player controls
 
-This follow-up is based on the 3.0.9 candidate. It is not a published update and does not replace the 3.0.9 production build or signing handoff.
+1-play Premium 3.0.9 includes player customization on Android phones, tablets, Android TV, Windows and Linux.
+
+## Choose your player controls
+
+1. Open a video and select the player’s settings. Choose **Customize controls** on Android or **Customize player controls** on desktop.
+2. Toggle a shortcut to show or hide it. Use the up and down buttons to move a supported shortcut earlier or later in the toolbar. The app saves changes on this device.
+3. To undo changes, restore the default controls in the same menu.
+
+Select the speed indicator on a recorded video to change playback speed. Narrow screens prioritize essentials. Additional options remain in the settings menu. Live videos use their own playback controls.
 
 ## Design goals
 

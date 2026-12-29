@@ -88,6 +88,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.graphicsLayer
 import com.streamtube.app.ui.components.pressScale
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -640,7 +641,10 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 NavHost(
                     navController = nav,
                     startDestination = start,
-                    modifier = Modifier.fillMaxSize().then(if (television) Modifier else Modifier.nestedScroll(scrolls)).then(edge).then(if (television) Modifier.onFocusChanged { inPage = it.hasFocus }.onPreviewKeyEvent {
+                    modifier = Modifier.fillMaxSize()
+                        // Keep covered page actions out of accessibility navigation until the player collapses.
+                        .then(if (!television && hasPlayer && playerOpen) Modifier.clearAndSetSemantics {} else Modifier)
+                        .then(if (television) Modifier else Modifier.nestedScroll(scrolls)).then(edge).then(if (television) Modifier.onFocusChanged { inPage = it.hasFocus }.onPreviewKeyEvent {
                         val k = it.nativeKeyEvent
                         if (k.keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_CENTER) browsed = true
                         pace.tooSoon(k)
