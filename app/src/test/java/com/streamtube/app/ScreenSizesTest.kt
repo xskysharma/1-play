@@ -356,13 +356,20 @@ class ScreenSizesTest {
     }
     @Test @Config(qualifiers = PHONE) fun updatesHaveTheirOwnPage() {
         show("updates_home", tap = "Settings")
-        compose.onNodeWithText("Check for updates").performClick()
-        compose.mainClock.advanceTimeBy(1_200)
-        settle(800)
+        // Let the navigation animation finish before hit-testing the new page.
+        fun settlePage() {
+            settle(500)
+            compose.mainClock.advanceTimeBy(1_200)
+            settle(500)
+        }
+        settlePage()
+        compose.onNodeWithText("Check for updates").assertIsDisplayed().performClick()
+        settlePage()
         compose.onNodeWithText("Check automatically").assertExists()
-        compose.onNodeWithText("Changelog for " + BuildConfig.VERSION_NAME).performClick()
-        compose.mainClock.advanceTimeBy(600)
-        compose.onNodeWithText("Hide release notes").assertExists()
+        compose.onNodeWithText("Changelog for " + BuildConfig.VERSION_NAME).assertIsDisplayed().performClick()
+        settlePage()
+        compose.onNodeWithText("Hide release notes").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("screenshots/size_updates_notes.png")
     }
     @Test @Config(qualifiers = COVER) fun watchCover() { playing(); show("watch_cover") }
     @Test @Config(qualifiers = FOLD) fun watchFold() { playing(); show("watch_fold") }

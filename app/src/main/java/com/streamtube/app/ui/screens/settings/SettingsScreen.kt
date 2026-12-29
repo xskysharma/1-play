@@ -180,7 +180,7 @@ private fun settingsCategories(context: Context) = phoneCategories(context).let 
 }
 
 private fun phoneCategories(context: Context) = listOf(
-    SettingsCategory("updates", "Check for updates", "Version ${BuildConfig.VERSION_NAME} · Release notes and automatic updates", Icons.Outlined.Refresh),
+    SettingsCategory("updates", "Check for updates", "Installed version, release notes and downloads", Icons.Outlined.Refresh),
     SettingsCategory("about", context.getString(R.string.settings_category_about), "Developer, diagnostics and credits", Icons.Outlined.Info),
     SettingsCategory("general", context.getString(R.string.settings_category_general), context.getString(R.string.settings_category_general_summary), Icons.Outlined.Palette),
     SettingsCategory("content", context.getString(R.string.settings_category_content), context.getString(R.string.settings_category_content_summary), Icons.Outlined.Visibility),
@@ -748,7 +748,7 @@ private fun ConnectionRow(s: AppSettings) {
 }
 
 private fun updateItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
-    PrefItem.Group("Installed version · ${BuildConfig.VERSION_NAME}"),
+    PrefItem.Group("Installed version"),
     PrefItem.Custom("Check for updates", "app version install download software update") { UpdateRow(e) },
     PrefItem.Custom("What’s new", "changelog release notes updates") {
         var expanded by rememberSaveable(BuildConfig.VERSION_NAME) { mutableStateOf(false) }
@@ -766,10 +766,10 @@ private fun updateItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf
         }
     },
     PrefItem.Group("Automatic updates"),
-    PrefItem.Toggle("Check automatically", "Looks when you open the app and twice a day, and asks before installing", "Only when you check by hand", s.checkUpdates) { e.set(K.checkUpdates, it) },
+    PrefItem.Toggle("Check automatically", "At startup and twice a day", "Only when you tap Check", s.checkUpdates) { e.set(K.checkUpdates, it) },
     PrefItem.Choice(
-        "Download new versions", listOf("Ask me first", "By themselves on Wi-Fi", "By themselves on any network"), listOf("ask", "wifi", "any").indexOf(s.updateFetch).coerceAtLeast(0),
-        description = "The download runs in the background. Installing always waits for your tap.", enabled = s.checkUpdates, icon = com.streamtube.app.ui.icons.AppIcons.Download,
+        "Download updates", listOf("Ask first", "Wi-Fi only", "Any network"), listOf("ask", "wifi", "any").indexOf(s.updateFetch).coerceAtLeast(0),
+        description = "You choose when to install.", enabled = s.checkUpdates, icon = com.streamtube.app.ui.icons.AppIcons.Download,
     ) { e.set(K.updateFetch, listOf("ask", "wifi", "any")[it]) },
 )
 
@@ -889,7 +889,9 @@ private fun EngineRow(e: SettingsEnv) {
 @Composable
 private fun UpdateRow(e: SettingsEnv) {
     val state by e.c.updater.state.collectAsState()
-    val text = com.streamtube.app.ui.screens.notices.updateLine(state)
+    val text = if (state == com.streamtube.app.data.update.UpdateState.Idle) {
+        "Check GitHub for a new release"
+    } else com.streamtube.app.ui.screens.notices.updateLine(state)
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("1-play ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyLarge)

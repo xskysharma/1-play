@@ -146,6 +146,22 @@ class TvScreensTest {
         assertTrue("the remote is on the dial: ${remoteOn()}", focused("Minutes to spare"))
     }
 
+    @Test fun updatesOnTheTv() {
+        show()
+        open("Settings")
+        compose.mainClock.advanceTimeBy(1_200)
+        compose.onNode(androidx.compose.ui.test.hasText("Check for updates") and androidx.compose.ui.test.hasClickAction())
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        compose.waitUntil(timeoutMillis = 8_000) {
+            settle(100)
+            compose.onAllNodes(androidx.compose.ui.test.hasText("Check")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.mainClock.advanceTimeBy(1_200)
+        settle(500)
+        compose.onNode(androidx.compose.ui.test.hasText("Changelog for " + BuildConfig.VERSION_NAME)).assertExists()
+        shot("updates")
+    }
+
     /** A setting's choices open at the side, with the remote on them. */
     @Test fun settingChoices() {
         show(); compose.runOnUiThread { }
@@ -819,7 +835,12 @@ class TvScreensTest {
         show()
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNode(hasContentDescription("Details") and androidx.compose.ui.test.hasClickAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        settle(2_500)
+        // The panel requests focus after sliding in. Wait for the actual focus
+        // transfer instead of assuming the renderer always finishes in 2.5 s.
+        compose.waitUntil(timeoutMillis = 10_000) {
+            settle(150)
+            focused("Subscribe")
+        }
         shot("details")
         assertTrue("the panel has the remote", focused("Subscribe"))
     }
