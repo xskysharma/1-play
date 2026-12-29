@@ -33,6 +33,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.shadow
+import com.streamtube.app.ui.components.relief
+import com.streamtube.app.ui.components.navigationSurface
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.OpenInFull
@@ -110,6 +112,9 @@ import com.streamtube.app.ui.LocalSettings
 import com.streamtube.app.ui.components.rememberBranding
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+// Includes the gap above and below the 60 dp docked pill.
+internal val DockedPlayerHeight = 76.dp
 
 /** Where the player sheet is: 1 = full watch page, 0 = mini player above the bottom bar. */
 @Stable
@@ -311,8 +316,13 @@ fun PlayerSheet(
         }
         // "youtube": the floating window of YouTube's app; else the classic bar docked above the tabs.
         val floating = television || settings.miniPlayerStyle == "youtube"
-        val miniH = 64.dp
-        val miniW = miniH * 16f / 9f
+        val miniH = DockedPlayerHeight
+        val gutter = if (fullW < 340.dp) 8.dp else 12.dp
+        val inset = gutter + 6.dp
+        val previewH = minOf(48.dp, fullW * 0.14f)
+        val miniW = previewH * 16f / 9f
+        val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+        val previewStart = if (rtl) fullW - inset - miniW else inset
         // Floating window: a 16:9 video the user can move, pinch to resize and tuck into an edge.
         val floatMargin = 10.dp
         val floatLimit = (fullW - floatMargin * 2).coerceAtLeast(1.dp)
@@ -359,10 +369,10 @@ fun PlayerSheet(
         fun collapsedTop() = if (floating) floatYAt() else fullH - bottomBarHeight - miniH
         // Where everything stands when the player is [q] of the way open.
         val topPad = if (fs || television) 0.dp else statusTop
-        fun videoXAt(q: Float) = if (floating) lerp(floatXAt(), 0.dp, q) else 0.dp
-        fun videoYAt(q: Float) = if (floating) lerp(floatYAt(), topPad * q, q) else topPad * q
+        fun videoXAt(q: Float) = lerp(if (floating) floatXAt() else previewStart, 0.dp, q)
+        fun videoYAt(q: Float) = if (floating) lerp(floatYAt(), topPad * q, q) else lerp((miniH - previewH) / 2, topPad, q)
         fun videoWAt(q: Float) = lerp(if (floating) floatW else miniW, videoWExpanded, q)
-        fun videoHAt(q: Float) = lerp(if (floating) floatH else miniH, videoHExpanded, q)
+        fun videoHAt(q: Float) = lerp(if (floating) floatH else previewH, videoHExpanded, q)
         fun detailAt(q: Float) = ((q - 0.4f) / 0.6f).coerceIn(0f, 1f)
         fun rangePx() = with(density) { (collapsedTop() - (if (floating) statusTop else 0.dp)).toPx() }.coerceAtLeast(1f)
         val floatingRest = floating && p <= 0.001f && !fs
@@ -529,7 +539,6 @@ fun PlayerSheet(
             }
 
         val ground = MaterialTheme.colorScheme.background
-        val raised = MaterialTheme.colorScheme.surfaceContainer
         Box(
             Modifier.fillMaxWidth()
                 .layout { m, c ->
@@ -538,8 +547,19 @@ fun PlayerSheet(
                     layout(placed.width, placed.height) { placed.place(0, if (floating) 0 else lerp(collapsedTop(), 0.dp, q).roundToPx()) }
                 }
                 .graphicsLayer { translationY = if (floating) 0f else sheet.dismiss * size.height; alpha = 1f - sheet.dismiss * 0.8f }
-                .drawBehind { drawRect(if (floating) ground.copy(alpha = at.value) else if (at.value >= 0.98f) ground else raised) }
+                .drawBehind {
+                    val alpha = if (floating) at.value else (at.value * 4f).coerceIn(0f, 1f)
+                    if (alpha > 0f) drawRect(ground, alpha = alpha)
+                }
         ) {
+            // Behind the live preview, so only the controls intercept touches.
+            if (!floating && p < 0.25f) {
+                Box(Modifier.fillMaxWidth().height(miniH)
+                    .graphicsLayer { alpha = (1f - at.value * 4f).coerceIn(0f, 1f) }
+                    .padding(horizontal = gutter, vertical = 8.dp)
+                    .relief(30.dp, Color(0xFF282B32))
+                    .navigationSurface(RoundedCornerShape(30.dp), settings.glassBar))
+            }
             if (topPad > 0.dp) Box(Modifier.fillMaxWidth().height(topPad).drawBehind { drawRect(Color.Black, size = androidx.compose.ui.geometry.Size(size.width, size.height * at.value), alpha = if (floating) at.value else 1f) })
 
             // Details below the video (or beside it on wide screens). They are laid out once, at the size they
@@ -619,9 +639,11 @@ fun PlayerSheet(
                         val placed = m.measure(androidx.compose.ui.unit.Constraints.fixed(videoWAt(q).roundToPx().coerceAtLeast(1), videoHAt(q).roundToPx().coerceAtLeast(1)))
                         layout(placed.width, placed.height) { placed.place(videoXAt(q).roundToPx(), videoYAt(q).roundToPx()) }
                     }
-                    .then(if (floating && p < 1f) Modifier.graphicsLayer {
+                    .then(if (p < 1f) Modifier.graphicsLayer {
                         val small = (1f - at.value).coerceIn(0f, 1f)
-                        shape = RoundedCornerShape(18.dp * small); clip = small > 0f; shadowElevation = (10.dp * small).toPx()
+                        shape = RoundedCornerShape((if (floating) 22.dp else previewH / 2) * small)
+                        clip = small > 0f
+                        shadowElevation = ((if (floating) 10.dp else 3.dp) * small).toPx()
                     } else Modifier))
                     .graphicsLayer {
                         val down = sheet.fsPull.coerceIn(0f, 1f)
@@ -781,24 +803,24 @@ fun PlayerSheet(
                 val line = MaterialTheme.colorScheme.primary
                 Box(Modifier.fillMaxWidth().height(miniH).graphicsLayer { alpha = (1f - at.value * 4f).coerceIn(0f, 1f) }) {
                     Row(
-                        Modifier.fillMaxSize().padding(start = miniW).then(dragModifier).clickable(enabled = p < 0.1f) { scope.launch { sheet.expand() } },
+                        Modifier.fillMaxSize().padding(start = inset + miniW, end = gutter + 6.dp, top = 8.dp, bottom = 8.dp).then(dragModifier).clickable(enabled = p < 0.1f) { scope.launch { sheet.expand() } },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            Text(branding.title ?: current.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(current.channelName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        Column(Modifier.weight(1f).padding(start = 10.dp, end = 2.dp)) {
+                            Text(branding.title ?: current.title, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(current.channelName, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        IconButton(onClick = { manager.togglePlay() }) {
+                        IconButton(onClick = { manager.togglePlay() }, modifier = Modifier.size(48.dp)) {
                             androidx.compose.animation.AnimatedContent(
                                 state.isPlaying,
                                 transitionSpec = { (androidx.compose.animation.scaleIn(initialScale = 0.6f) + androidx.compose.animation.fadeIn()) togetherWith (androidx.compose.animation.scaleOut(targetScale = 0.6f) + androidx.compose.animation.fadeOut()) },
                                 label = "miniPlay",
-                            ) { playing -> Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play") }
+                            ) { playing -> Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play", tint = Color.White) }
                         }
-                        IconButton(onClick = { manager.stop(); onClosed() }) { Icon(Icons.Filled.Close, "Close") }
+                        IconButton(onClick = { manager.stop(); onClosed() }, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Close, "Close", tint = Color.White) }
                     }
                     // Only drawn again as the time moves, not laid out.
-                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).drawBehind {
+                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = inset + miniW + 10.dp, end = gutter + 32.dp, bottom = 14.dp).height(2.dp).clip(RoundedCornerShape(1.dp)).background(Color.White.copy(alpha = 0.18f)).drawBehind {
                         val now = progress.value
                         if (now.durationMs > 0) drawRect(line, size = androidx.compose.ui.geometry.Size(size.width * (now.positionMs.toFloat() / now.durationMs).coerceIn(0f, 1f), size.height))
                     })

@@ -5564,7 +5564,7 @@ impl AppView {
                 .w(px(w))
                 .rounded(crate::player::view::mini_player_radius())
                 .overflow_hidden()
-                .map(|d| p.panel(d))
+                .map(|d| p.relief(d))
                 // the cards under the mini player must not get its clicks and hovers
                 // (a click on the video opened the video beneath it instead)
                 .occlude()

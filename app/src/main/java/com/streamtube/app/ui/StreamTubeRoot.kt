@@ -509,7 +509,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val minimized by remember { androidx.compose.runtime.derivedStateOf { sheet.progress.targetValue < 0.5f && sheet.progress.value < 0.02f } }
             val showPlayer = hasPlayer && !(inShorts && minimized)
             // The floating mini player sits over the page, as on YouTube; the docked bar takes its own row.
-            val miniSpace = if (television) (if (showPlayer) com.streamtube.app.ui.screens.tv.tvDockHeight(settings) else 0.dp) else if (showPlayer && !sheet.fullscreen && settings.miniPlayerStyle != "youtube") 64.dp else 0.dp
+            val miniSpace = if (television) (if (showPlayer) com.streamtube.app.ui.screens.tv.tvDockHeight(settings) else 0.dp) else if (showPlayer && !sheet.fullscreen && settings.miniPlayerStyle != "youtube") com.streamtube.app.ui.screens.watch.DockedPlayerHeight else 0.dp
 
             val tabs = buildList {
                 add(Tab(HomeRoute, R.string.nav_home, AppIcons.HomeOutlined, AppIcons.Home))

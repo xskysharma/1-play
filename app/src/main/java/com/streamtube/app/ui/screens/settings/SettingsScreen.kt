@@ -774,7 +774,7 @@ private fun updateItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf
                 Text(if (expanded) "Hide release notes" else "Changelog for " + BuildConfig.VERSION_NAME)
             }
             if (expanded) {
-                Text("• Videos, subscriptions, downloads and settings now have softly raised cards.\n• Search clears stale suggestions as you type.\n• Refined glass controls. Slide across the bar and lift to choose a tab.\n• Returning from picture-in-picture on phones and tablets opens the regular watch page.",
+                Text("• Videos, subscriptions, downloads and settings now have softly raised cards.\n• Search clears stale suggestions as you type.\n• The docked mini player now has a rounded preview and raised controls.\n• Refined glass controls. Slide across the bar and lift to choose a tab.\n• Returning from picture-in-picture on phones and tablets opens the regular watch page.",
                     style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { e.actions.openUrl("https://github.com/xskysharma/1-play/releases") }) {
                     Text("All releases")

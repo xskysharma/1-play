@@ -446,6 +446,22 @@ class ScreenSizesTest {
     @Test @Config(qualifiers = TABLET_UP) fun watchTabletUpright() { playing(queue = true); show("watch_tablet_up") }
     @Test @Config(qualifiers = TABLET_UP) fun commentsTabletUpright() { playing(queue = true); show("comments_tablet_up", tap = "Comments") }
     @Test @Config(qualifiers = TABLET) fun miniTablet() { playing(); show("mini_tablet", collapse = true) }
+    @Test @Config(qualifiers = "w320dp-h680dp-port-night-xhdpi") fun dockedPillKeepsBothControls() {
+        val key = com.streamtube.app.data.prefs.K.miniPlayerStyle
+        val original = c.settings.current.miniPlayerStyle
+        try {
+            runBlocking { c.settings.set(key, "classic") }
+            playing()
+            show("mini_pill", collapse = true)
+            val play = compose.onNodeWithContentDescription("Play").assertIsDisplayed().assertHasClickAction()
+            val close = compose.onNodeWithContentDescription("Close").assertIsDisplayed().assertHasClickAction()
+            val a = play.fetchSemanticsNode().boundsInRoot
+            val b = close.fetchSemanticsNode().boundsInRoot
+            org.junit.Assert.assertTrue(a.right <= b.left && b.right < compose.activity.resources.displayMetrics.widthPixels)
+            org.junit.Assert.assertTrue(minOf(a.width, b.width) >= 47f * compose.density.density)
+        } finally { runBlocking { c.settings.set(key, original) } }
+    }
+
     @Test @Config(qualifiers = PHONE) fun miniPhone() {
         playing(); show("mini_phone", collapse = true)
         // Both round buttons stand clear of the small window, not under it.
