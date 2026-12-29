@@ -1,0 +1,139 @@
+#!/bin/bash
+# Disposable CI emulator, no user accounts or personal data.
+set -euo pipefail
+sdk=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+export PATH=$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
+profile=$device
+if [[ $profile = native ]]; then device=tv; fi
+phase="checking release packages"
+diagnose() {
+  rc=$?
+  trap - EXIT
+  set +e
+  if ((rc)); then
+    echo "::error::Failed during $phase on $device, image ${image:-none}"
+    if [[ -f boot.log ]]; then
+      timeout 10 adb logcat -d -b crash | grep 'Exception\|Error\|signal ' |tail -4|while read -r line;do echo "::error::crash ${line:0:180}";done
+      timeout 10 adb logcat -d -b crash |grep -E 'FATAL|Exception|Error|Caused by|Process:|signal |com.streamtube' |tail -8|cut -c1-230|while read -r line; do echo "::warning::crash $line";done
+      timeout 10 adb logcat -d -s ActivityTaskManager:I ActivityManager:I | grep -F "$pkg" | tail -6 |cut -c1-230|while read -r line;do echo "::warning::activity $line";done
+      grep -Ei "ERROR|WARN|fatal|panic|abort|not found" boot.log |tail -8|cut -c 1-240 |while read -r line; do echo "::warning::boot $line"; done
+      tail -8 boot.log|cut -c1-160|while read -r line;do echo "::warning::last $line";done
+    fi
+  fi
+  timeout 10 adb emu kill >/dev/null 2>&1
+  exit "$rc"
+}
+trap diagnose EXIT
+if [[ "$device" == phone ]]; then
+  pkg=app.bbmtube.player; old=1-play-3.0.8.apk; new=1-play-3.0.9.apk
+  prev=7870f1c36e44006279cd0e6d3616d42e15664ecb01dfe5853fab18c4314364a8
+else
+  pkg=app.bbmtube.tv; old=1-play-Android-TV-3.0.8.apk; new=1-play-Android-TV-3.0.9.apk
+  prev=a959bc87d8a621e7f3b56a62e6bdd55f25d56168255a8a47c82ce32b35e6c8fd
+fi
+gh release download v3.0.8 --pattern "$old"
+echo "$prev  $old" |sha256sum -c -
+cat release-files/"$device"-* > "$new"
+grep -F "  $new" release-files/SHA256SUMS.txt|sha256sum -c -
+verify() {
+  "$sdk/apksigner" verify --print-certs "$1" | grep -F 'certificate SHA-256 digest: ffa386eedfb46e2431ec1b3be727c57a66ee3ecbf636c5b4039051adb5edb5ba'
+  "$sdk/aapt2" dump badging "$1" > badging
+  grep -F "package: name='$pkg' versionCode='$2' versionName='$3'" badging
+}
+verify "$old" 308 3.0.8
+verify "$new" 309 3.0.9
+phase="installing emulator"
+sudo chmod 666 /dev/kvm
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+export ANDROID_EMULATOR_HOME="$HOME/.android"
+mkdir -p "$ANDROID_AVD_HOME"
+image='system-images;android-34;google_apis;x86_64'
+
+if [[ $profile = native ]]; then image='system-images;android-36;android-tv;x86_64'; fi
+echo "::notice::Testing $device on $image"
+sdkmanager --install "emulator" "$image" >/dev/null
+echo no | avdmanager create avd -f -n verify309 -k "$image"
+if [[ $device == tv ]]; then
+  config="$ANDROID_AVD_HOME/verify309.avd/config.ini"
+  sed -i -E '/^(hw.lcd.(width|height|density)|hw.dPad|hw.initialOrientation|skin.name|skin.path) *=/d' "$config"
+  printf '%s\n' hw.lcd.width=1920 hw.lcd.height=1080 hw.lcd.density=320 hw.dPad=yes hw.initialOrientation=landscape skin.name=1920x1080 skin.path=_no_skin >> "$config"
+fi
+phase="booting the emulator"
+adb start-server
+"$ANDROID_HOME/emulator/emulator" -avd verify309 -no-snapshot -no-boot-anim -noaudio -no-window -no-metrics -gpu swiftshader -accel on -memory 3072 -cores 2 -camera-back none -camera-front none -port 5554 >boot.log 2>&1 &
+pid=$!
+for i in {1..70};do
+  kill -0 "$pid"
+  if adb devices |grep -qE 'emulator-5554[[:space:]]+device';then break;fi
+  sleep 2
+done
+adb devices|grep -E 'emulator-5554[[:space:]]+device'
+for i in {1..100}; do
+  if [[ "$(adb shell getprop sys.boot_completed|tr -d '\r')" == "1" ]]; then break; fi
+  kill -0 "$pid"
+  sleep 3
+done
+test "$(adb shell getprop sys.boot_completed|tr -d '\r')" = 1
+if [[ $profile = native ]]; then
+phase="checking the native TV emulator"
+adb wait-for-device
+abi=$(adb shell getprop ro.product.cpu.abilist)
+echo "::notice::Supported ABIs $abi"
+adb shell pm list features |grep leanback
+adb shell input keyevent 82 || true
+phase="installing the published 3.0.8 TV APK ($abi)"
+adb install -g "$old" 2>&1|tee out || { echo "::error::$(tail -1 out)"; exit 1; }
+get_uid() { adb shell cmd package list packages -U "$pkg" |grep -F "$pkg uid:"; }
+start() {
+  adb shell am start -W -n "$pkg/com.streamtube.app.MainActivity" | grep 'Status: ok'
+  sleep 10
+  adb shell pidof "$pkg"
+  adb shell am force-stop "$pkg"
+}
+phase="starting 3.0.8"
+uid=$(get_uid)
+start
+phase="setting a language for the installed TV app"
+adb shell cmd locale set-app-locales "$pkg" --user 0 --locales ru
+adb shell cmd locale get-app-locales "$pkg" --user 0 |grep -i ru
+phase="upgrading in place on native TV image"
+adb install -r "$new"
+phase="starting 3.0.9 and checking settings"
+start
+test "$uid" = "$(get_uid)"
+adb shell dumpsys package "$pkg" |grep -F 'versionName=3.0.9'
+adb shell cmd locale get-app-locales "$pkg" --user 0|grep -i ru
+echo "::notice::TV 3.0.8 to 3.0.9 installed and relaunched. UID and language retained on $image."
+  exit 0
+fi
+phase="starting emulator fixture"
+adb root
+adb wait-for-device
+adb shell id|grep 'uid=0'
+adb shell settings put global device_provisioned 1
+adb shell settings put secure user_setup_complete 1
+adb shell input keyevent 82 || true
+if [[ $device == tv ]];then
+  adb shell wm size 1920x1080
+  adb shell wm density 320
+  adb shell settings put system accelerometer_rotation 0
+else
+  adb shell wm size 1080x2160
+  adb shell wm density 440
+fi
+adb shell svc wifi disable || true
+adb shell svc data disable || true
+sleep 18
+echo "::notice::$(adb shell wm size|tr '\n' ' ')"
+abi=$(adb shell getprop ro.product.cpu.abilist)
+echo "::notice::Supported ABIs $abi"
+export pkg
+phase="installing the published 3.0.8 APK ($abi)"
+adb install -g "$old" | tee output || { echo "::error::$(tail -1 output)"; exit 1; }
+phase="starting 3.0.8 and seeding synthetic user records"
+python3 release-files/fixture.py seed 2>seed.log || { echo "::error::$(tail -1 seed.log)"; exit 1; }
+phase="installing 3.0.9 in place with adb install -r"
+adb install -r "$new"
+phase="checking 3.0.9 package identity and user data after restart"
+python3 release-files/fixture.py verify 2>verify.log || { echo "::error::$(tail -1 verify.log)"; exit 1; }
+echo "::notice::$pkg 3.0.8 to 3.0.9 passed. UID, settings, playlist, subscription, history entry and position retained."

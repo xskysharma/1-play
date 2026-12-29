@@ -5,13 +5,17 @@ on:
     paths: [.github/workflows/check-309.yml]
 permissions:
   actions: read
-  contents: write
-concurrency: combined-oneplay-309
+  contents: read
+concurrency: data-combined-309
 jobs:
   verify:
     if: github.repository == 'xskysharma/1-play' && github.actor == 'xskysharma'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [phone, tv, native]
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: xskysharma/1-play
@@ -19,34 +23,10 @@ jobs:
       R: repos/xskysharma/1-play
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Validate 3.0.9 Android provenance and transfer encrypted builds to the offline signer
-        run: |
-          set -euo pipefail
-          fetch() {
-            local run="$1" id="$2" name="$3" archive="$4" hash="$5"
-            gh api "$R/actions/runs/$run" | jq -e --arg sha "$SOURCE" '
-              .head_sha==$sha and .head_branch=="customizable-player-controls" and (.conclusion=="success" or .status=="in_progress")'
-            gh api "$R/actions/artifacts/$id" | jq -e --argjson run "$run" --arg name "$name" --arg sha "sha256:$hash" '
-              .workflow_run.id==$run and .name==$name and .digest==$sha and (.expired|not)'
-            gh api "$R/actions/artifacts/$id/zip" > "$archive.zip"
-            echo "$hash  $archive.zip" | sha256sum -c -
-          }
-          fetch 52544809858 18154951989 unsigned android ae1e030d58d2fa80d876a8dbd8d85cbacfbf4c41ea1d3fe6bd11f9a639eea787
-          mkdir -p transfer
-          python3 - <<'PY'
-          from ctypes import CDLL,create_string_buffer
-          from ctypes.util import find_library
-          from pathlib import Path
-          lib=CDLL(find_library('sodium'))
-          assert lib.sodium_init()>=0
-          data=Path('android.zip').read_bytes()
-          box=create_string_buffer(len(data)+48)
-          assert lib.crypto_box_seal(box,data,len(data),bytes.fromhex('fefdf8c07589a1d2c647fa880b80d5f4c2b984f370c4392c8ae785456b5a4b11'))==0
-          Path('sealed').write_bytes(box.raw)
-          PY
-          split -b 40M sealed transfer/box-
-          git config user.name github-actions[bot]
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -f transfer/box-*
-          git commit -m 'Send verified Android archive encrypted to the offline signing workspace'
-          git push origin HEAD:refs/heads/publish/oneplay-309-final
+        with:
+          persist-credentials: false
+          sparse-checkout: release-files
+      - name: Upgrade released app and check the existing library and settings
+        env:
+          device: ${{ matrix.device }}
+        run: bash release-files/emulator-check
