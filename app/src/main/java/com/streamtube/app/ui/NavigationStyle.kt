@@ -18,6 +18,35 @@ internal object NavigationStyle {
     const val mobileSurfaceMiddleArgb = 0xF0313945L
     const val mobileSurfaceBottomArgb = 0xEA222B37L
 
+    /** Theme-aware mobile chrome only. TV and other existing graphite surfaces retain their material. */
+    data class MobilePalette(
+        val dark: Boolean, val base: Long, val solid: Long, val top: Long, val middle: Long, val bottom: Long,
+        val ink: Long, val selectionTop: Long, val selectionBottom: Long,
+    ) {
+        fun tint(writing: Boolean) = when {
+            !dark -> if (writing) 0.65f else 0.58f
+            base == 0xFF050608L -> if (writing) 0.73f else 0.63f
+            else -> if (writing) 0.74f else 0.64f
+        }
+    }
+
+    private val lightPalette = MobilePalette(false, 0xFFF7F9FCL, 0xFFE7EBF1L,
+        0xD9FFFFFFL, 0xCDEEF1F6L, 0xC7DFE5EDL, 0xFF131923L, 0x24192332L, 0x12192332L)
+    private val darkPalette = MobilePalette(true, 0xFF0B0D12L, mobileSolidArgb,
+        0xD5242931L, 0xCC15191FL, 0xC80B0D12L, 0xFFFFFFFFL, 0x28FFFFFFL, 0x15FFFFFFL)
+    private val amoledPalette = MobilePalette(true, 0xFF050608L, 0xFF090A0DL,
+        0xDD17191EL, 0xD0090A0DL, 0xC8020304L, 0xFFFFFFFFL, 0x28FFFFFFL, 0x15FFFFFFL)
+
+    fun mobilePalette(dark: Boolean, amoled: Boolean): MobilePalette = when {
+        !dark -> lightPalette
+        amoled -> amoledPalette
+        else -> darkPalette
+    }
+
+    /** A sampled surface is optional: never capture a video or use expensive layers on low-RAM/old devices. */
+    fun useMobileBackdrop(glassBar: Boolean, floating: Boolean, inShorts: Boolean, playing: Boolean, lowMemory: Boolean, sdk: Int) =
+        captureBackdrop(glassBar, floating, inShorts) && !playing && !lowMemory && sdk >= 31
+
     fun mobileTint(writing: Boolean) = if (writing) 0.85f else 0.74f
 
     /** Smaller text keeps a stronger dark veil than monochrome glyphs alone. */

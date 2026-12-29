@@ -2693,6 +2693,8 @@ impl AppView {
 
     /// The account's avatar, or the "Sign in" button (just its icon when `compact`).
     fn account_button(&mut self, compact: bool, cx: &mut Context<Self>) -> AnyElement {
+        let dark = pal(cx).dark;
+        let ink = liquid::navigation_ink(dark);
         let nav_glass = store::settings_snapshot().navigation_glass;
         if crate::incognito::active() {
             return div()
@@ -2703,10 +2705,10 @@ impl AppView {
                 .justify_center()
                 .size(rems(CAPSULE))
                 .rounded_full()
-                .map(|d| liquid::navigation_chrome(d, nav_glass))
+                .map(|d| liquid::navigation_chrome(d, nav_glass, dark))
                 .cursor_pointer()
-                .hover(|s| s.opacity(0.93))
-                .child(icon("incognito").size_5().text_color(white()))
+                .hover(move |s| s.border_color(ink.opacity(0.24)))
+                .child(icon("incognito").size_5().text_color(ink))
                 .on_click(|ev, window, cx| {
                     let items = vec![
                         MenuItem::new("incognito", t("You're incognito"), |_, _| {}),
@@ -2729,13 +2731,13 @@ impl AppView {
                 .when(compact, |d| d.w(rems(CAPSULE)))
                 .when(!compact, |d| d.pl_3().pr_4())
                 .rounded_full()
-                .map(|d| liquid::navigation_chrome(d, nav_glass))
+                .map(|d| liquid::navigation_chrome(d, nav_glass, dark))
                 .text_sm()
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(white())
+                .text_color(ink)
                 .cursor_pointer()
-                .hover(|s| s.opacity(0.93))
-                .child(icon("circle-user").size_5().text_color(white()))
+                .hover(move |s| s.border_color(ink.opacity(0.24)))
+                .child(icon("circle-user").size_5().text_color(ink))
                 .when(!compact, |d| d.child(t("Sign in")))
                 .when(compact, |d| d.tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(t("Sign in")).build(window, cx)))
                 .on_click(cx.listener(|this, _, _, cx| this.start_sign_in(cx)))
@@ -2750,9 +2752,9 @@ impl AppView {
             .justify_center()
             .size(rems(CAPSULE))
             .rounded_full()
-            .map(|d| liquid::navigation_chrome(d, nav_glass))
+            .map(|d| liquid::navigation_chrome(d, nav_glass, dark))
             .cursor_pointer()
-            .hover(|s| s.opacity(0.93))
+            .hover(move |s| s.border_color(ink.opacity(0.24)))
             .child(crate::ui::avatar(acc.avatar.as_deref(), px(30.), &acc.name, cx))
             .on_click(move |ev, window, cx| open_account_menu(ev.position(), window, cx))
             .into_any_element()
@@ -3915,6 +3917,7 @@ impl AppView {
 
     fn render_dl_button(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let p = pal(cx);
+        let ink = liquid::navigation_ink(p.dark);
         let (active, prog) = crate::downloads::summary(cx);
         let open = self.dl_panel;
         let mut btn = div()
@@ -3927,8 +3930,8 @@ impl AppView {
             .size(rems(CAPSULE - 0.5))
             .rounded_full()
             .cursor_pointer()
-            .when(open, |d| d.bg(white().opacity(0.20)))
-            .hover(|s| s.bg(white().opacity(0.12)))
+            .when(open, |d| d.bg(ink.opacity(0.15)))
+            .hover(move |s| s.bg(ink.opacity(0.11)))
             .on_click(cx.listener(|this, _, _, cx| {
                 let open = this.dl_panel;
                 this.close_panels();
@@ -3937,11 +3940,11 @@ impl AppView {
             }));
         if active > 0 {
             btn = btn
-                .when(!self.bar_small, |d| d.w(rems(4.5)).gap_1().bg(rgb(0x101114))
-                    .child(div().text_xs().text_color(white()).child(format!("{:.0}%", prog.clamp(0., 1.) * 100.))))
+                .when(!self.bar_small, |d| d.w(rems(4.5)).gap_1().bg(ink.opacity(0.08))
+                    .child(div().text_xs().text_color(ink).child(format!("{:.0}%", prog.clamp(0., 1.) * 100.))))
                 // a still icon: one that moves drew the whole window anew on every
                 // frame for as long as something was downloading
-                .child(icon("download").size_4().text_color(white()))
+                .child(icon("download").size_4().text_color(ink))
                 // progress track under the icon
                 .child(
                     div()
@@ -3951,12 +3954,12 @@ impl AppView {
                         .bottom(px(3.))
                         .h(px(3.))
                         .rounded_full()
-                        .bg(white().opacity(0.20))
+                        .bg(ink.opacity(0.15))
                         .child(div().h_full().rounded_full().bg(p.accent).w(relative(prog.clamp(0.04, 1.0)))),
                 )
                 .child(notices::badge(active, cx));
         } else {
-            btn = btn.child(icon("download").text_color(white()));
+            btn = btn.child(icon("download").text_color(ink));
         }
         btn.into_any_element()
     }
@@ -4682,9 +4685,10 @@ impl AppView {
         // one capsule of glass for each group of buttons
         let group = |d: Div| p.pane(d.flex().flex_none().items_center().gap(px(2.)).h(rems(CAPSULE)).px(rems(0.25)).rounded_full(), false);
         let nav_glass = store::settings_snapshot().navigation_glass;
-        let nav_group = |d: Div| liquid::navigation_chrome(d.flex().flex_none().items_center().gap(px(2.)).h(rems(CAPSULE)).px(rems(0.25)), nav_glass);
+        let ink = liquid::navigation_ink(p.dark);
+        let nav_group = |d: Div| liquid::navigation_chrome(d.flex().flex_none().items_center().gap(px(2.)).h(rems(CAPSULE)).px(rems(0.25)), nav_glass, p.dark);
         let nav_tool = |id: &'static str, name: &'static str, tip: &'static str| {
-            liquid::navigation_button(id, name).size(rems(CAPSULE - 0.5)).tooltip(move |window, cx| component::tooltip::Tooltip::new(t(tip)).build(window, cx))
+            liquid::navigation_button(id, name, p.dark).size(rems(CAPSULE - 0.5)).tooltip(move |window, cx| component::tooltip::Tooltip::new(t(tip)).build(window, cx))
         };
         let tool = |id: &'static str, name: &'static str, tip: &'static str, cx: &App| {
             icon_button(id, name, cx).size(rems(CAPSULE - 0.5)).tooltip(move |window, cx| component::tooltip::Tooltip::new(t(tip)).build(window, cx))
@@ -4751,16 +4755,19 @@ impl AppView {
                     .flex()
                     .items_center()
                     .flex_shrink(1.).min_w(px(120.)).w(px(460.))
-                    .child(p.pane(div().id("search-btn").flex().flex_1().min_w_0().h(rems(CAPSULE))
-                        .rounded_full().items_center().px_3().gap_2().cursor_pointer(), false)
+                    .child(liquid::navigation_chrome(div().id("search-btn").flex().flex_1().min_w_0().h(rems(CAPSULE))
+                        .rounded_full().items_center().px_3().gap_2().cursor_pointer(), nav_glass, p.dark)
                         .on_click(cx.listener(|this, _, window, cx| this.focus_search(window, cx)))
-                        .child(icon("search").size(px(18.)).text_color(p.text))
-                        .child(div().flex_1().min_w_0().truncate().text_sm().text_color(p.text2)
+                        .child(icon("search").size(px(18.)).text_color(ink))
+                        .child(div().flex_1().min_w_0().truncate().text_sm().text_color(ink)
                             .child(if self.search.read(cx).value().trim().is_empty() {
                                 t("Find a video or channel, or paste a link").to_string()
                             } else { self.search.read(cx).value().to_string() }))
-                        .when(roomy, |d| d.child(div().text_xs().text_color(p.text2).child("Ctrl K"))))
-                    .when(!narrow, |d| d.child(liquid::voice_bead("voice-btn", 2.625, cx).ml_1().on_click(|_, window, cx| window.defer(cx, open_voice)))),
+                        .when(roomy, |d| d.child(div().text_xs().text_color(ink).child("Ctrl K"))))
+                    .when(!narrow, |d| d.child(liquid::navigation_squircle("voice-btn", "mic-wave", nav_glass, p.dark)
+                        .size(rems(CAPSULE)).ml_1()
+                        .tooltip(|window, cx| component::tooltip::Tooltip::new(t("Search by voice")).build(window, cx))
+                        .on_click(|_, window, cx| window.defer(cx, open_voice)))),
             )
             .child(drag_gap("drag-r").flex_1().min_w(px(8.)))
             .child(
@@ -5045,6 +5052,7 @@ impl AppView {
     }
 
     fn render_nav_swipe(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let dark = pal(cx).dark;
         let s = self.nav_swipe.as_ref().filter(|s| s.active())?;
         // The tiny gaps between unequal toolbar slots must not blink the lens off.
         let index = swipe_index(&s.slots, s.position).or_else(|| {
@@ -5063,7 +5071,7 @@ impl AppView {
             let hi = s.slots.iter().map(|(_, b)| b.origin.x + b.size.width).fold(b.origin.x + b.size.width, |a, x| a.max(x));
             let left = (s.position.x - b.size.width / 2.).max(lo).min(hi - b.size.width);
             div().absolute().left(left).top(b.origin.y).w(b.size.width).h(b.size.height)
-                .rounded_full().bg(linear_gradient(180., linear_color_stop(white().opacity(0.23), 0.), linear_color_stop(white().opacity(0.11), 1.))).border_1().border_color(white().opacity(0.30))
+                .rounded_full().bg(liquid::navigation_lens(dark)).border_1().border_color(liquid::navigation_ink(dark).opacity(0.20))
         });
         let mut layer = div().absolute().inset_0().children(lens);
         if s.mouse {
@@ -5082,6 +5090,9 @@ impl AppView {
 
     /// Four equal hit areas. Labels are available on hover without resizing the icons.
     fn render_bottom_bar(&mut self, narrow: bool, cx: &mut Context<Self>) -> AnyElement {
+        let dark = pal(cx).dark;
+        let ink = liquid::navigation_ink(dark);
+        let nav_glass = store::settings_snapshot().navigation_glass;
         let small = self.bar_small && !matches!(self.route, Route::Shorts(_));
         let mut places = vec![("b-home", "nav-home", "Home", Route::Home), ("b-shorts", "dock-shorts", "Shorts", Route::Shorts(None)), ("b-subs", "dock-add", "Subscriptions", Route::Subscriptions), ("b-you", "circle-user", "You", Route::Library)];
         if store::settings_snapshot().hide_shorts {
@@ -5101,7 +5112,7 @@ impl AppView {
         let from = from.min(n - 1);
         // the lens glides to the chosen place once, then nothing moves
         let lens = chosen.filter(|_| !self.nav_swipe.as_ref().is_some_and(|s| s.dock && s.active())).map(|_| {
-            div().absolute().top_0().bottom_0().w(relative(1. / n as f32)).rounded_full().bg(linear_gradient(180., linear_color_stop(white().opacity(0.24), 0.), linear_color_stop(white().opacity(0.13), 1.))).with_animation(
+            div().absolute().top_0().bottom_0().w(relative(1. / n as f32)).rounded_full().bg(liquid::navigation_lens(dark)).with_animation(
                 SharedString::from(format!("bar-lens-{from}-{to}")),
                 Animation::new(std::time::Duration::from_millis(if from == to { 1 } else { 195 })).with_easing(ease_out_quint()),
                 move |d, k| d.left(relative((from as f32 + (to as f32 - from as f32) * k) / n as f32)),
@@ -5122,14 +5133,14 @@ impl AppView {
                         .text_size(px(14.)).text_color(white()).child(initial.to_uppercase().to_string()).into_any_element()
                 }
             } else {
-                icon(if !on && id == "b-home" { "house" } else { name }).size(size).text_color(white()).into_any_element()
+                icon(if !on && id == "b-home" { "house" } else { name }).size(size).text_color(ink).into_any_element()
             };
             let slots = dock_slots.clone();
             let target = SwipeTarget::Destination(route.clone());
             row = row.child(Self::bind_sidebar_nav(
                 div().id(id).relative().flex().flex_1().min_w_0().h_full()
                     .items_center().justify_center().rounded_full().cursor_pointer()
-                    .when(!on, |d| d.hover(|s| s.bg(white().opacity(0.10))))
+                    .when(!on, |d| d.hover(move |s| s.bg(ink.opacity(0.10))))
                     .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(t(label)).build(window, cx))
                     .child(mark).child(canvas(move |bounds, _, _| {
                         let mut slots = slots.borrow_mut();
@@ -5138,10 +5149,10 @@ impl AppView {
                     }, |_, _, _, _| {}).absolute().size_full()), route, None, cx,
             ));
         }
-        let dock = liquid::navigation_chrome(div().id("bottom-bar").occlude().relative().flex().w_full().p(px(3.)), store::settings_snapshot().navigation_glass)
+        let dock = liquid::navigation_chrome(div().id("bottom-bar").occlude().relative().flex().w_full().p(px(3.)), nav_glass, dark)
             .when(!small, |d| d.child(row))
             .when(small, |d| d.child(
-                liquid::navigation_button("dock-expand", "chevron-up")
+                liquid::navigation_button("dock-expand", "chevron-up", dark)
                     .size_full()
                     .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(t("Show navigation")).build(window, cx))
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -5160,10 +5171,10 @@ impl AppView {
                 .when(narrow, |d| d.child(
                     div().absolute().right_3().bottom(px(liquid::BAR_HEIGHT + liquid::GAP))
                         .flex().flex_col().gap(px(8.)).items_center().occlude()
-                        .child(liquid::navigation_squircle("b-voice", "mic-wave", store::settings_snapshot().navigation_glass)
+                        .child(liquid::navigation_squircle("b-voice", "mic-wave", nav_glass, dark)
                             .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(t("Search by voice")).build(window, cx))
                             .on_click(|_, window, cx| window.defer(cx, open_voice)))
-                        .child(liquid::navigation_squircle("b-search", "search", store::settings_snapshot().navigation_glass)
+                        .child(liquid::navigation_squircle("b-search", "search", nav_glass, dark)
                             .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(t("Search")).build(window, cx))
                             .on_click(cx.listener(|this, _, window, cx| this.focus_search(window, cx)))),
                 )),

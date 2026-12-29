@@ -854,7 +854,7 @@ impl SettingsPage {
             ))
             .child(row("Theme", "", self.choice("theme", &[("dark".to_string(), "Dark"), ("light".to_string(), "Light"), ("system".to_string(), "System")], s.theme.clone(), |s, v| s.theme = v, cx), cx))
             .child(row("Glass theme", "See-through cards over a soft gradient in the accent colour", switch("glass", s.glass_theme, |s, v| s.glass_theme = v, cx), cx))
-            .child(row("Navigation glass", "Independent graphite glass for the floating bar and top-right controls. Off keeps a solid pill.", switch("nav-glass", s.navigation_glass, |s, v| s.navigation_glass = v, cx), cx))
+            .child(row("Navigation glass", "Independent adaptive glass for the floating bar and top-right controls. Off keeps a solid pill.", switch("nav-glass", s.navigation_glass, |s, v| s.navigation_glass = v, cx), cx))
             .when(s.glass_theme, |d| d.child(row(
                 "Glass look",
                 "How much light shows through. Text stays readable with all three",
@@ -1832,6 +1832,7 @@ impl Render for SettingsPage {
             self.check_tools(cx);
         }
         let p = pal(cx);
+        let ink = liquid::navigation_ink(p.dark);
         let nav_glass = store::settings_snapshot().navigation_glass;
         let query = settings_search_text(self.search.read(cx).value().trim());
         QUERY.with(|q| *q.borrow_mut() = query.clone());
@@ -1848,8 +1849,8 @@ impl Render for SettingsPage {
             .border_1()
             .border_color(p.rim())
             .map(|d| p.relief(d))
-            .child(liquid::navigation_chrome(div().size(rems(1.75)).flex().items_center().justify_center().flex_none(), nav_glass)
-                .child(icon("search").size(rems(1.0)).text_color(white())))
+            .child(liquid::navigation_chrome(div().size(rems(1.75)).flex().items_center().justify_center().flex_none(), nav_glass, p.dark)
+                .child(icon("search").size(rems(1.0)).text_color(ink)))
             .child(div().flex_1().min_w_0().child(Input::new(&self.search).appearance(false).cleanable(true)));
         let mut pages = div().id("settings-pages").flex().map(|d| if narrow { d.flex_wrap().gap_2() } else { d.flex_col().gap(px(3.)) });
         for (sec, name, ic) in SECTIONS {
@@ -1886,13 +1887,13 @@ impl Render for SettingsPage {
                     .text_color(p.text)
                     .when(narrow && !active, |d| p.cut(d))
                     .when(active, |d| {
-                        let d = liquid::navigation_chrome(d, nav_glass).text_color(white()).font_weight(FontWeight::BOLD);
+                        let d = liquid::navigation_chrome(d, nav_glass, p.dark).text_color(ink).font_weight(FontWeight::BOLD);
                         if narrow { d } else { d.rounded(px(liquid::LENS_RADIUS)) }
                     })
                     .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
                     .child(div().flex().items_center().justify_center().flex_none().size(rems(1.75))
-                        .when(!active, |d| liquid::navigation_chrome(d, nav_glass).rounded(px(8.)))
-                        .child(icon(liquid::line_icon(ic)).size_4().text_color(white())))
+                        .when(!active, |d| liquid::navigation_chrome(d, nav_glass, p.dark).rounded(px(8.)))
+                        .child(icon(liquid::line_icon(ic)).size_4().text_color(ink)))
                     .child(div().min_w_0().truncate().child(t(name).to_string()))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.select_section(sec, window, cx);
@@ -1952,8 +1953,8 @@ impl Render for SettingsPage {
                     .flex_1().max_w(rems(53.75))
                     .min_w_0()
                     .when(narrow, |d| d.w_full())
-                    .child(div().flex().items_center().gap_4().pt_2().pb_1().child(liquid::navigation_chrome(div().flex().flex_none().items_center().justify_center().size(rems(2.75)), nav_glass)
-                        .rounded(px(13.)).child(icon(liquid::line_icon(art)).size(rems(1.35)).text_color(white()))).child(section_title(title, cx).text_3xl()))
+                    .child(div().flex().items_center().gap_4().pt_2().pb_1().child(liquid::navigation_chrome(div().flex().flex_none().items_center().justify_center().size(rems(2.75)), nav_glass, p.dark)
+                        .rounded(px(13.)).child(icon(liquid::line_icon(art)).size(rems(1.35)).text_color(ink))).child(section_title(title, cx).text_3xl()))
                     .child(content),
             ),
         )

@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.width
@@ -63,6 +64,9 @@ import com.streamtube.app.ui.icons.AppIcons
 import com.streamtube.app.ui.components.LiquidPane
 import com.streamtube.app.ui.components.NavigationChrome
 import com.streamtube.app.ui.components.navigationSurface
+import com.streamtube.app.ui.components.adaptiveNavigationInk
+import com.streamtube.app.ui.components.adaptiveNavigationSelection
+import com.streamtube.app.ui.components.adaptiveSelectionRim
 import com.streamtube.app.ui.components.pressScale
 import dev.chrisbanes.haze.HazeState
 
@@ -83,8 +87,8 @@ class BarPlace(val label: String, val short: String, val icon: ImageVector, val 
 internal fun BottomBar(places: List<BarPlace>, chosen: Int, names: Boolean, glass: HazeState?, sees: Boolean = true, modifier: Modifier = Modifier, collapsed: Boolean = false, onExpand: () -> Unit = {}) {
     if (places.isEmpty()) return
     Box(modifier.fillMaxWidth().height(BarHeight)) {
-        if (glass != null) LiquidPane(glass, Round, BarHeight / 2, Modifier.matchParentSize(), sees, writing = names, navigation = true)
-        else Box(Modifier.matchParentSize().navigationSurface(Round, LocalSettings.current.glassBar))
+        if (glass != null) LiquidPane(glass, Round, BarHeight / 2, Modifier.matchParentSize(), sees, writing = names, navigation = true, adaptivePhone = true)
+        else Box(Modifier.matchParentSize().navigationSurface(Round, LocalSettings.current.glassBar, adaptivePhone = true))
         if (collapsed) {
             val active = places.getOrNull(chosen)
             val expandLabel = stringResource(R.string.nav_expand)
@@ -94,7 +98,7 @@ internal fun BottomBar(places: List<BarPlace>, chosen: Int, names: Boolean, glas
                     .semantics { contentDescription = expandLabel; stateDescription = active.label },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(active.iconSelected, null, Modifier.size(26.dp), tint = Color.White)
+                Icon(active.iconSelected, null, Modifier.size(26.dp), tint = adaptiveNavigationInk())
             }
         } else Places(places, chosen, names)
     }
@@ -127,7 +131,8 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val now by rememberUpdatedState(places)
     val at by rememberUpdatedState(chosen)
-    val tint = remember { Brush.verticalGradient(listOf(NavigationChrome.lensTop, NavigationChrome.lensBottom)) }
+    val tint = adaptiveNavigationSelection()
+    val selectionRim = adaptiveSelectionRim()
     // Keep the lens display list intact. Only its transform changes as a
     // finger moves, even when the page behind the dock is being blurred.
     val track = (maxWidth - inset * 2).coerceAtLeast(0.dp)
@@ -146,7 +151,7 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
                 val half = (size.width * scaleX / 2f).coerceAtMost(span / 2f)
                 val center = (span * (place + 0.5f) / places.size).coerceIn(half, span - half)
                 translationX = center - size.width / 2f
-            }.background(tint, CircleShape))
+            }.background(tint, CircleShape).border(0.75.dp, selectionRim, CircleShape))
     }
     Row(
         Modifier.fillMaxSize().padding(horizontal = inset).pointerInput(places.size, rtl) {
@@ -220,7 +225,7 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
             .semantics(mergeDescendants = true) { selected = on; contentDescription = place.label },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        val ink = Color.White.copy(alpha = if (on || names) 1f else 0.93f)
+        val ink = adaptiveNavigationInk().copy(alpha = if (on || names) 1f else 0.93f)
         val mark = Modifier.pressScale(source, 0.90f).graphicsLayer { scaleX = pop.value; scaleY = pop.value }
         if (place.profile != null) {
             val diameter = if (names) 21.dp else 25.dp
@@ -267,10 +272,10 @@ private fun Lens(label: String, icon: ImageVector, silhouette: ImageVector, onCl
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        if (glass != null) LiquidPane(glass, SeekSquircle, 15.dp, Modifier.matchParentSize(), writing = false, navigation = true)
-        else Box(Modifier.matchParentSize().navigationSurface(SeekSquircle, LocalSettings.current.glassBar))
+        if (glass != null) LiquidPane(glass, SeekSquircle, 15.dp, Modifier.matchParentSize(), writing = false, navigation = true, adaptivePhone = true)
+        else Box(Modifier.matchParentSize().navigationSurface(SeekSquircle, LocalSettings.current.glassBar, adaptivePhone = true))
         val mark = Modifier.size(25.dp)
         Icon(silhouette, null, mark.offset(y = 1.dp), tint = Color.Black.copy(alpha = 0.40f))
-        Icon(icon, null, mark, tint = Color.White)
+        Icon(icon, null, mark, tint = adaptiveNavigationInk())
     }
 }

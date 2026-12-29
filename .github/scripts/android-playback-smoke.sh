@@ -81,49 +81,48 @@ if [[ "$device" == phone && "$actual_sdk" -ge 33 ]]; then
   adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
   adb shell dumpsys package "$package" | grep -F 'android.permission.POST_NOTIFICATIONS: granted=true'
 fi
-# Keep this a missing-media route smoke: force the emulator offline BEFORE starting the app.
+# Keep this a missing-media route smoke: isolate the app BEFORE starting it.
 # Fail closed rather than following a synthetic ID to any real remote video.
 adb shell cmd connectivity airplane-mode enable
 adb shell svc wifi disable
+assert_tv_network_denied() {
+  [[ "$device" == tv ]] || return 0
+  # Android 16's ConnectivityService queries confirm BOTH the active BPF
+  # OEM deny chain and the package's explicit deny rule, not just set-command success.
+  timeout 10 adb shell cmd connectivity get-chain3-enabled | tr -d '\r' | grep -qx 'chain:enabled'
+  timeout 10 adb shell cmd connectivity get-package-networking-enabled "$package" | tr -d '\r' | grep -Fxq "$package:deny"
+}
 if [[ "$device" == phone ]]; then
   adb shell svc data disable
-else
-  # Android TV may retain an Ethernet default network in airplane mode. This
-  # operation is restricted to the disposable local emulator, never real TV hardware.
-  # The host adb transport uses the emulator's virtual control channel, not its guest Ethernet.
-  [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
-  timeout 20 adb root
-  timeout 30 adb wait-for-device
-  if [[ "$(timeout 10 adb shell id -u | tr -d '\r')" != 0 ]]; then
-    echo 'Cannot disable TV Ethernet: this emulator image does not support adb root' >&2
+  sleep 3
+  for _ in $(seq 1 20); do
+    timeout 10 adb shell dumpsys connectivity | tr -d '\r' > "$work/connectivity.txt"
+    if grep -Eiq 'Active default network: (none|null)[[:space:]]*$' "$work/connectivity.txt"; then break; fi
+    sleep 1
+  done
+  if ! grep -Eiq 'Active default network: (none|null)[[:space:]]*$' "$work/connectivity.txt"; then
+    echo 'Could not verify emulator has no active network; refusing to open synthetic media URI' >&2
+    grep -Ei 'Active default network|TRANSPORT_ETHERNET|Transports:.*ETHERNET' "$work/connectivity.txt" | head -n 30 || true
+    timeout 10 adb shell ip -o link show || true
+    timeout 10 adb shell ip route show || true
     exit 1
   fi
-  timeout 10 adb shell ip -o link show | tr -d '\r' | tee "$work/tv-links.txt"
-  # Only conventional Ethernet interface names; never disable loopback, virtual
-  # control transports, or arbitrary interfaces.
-  mapfile -t ethernet < <(awk -F ': ' '{print $2}' "$work/tv-links.txt" | cut -d@ -f1 | grep -E '^(eth[0-9]+|en[a-zA-Z0-9]+)$' || true)
-  for iface in "${ethernet[@]}"; do
-    echo "Disabling guest Ethernet interface: $iface"
-    timeout 10 adb shell ip link set dev "$iface" down
-  done
-  timeout 10 adb shell ip -o link show
-  timeout 20 adb unroot
-  timeout 30 adb wait-for-device
-fi
-sleep 3
-# Link and ConnectivityService state changes are asynchronous. Wait a bounded
-# interval for the strict offline assertion before any synthetic URI is opened.
-for _ in $(seq 1 20); do
+else
+  # Android TV production images cannot adb root and airplane mode does not
+  # disable Ethernet. Use Android's system-enforced UID firewall, available to
+  # adb shell with NETWORK_SETTINGS, on this disposable emulator only:
+  # Android 16 AOSP ConnectivityService, ShellCmd and setPackageFirewallRule:
+  # https://android.googlesource.com/platform/packages/modules/Connectivity/+/refs/heads/android16-release/service/src/com/android/server/ConnectivityService.java
+  [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+  timeout 10 adb shell cmd connectivity set-package-networking-enabled false "$package"
+  timeout 10 adb shell cmd connectivity set-chain3-enabled true
+  if ! assert_tv_network_denied; then
+    echo 'Could not verify TV package UID firewall; refusing to open synthetic media URI' >&2
+    timeout 10 adb shell cmd connectivity help || true
+    exit 1
+  fi
   timeout 10 adb shell dumpsys connectivity | tr -d '\r' > "$work/connectivity.txt"
-  if grep -Eiq 'Active default network: (none|null)[[:space:]]*$' "$work/connectivity.txt"; then break; fi
-  sleep 1
-done
-if ! grep -Eiq 'Active default network: (none|null)[[:space:]]*$' "$work/connectivity.txt"; then
-  echo 'Could not verify emulator has no active network; refusing to open synthetic media URI' >&2
-  grep -Ei 'Active default network|TRANSPORT_ETHERNET|Transports:.*ETHERNET' "$work/connectivity.txt" | head -n 30 || true
-  timeout 10 adb shell ip -o link show || true
-  timeout 10 adb shell ip route show || true
-  exit 1
+  echo "TV application networking denied by Android UID firewall; device Ethernet may remain connected"
 fi
 adb shell settings get global airplane_mode_on | tr -d '\r' | grep -qx 1
 adb shell input keyevent KEYCODE_WAKEUP
@@ -133,6 +132,7 @@ adb logcat -c -b all
 # A successful pre-verification alone is not a substitute for runtime linkage.
 adb shell cmd package compile -m verify -f "$package" | tr -d '\r' | tee "$work/compile.txt"
 grep -Eiq '^Success([ :]|$)' "$work/compile.txt"
+assert_tv_network_denied
 adb shell am start -W -n "$package/com.streamtube.app.MainActivity" -a android.intent.action.VIEW -d 'https://youtu.be/00000000000'
 for _ in $(seq 1 20); do pid=$(pid_of) || true; [[ "$pid" =~ ^[0-9]+$ ]] && break; sleep 1; done
 [[ "$pid" =~ ^[0-9]+$ ]]
@@ -159,11 +159,14 @@ sleep 2
 assert_pid; assert_no_crash
 # A neutral in-app screen between opens rules out passing on a stale first player.
 # TV may keep the player minimized; Home is the existing safe route.
+assert_tv_network_denied
 adb shell am start -W -n "$package/com.streamtube.app.MainActivity" -a android.intent.action.VIEW -d 'streamtube://open/home'
 wait_route away
+assert_tv_network_denied
 adb shell am start -W -n "$package/com.streamtube.app.MainActivity" -a android.intent.action.VIEW -d 'https://youtu.be/00000000004'
 wait_route player
 wait_route recovery
 sleep 3
+assert_tv_network_denied
 assert_pid; assert_no_crash
 echo "PASS: $device API $actual_sdk non-minified release-mode app entered player and missing-media recovery twice in process $pid; no real media playback claimed."

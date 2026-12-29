@@ -449,41 +449,62 @@ pub fn smoked<E: Styled>(d: E) -> E {
         .border_1().border_color(white().opacity(0.24))
 }
 
-fn navigation_body(glass: bool) -> [Hsla; 2] {
-    if glass {
-        [Hsla::from(rgb(0x3e434c)).opacity(0.96), Hsla::from(rgb(0x252932)).opacity(0.90)]
-    } else {
-        [Hsla::from(rgb(0x30343c)); 2]
+// The dock floats over arbitrary thumbnails. Choose a neutral frost and pair it with
+// theme-correct ink rather than placing the same dark, nearly opaque plate on every page.
+// GPUI does not provide a live backdrop blur; these translucent stops and a specular rim
+// keep the actual backdrop colours visible without a second per-frame scene render.
+fn navigation_body(glass: bool, dark: bool) -> [Hsla; 2] {
+    let c = |rgb_value, alpha| Hsla::from(rgb(rgb_value)).opacity(alpha);
+    match (glass, dark) {
+        (true, true) => [c(0x10141b, 0.76), c(0x080b12, 0.73)],
+        (true, false) => [c(0xffffff, 0.78), c(0xe5e9f1, 0.80)],
+        (false, true) => [c(0x23262d, 1.); 2],
+        (false, false) => [c(0xf1f2f5, 1.); 2],
     }
 }
 
-/// Neutral graphite navigation chrome is intentionally independent of the page palette.
-pub fn navigation_chrome<E: Styled>(d: E, glass: bool) -> E {
-    let d = d.rounded_full().border_1();
-    let [top, bottom] = navigation_body(glass);
-    let d = d.bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(bottom, 1.)))
-        .border_color(white().opacity(if glass { 0.33 } else { 0.18 }));
+pub fn navigation_ink(dark: bool) -> Hsla {
+    if dark { white() } else { rgb(0x161923).into() }
+}
+
+pub fn navigation_lens(dark: bool) -> Background {
+    let ink = navigation_ink(dark);
+    linear_gradient(180., linear_color_stop(ink.opacity(0.12), 0.), linear_color_stop(ink.opacity(0.07), 1.))
+}
+
+/// Independently toggle glass on the dock and top-right controls in any page theme.
+pub fn navigation_chrome<E: Styled>(d: E, glass: bool, dark: bool) -> E {
+    let [top, bottom] = navigation_body(glass, dark);
+    let rim = if dark { white().opacity(if glass { 0.35 } else { 0.16 }) }
+        else { black().opacity(if glass { 0.09 } else { 0.13 }) };
+    let d = d.rounded_full().border_1()
+        .bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(bottom, 1.)))
+        .border_color(rim).text_color(navigation_ink(dark));
+    // One small zero-radius edge and a bounded shadow, no full-window blur. Compact
+    // systems omit both shadows but retain the frosted stops and contrasting ink.
     if glass && !crate::memory::compact() {
-        d.shadow(vec![edge(white().opacity(0.24), 0., 1.), soft(black().opacity(0.20), 3., 8., -2.)])
+        d.shadow(vec![edge(white().opacity(if dark { 0.28 } else { 0.85 }), 0., 1.),
+            soft(black().opacity(if dark { 0.22 } else { 0.12 }), 3., 8., -2.)])
     } else { d }
 }
 
-/// White monochrome controls remain readable in both page themes.
-pub fn navigation_button(id: impl Into<ElementId>, name: &str) -> Stateful<Div> {
+pub fn navigation_button(id: impl Into<ElementId>, name: &str, dark: bool) -> Stateful<Div> {
+    let ink = navigation_ink(dark);
     div().id(id.into()).flex().flex_none().items_center().justify_center()
-        .size_10().rounded_full().cursor_pointer().text_color(white())
-        .hover(|s| s.bg(white().opacity(0.12)))
-        .active(|s| s.bg(white().opacity(0.20)))
-        .child(icon(name).text_color(white()))
+        .size_10().rounded_full().cursor_pointer().text_color(ink)
+        .hover(move |s| s.bg(ink.opacity(0.11)))
+        .active(move |s| s.bg(ink.opacity(0.12)))
+        .child(icon(name).text_color(ink))
 }
 
 /// Independent rounded-square control over the page, with a constant-contrast material.
-pub fn navigation_squircle(id: impl Into<ElementId>, name: &str, glass: bool) -> Stateful<Div> {
+pub fn navigation_squircle(id: impl Into<ElementId>, name: &str, glass: bool, dark: bool) -> Stateful<Div> {
+    let ink = navigation_ink(dark);
     navigation_chrome(div().id(id.into()).flex().flex_none().items_center().justify_center()
-        .size(rems(3.)).cursor_pointer().text_color(white()), glass)
+        .size(rems(3.)).cursor_pointer().text_color(ink), glass, dark)
         .rounded(rems(1.0))
-        .hover(|s| s.opacity(0.93)).active(|s| s.opacity(0.86))
-        .child(icon(name).size(rems(1.55)).text_color(white()))
+        .hover(move |s| s.border_color(ink.opacity(0.24))).active(move |s| s.border_color(ink.opacity(0.45)))
+        .child(icon(name).size(rems(1.55)).text_color(ink))
 }
 
 pub fn glass_tile(name: &str, size: f32, _cx: &App) -> Div {
@@ -561,11 +582,18 @@ mod tests {
     #[test]
     fn navigation_is_legible_on_both_page_themes() {
         for glass in [true, false] {
-            for behind in [white(), black(), rgb(0x808080).into()] {
-                for stop in navigation_body(glass) {
-                    let ground = over(stop, behind);
-                    let active = over(white().opacity(0.24), ground);
-                    assert!(contrast(white(), active) >= 4.5, "navigation glass={glass}: {}", contrast(white(), active));
+            for dark in [true, false] {
+                let ink = navigation_ink(dark);
+                for behind in [white(), black(), rgb(0x808080).into(), rgb(0xff92bc).into(), rgb(0x08bde5).into()] {
+                    for stop in navigation_body(glass, dark) {
+                        assert_eq!(stop.a < 1., glass);
+                        let ground = over(stop, behind);
+                        // Include stacked gesture and hover tints, not just resting controls.
+                        for tint in [0., 0.08, 0.11, 0.12, 0.15, 0.22] {
+                            let active = over(ink.opacity(tint), ground);
+                            assert!(contrast(ink, active) >= 4.5, "navigation glass={glass}, dark={dark}: {}", contrast(ink, active));
+                        }
+                    }
                 }
             }
         }

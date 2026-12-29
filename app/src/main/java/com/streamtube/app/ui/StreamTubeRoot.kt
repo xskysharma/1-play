@@ -544,7 +544,16 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             // Only a black strip lies behind the bar over Shorts, and no bar lies over other pages: nothing to look through there.
             // Preserve the frosted appearance without recording/blur-rendering page layers while
             // an AndroidView video surface is entering, leaving, or playing.
-            val sees = NavigationStyle.captureBackdrop(settings.glassBar, floating, inShorts) && !showPlayer
+            val lowMemoryNavigation = remember(context) {
+                context.getSystemService(android.app.ActivityManager::class.java)?.let { it.isLowRamDevice || it.memoryClass in 1..128 } == true
+            }
+            val sees = NavigationStyle.useMobileBackdrop(settings.glassBar, floating, inShorts,
+                playing = hasPlayer || showPlayer, lowMemory = lowMemoryNavigation, sdk = android.os.Build.VERSION.SDK_INT)
+            // These pages have a separate scrolling body. Record only that body,
+            // so the very same backdrop can serve the top and bottom controls
+            // without recording a blur of itself or a second page layer.
+            val headerBackdrop = sees && (dest?.hasRoute<HomeRoute>() == true ||
+                dest?.hasRoute<SubscriptionsRoute>() == true || dest?.hasRoute<LibraryRoute>() == true)
 
             // On a wide window the mini player rests beside the bar, which makes way for it.
             val docked = if (!television && showPlayer && settings.miniPlayerStyle == "youtube") sheet.docked else 0
@@ -676,7 +685,9 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 // theme, so the strip around its bar is too.
                 @Composable fun Above(height: androidx.compose.ui.unit.Dp, behindBar: Color = Color.Unspecified, content: @Composable () -> Unit) =
                     Box(Modifier.fillMaxSize().background(behindBar).padding(bottom = if (floating) height else 0.dp)) { content() }
-                CompositionLocalProvider(LocalShowButtons provides showButtons, LocalBarInset provides if (floating) BarHeight + BarGap + navInset + miniRoom else miniRoom) {
+                CompositionLocalProvider(LocalShowButtons provides showButtons,
+                    LocalBarInset provides if (floating) BarHeight + BarGap + navInset + miniRoom else miniRoom,
+                    com.streamtube.app.ui.components.LocalNavigationBackdrop provides haze.takeIf { headerBackdrop }) {
                 val seeThrough = wall?.let { MaterialTheme.colorScheme.copy(surfaceContainer = com.streamtube.app.ui.screens.tv.paneColour(StreamTubeTheme.extra.isDark)) } ?: MaterialTheme.colorScheme
                 MaterialTheme(seeThrough, MaterialTheme.shapes, MaterialTheme.typography) {
                 NavHost(
@@ -689,7 +700,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         val k = it.nativeKeyEvent
                         if (k.keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_CENTER) browsed = true
                         pace.tooSoon(k)
-                    }.focusRequester(pageFocus).focusGroup() else Modifier).then(if (sees) Modifier.hazeSource(haze) else Modifier).then(if (television) Modifier else Modifier.background(MaterialTheme.colorScheme.background))
+                    }.focusRequester(pageFocus).focusGroup() else Modifier).then(if (sees && !headerBackdrop) Modifier.hazeSource(haze) else Modifier).then(if (television) Modifier else Modifier.background(MaterialTheme.colorScheme.background))
                         .then(if (television && !cleanView) Modifier.padding(start = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else rail + 8.dp, end = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else 30.dp, top = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else if (barOnTop && !inShorts) com.streamtube.app.ui.screens.tv.TvBarHeight else 12.dp) else Modifier)
                         .padding(bottom = when { cleanView -> 0.dp; tvBar -> BarHeight + BarGap * 2; else -> miniSpace }),
                     enterTransition = { enter(television) },

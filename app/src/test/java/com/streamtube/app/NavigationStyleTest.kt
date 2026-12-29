@@ -72,6 +72,50 @@ class NavigationStyleTest {
         }
     }
 
+    @Test fun adaptiveMobilePalettesMaintainContrastOnBothExtremeBackdrops() {
+        val black = listOf(0.0, 0.0, 0.0)
+        val palettes = listOf(NavigationStyle.mobilePalette(false, false),
+            NavigationStyle.mobilePalette(true, false), NavigationStyle.mobilePalette(true, true))
+        assertEquals(palettes.first(), NavigationStyle.mobilePalette(false, true))
+        assertFalse(palettes.first().dark)
+        assertTrue(lum(rgb(palettes.first().solid)) > 0.65)
+        assertTrue(lum(rgb(palettes.last().solid)) < 0.01)
+        for (p in palettes) for (backdrop in listOf(black, white)) {
+            val ink = rgb(p.ink)
+            // Check both ends of the sheen and both selected-lens colours;
+            // the actual background can vary continuously between them.
+            for (writing in listOf(false, true)) {
+                val tinted = over(rgb(p.base), p.tint(writing).toDouble(), backdrop)
+                for (sheen in listOf(0.0, if (p.dark) 0.07 else 0.5)) {
+                    val panel = over(white, sheen, tinted)
+                    for (selected in listOf(p.selectionTop, p.selectionBottom)) {
+                        val ground = over(rgb(selected), alpha(selected), panel)
+                        val glyph = if (writing) ink else over(ink, 0.93, ground)
+                        assertTrue("palette=$p, contrast=${contrast(glyph, ground)}",
+                            contrast(glyph, ground) >= if (writing) 4.5 else 3.0)
+                    }
+                }
+            }
+            for (stop in listOf(p.top, p.middle, p.bottom, p.solid)) {
+                val panel = over(rgb(stop), alpha(stop), backdrop)
+                for (selected in listOf(p.selectionTop, p.selectionBottom)) {
+                    val ground = over(rgb(selected), alpha(selected), panel)
+                    assertTrue("fallback contrast=${contrast(ink, ground)}", contrast(ink, ground) >= 4.5)
+                }
+            }
+        }
+    }
+
+    @Test fun sampledGlassRequiresSafeMobileHardwareAndNoPlayback() {
+        assertTrue(NavigationStyle.useMobileBackdrop(true, true, false, false, false, 31))
+        assertTrue(NavigationStyle.useMobileBackdrop(true, true, false, false, false, 37))
+        assertFalse(NavigationStyle.useMobileBackdrop(true, true, false, true, false, 37))
+        assertFalse(NavigationStyle.useMobileBackdrop(true, true, false, false, true, 37))
+        assertFalse(NavigationStyle.useMobileBackdrop(true, true, false, false, false, 30))
+        assertFalse(NavigationStyle.useMobileBackdrop(false, true, false, false, false, 37))
+        assertFalse(NavigationStyle.useMobileBackdrop(true, true, true, false, false, 37))
+    }
+
     @Test fun scrollCollapsesAndReverseExpandsWithoutOldMomentum() {
         var state = NavigationStyle.Scroll(false, 0f)
         state = NavigationStyle.scroll(state, -20f)

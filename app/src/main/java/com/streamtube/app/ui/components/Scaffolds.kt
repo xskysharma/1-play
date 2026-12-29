@@ -1,6 +1,7 @@
 package com.streamtube.app.ui.components
 
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -133,7 +134,12 @@ fun HideOnScrollScaffold(
     val density = LocalDensity.current
     Box(modifier.fillMaxSize().nestedScroll(connection)) {
         val top = with(density) { headerHeight.toDp() }
-        content(PaddingValues(top = top))
+        val backdrop = LocalNavigationBackdrop.current
+        // Keep the scroll subtree at the same composition position when
+        // capture is enabled/disabled, including the moment a player opens.
+        Box(Modifier.fillMaxSize().then(if (backdrop != null) Modifier.hazeSource(backdrop) else Modifier)) {
+            content(PaddingValues(top = top))
+        }
         Box(
             Modifier.fillMaxWidth()
                 .offset { IntOffset(0, offset.roundToInt()) }
@@ -200,6 +206,8 @@ private fun WhereItFits(modifier: Modifier, content: @Composable () -> Unit) = a
 fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
     val actions = LocalActions.current
     val navGlass = com.streamtube.app.ui.LocalSettings.current.glassBar
+    val backdrop = LocalNavigationBackdrop.current
+    val navInk = adaptiveNavigationInk()
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(start = 16.dp, end = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -208,12 +216,12 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
         val active = downloads.filter { it.status == DownloadEntity.RUNNING || it.status == DownloadEntity.MERGING }
         Box(Modifier.weight(1f)) {
             if (active.isEmpty()) AppLogo(Modifier.fillMaxWidth(), premium = true, under = true)
-            else Row(Modifier.navigationSurface(CircleShape, navGlass).clickable { actions.openDownloads() }
+            else Row(Modifier.navigationSurface(CircleShape, navGlass, adaptivePhone = true).clickable { actions.openDownloads() }
                 .animateContentSize().padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Active downloads", Modifier.size(18.dp), tint = Color.White)
+                Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Active downloads", Modifier.size(18.dp), tint = navInk)
                 val percent = (100 * active.map { it.progress.coerceIn(0f, 1f) }.average()).toInt()
-                Text("  ${active.size} · $percent%", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text("  ${active.size} · $percent%", color = navInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
         extraActions()
@@ -222,8 +230,8 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
             IconButton(onClick = {
                 c.scope.launch { c.settings.set(com.streamtube.app.data.prefs.K.incognito, false) }
                 actions.toast("Incognito is off")
-            }, modifier = Modifier.size(48.dp).navigationSurface(CircleShape, navGlass)) {
-                Icon(Icons.Outlined.VisibilityOff, "Incognito is on. Turn it off", tint = Color.White)
+            }, modifier = Modifier.size(48.dp).navigationSurface(CircleShape, navGlass, adaptivePhone = true)) {
+                Icon(Icons.Outlined.VisibilityOff, "Incognito is on. Turn it off", tint = navInk)
             }
         }
         // Search and the microphone are in the bar at the foot of the screen.
@@ -233,8 +241,8 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
         var over by remember { mutableIntStateOf(-1) }
         var finger by remember { mutableFloatStateOf(Float.NaN) }
         val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-        val selectionInk = remember { Brush.verticalGradient(listOf(NavigationChrome.lensTop, NavigationChrome.lensBottom)) }
-        val island = Modifier.navigationSurface(shape, navGlass).pointerInput(rtl) {
+        val selectionInk = adaptiveNavigationSelection()
+        val island = Modifier.pointerInput(rtl) {
             fun follow(x: Float) {
                 val margin = 3.dp.toPx()
                 val hit = NavigationStyle.sweep(x - margin, size.width - margin * 2, 4, rtl)
@@ -268,11 +276,16 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
                 drawRoundRect(selectionInk, Offset(margin + at * w, 2.dp.toPx()), Size(w, (size.height - 4.dp.toPx()).coerceAtLeast(0f)), CornerRadius((size.height - 4.dp.toPx()).coerceAtLeast(0f) / 2))
             }
         }
-        Row(Modifier.height(50.dp).then(island).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { actions.openDownloads() }, Modifier.size(48.dp)) { Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Downloads", Modifier.size(23.dp), tint = androidx.compose.ui.graphics.Color.White) }
-            IconButton(onClick = { actions.moveChannels() }, Modifier.size(48.dp)) { Icon(Icons.Outlined.QrCodeScanner, "Move channels by QR code", Modifier.size(22.dp), tint = Color.White) }
-            NoticeBell()
-            IconButton(onClick = { actions.openSettings() }, Modifier.size(48.dp)) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings), Modifier.size(22.dp), tint = Color.White) }
+        Box(Modifier.height(50.dp)) {
+            if (backdrop != null && navGlass) LiquidPane(backdrop, shape, 25.dp, Modifier.matchParentSize(),
+                writing = false, navigation = true, adaptivePhone = true)
+            else Box(Modifier.matchParentSize().navigationSurface(shape, navGlass, adaptivePhone = true))
+            Row(Modifier.height(50.dp).then(island).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { actions.openDownloads() }, Modifier.size(48.dp)) { Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Downloads", Modifier.size(23.dp), tint = navInk) }
+                IconButton(onClick = { actions.moveChannels() }, Modifier.size(48.dp)) { Icon(Icons.Outlined.QrCodeScanner, "Move channels by QR code", Modifier.size(22.dp), tint = navInk) }
+                NoticeBell()
+                IconButton(onClick = { actions.openSettings() }, Modifier.size(48.dp)) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings), Modifier.size(22.dp), tint = navInk) }
+            }
         }
     }
 }
@@ -280,6 +293,7 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
 /** The way to the notification centre: how many are new, and a ring that fills while an update is fetched. */
 @Composable
 private fun NoticeBell() {
+    val navInk = adaptiveNavigationInk()
     val c = com.streamtube.app.ui.LocalContainer.current
     val actions = LocalActions.current
     val news by androidx.compose.runtime.remember { c.notices.unread }.collectAsState(0)
@@ -288,7 +302,7 @@ private fun NoticeBell() {
         update is com.streamtube.app.data.update.UpdateState.Ready
     val getting = update as? com.streamtube.app.data.update.UpdateState.Downloading
     val accent = MaterialTheme.colorScheme.primary
-    val track = Color.White.copy(alpha = 0.20f)
+    val track = navInk.copy(alpha = 0.20f)
     IconButton(onClick = { actions.openNotices() }, Modifier.size(48.dp)) {
         Box(
             Modifier.size(34.dp).drawBehind {
@@ -300,7 +314,7 @@ private fun NoticeBell() {
             },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(if (news > 0) Icons.Filled.Notifications else Icons.Outlined.Notifications, if (news > 0) "Notifications, $news new" else if (available) "Notifications, update available" else "Notifications", Modifier.size(if (getting != null) 18.dp else 22.dp), tint = Color.White)
+            Icon(if (news > 0) Icons.Filled.Notifications else Icons.Outlined.Notifications, if (news > 0) "Notifications, $news new" else if (available) "Notifications, update available" else "Notifications", Modifier.size(if (getting != null) 18.dp else 22.dp), tint = navInk)
             if (available && news == 0) Box(Modifier.align(Alignment.TopEnd).size(10.dp)
                 .clip(androidx.compose.foundation.shape.CircleShape).background(accent))
             if (news > 0) Box(
@@ -322,7 +336,7 @@ fun BackTopBar(title: String, subtitle: String? = null, actions: @Composable Row
         Modifier.fillMaxWidth().statusBarsPadding().height(62.dp).padding(start = 16.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = { app.back() }, Modifier.size(48.dp).navigationSurface(CircleShape, com.streamtube.app.ui.LocalSettings.current.glassBar)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Color.White) }
+        IconButton(onClick = { app.back() }, Modifier.size(48.dp).navigationSurface(CircleShape, com.streamtube.app.ui.LocalSettings.current.glassBar, adaptivePhone = true)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = adaptiveNavigationInk()) }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(title, style = if (subtitle == null) MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.7).sp) else MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
