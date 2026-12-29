@@ -22,8 +22,21 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 - **Windows and Linux** · Fewer concurrent background requests on lower-memory computers and a fix for a database lock during notification refresh.
 - **Updates** · Stricter checks for package metadata and resumed downloads. You choose when to install.
 
+### 1-play 3.0.9 on Windows and Linux
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><strong>Home</strong><br><br><img src="docs/images/desktop-home-309.png" width="100%" alt="1-play 3.0.9 desktop Home"></td>
+<td width="50%" valign="top" align="center"><strong>Floating search</strong><br><br><img src="docs/images/desktop-search-309.png" width="100%" alt="1-play 3.0.9 desktop floating search"></td>
+</tr>
+<tr>
+<td width="50%" valign="top" align="center"><strong>Settings General</strong><br><br><img src="docs/images/desktop-settings-309.png" width="100%" alt="1-play 3.0.9 desktop Settings General"></td>
+<td width="50%" valign="top" align="center"><strong>About Version 3.0.9</strong><br><br><img src="docs/images/desktop-about-309.png" width="100%" alt="1-play 3.0.9 desktop About Version 3.0.9"></td>
+</tr>
+</table>
+
 <details>
-<summary>Earlier screenshots from 3.0.8</summary>
+<summary>Earlier Android screenshots from 3.0.8</summary>
 
 ### 1-play 3.0.8 on Android
 
@@ -35,22 +48,6 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 <tr>
 <td width="50%" valign="top" align="center"><strong>Settings</strong><br><br><img src="docs/images/android-settings-308.jpg" width="100%" alt="1-play 3.0.8 Android Settings"></td>
 <td width="50%" valign="top" align="center"><strong>About Version 3.0.8</strong><br><br><img src="docs/images/android-about-308.jpg" width="100%" alt="1-play 3.0.8 Android About Version 3.0.8"></td>
-</tr>
-</table>
-
-### 1-play 3.0.8 on Windows and Linux
-
-<table>
-<tr>
-<td width="50%" valign="top" align="center"><strong>1-play 3.0.8 desktop update</strong><br><br><img src="docs/images/desktop-update-307.png" width="100%" alt="1-play 3.0.8 desktop update"></td>
-<td width="50%" valign="top" align="center"><strong>Player</strong><br><br><img src="docs/images/desktop-player.png" width="100%" alt="1-play desktop player with download and save controls"></td>
-</tr>
-<tr>
-<td width="50%" valign="top" align="center"><strong>Player</strong><br><br><img src="docs/images/desktop-player-2.png" width="100%" alt="1-play desktop player with Up next"></td>
-<td width="50%" valign="top" align="center"><strong>Settings</strong><br><br><img src="docs/images/desktop-settings.png" width="100%" alt="1-play desktop General settings with glass theme and accent colour"></td>
-</tr>
-<tr>
-<td colspan="2" align="center"><strong>About</strong><br><br><img src="docs/images/desktop-about.png" width="100%" alt="1-play Premium About page version 3.0.0 shown, designed and developed by Aakash Sharma"></td>
 </tr>
 </table>
 
