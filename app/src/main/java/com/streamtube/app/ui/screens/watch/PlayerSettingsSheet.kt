@@ -1,5 +1,7 @@
 package com.streamtube.app.ui.screens.watch
 
+import com.streamtube.app.BuildConfig
+
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -167,7 +169,14 @@ fun PlayerSettingsSheet(
                         MenuRow(Icons.Outlined.ClosedCaption, "Captions", state.captions.firstOrNull { it.id == state.selectedCaption }?.label ?: if (state.captions.isEmpty()) "Unavailable" else "Off", isLandscape) {
                             if (state.captions.isNotEmpty()) page = Page.Captions
                         }
-                        if (state.details?.captions?.isNotEmpty() == true) MenuRow(Icons.Outlined.Translate, "Translate captions", target?.let { com.streamtube.app.data.captions.CaptionTranslator.languageName(it) } ?: "Off", isLandscape) { page = Page.Translate }
+                        if (state.details?.captions?.isNotEmpty() == true) MenuRow(
+                            Icons.Outlined.Translate, "Translate captions",
+                            if (BuildConfig.FDROID_BUILD) "Unavailable in F-Droid edition" else target?.let { com.streamtube.app.data.captions.CaptionTranslator.languageName(it) } ?: "Off",
+                            isLandscape,
+                        ) {
+                            if (BuildConfig.FDROID_BUILD) actions.toast("Original captions remain available. Translation is not included in this edition.")
+                            else page = Page.Translate
+                        }
                         if (state.audioTracks.size > 1) MenuRow(Icons.AutoMirrored.Outlined.VolumeUp, "Audio track", state.audioTracks.firstOrNull { it.id == state.selectedAudio }?.label ?: "Default", isLandscape) { page = Page.Audio }
                         ToggleRow(Icons.Outlined.PlayCircleOutline, "Autoplay next video", settings.autoplayNext, isLandscape) { set(K.autoplayNext, it) }
                         ToggleRow(Icons.Outlined.Loop, "Loop video", state.loop, isLandscape) { manager.setLoop(it) }

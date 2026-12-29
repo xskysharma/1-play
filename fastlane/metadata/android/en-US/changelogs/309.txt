@@ -1,0 +1,1 @@
+Improved navigation, video-card layout, TV remote focus, locale handling and update reliability. In the proposed F-Droid edition, app and engine updates come through F-Droid; proprietary on-device caption translation is not included.

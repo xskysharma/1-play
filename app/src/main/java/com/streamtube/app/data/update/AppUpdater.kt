@@ -144,7 +144,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
 
     private val _explicit = MutableStateFlow(false)
     val explicit = _explicit.asStateFlow()
-    fun showDialog(on: Boolean) { _explicit.value = on; _dialog.value = on }
+    fun showDialog(on: Boolean) { if (!BuildConfig.FDROID_BUILD) { _explicit.value = on; _dialog.value = on } }
 
     /** "Later" is an answer: the card comes back tomorrow, or with the next version. */
     fun later() {
@@ -171,6 +171,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     private var missed = false
 
     suspend fun reconnected() {
+        if (BuildConfig.FDROID_BUILD) return
         // A validated network can arrive while the offline request is still running.
         state.first { it !is UpdateState.Checking }
         automatic(reconnected = true)
@@ -184,7 +185,20 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         check(manual = false)
     }
 
+    private var fdroidCleanupDone = false
+
     suspend fun opened() {
+        if (BuildConfig.FDROID_BUILD) {
+            // Retire only the old updater's work and notifications after a GitHub→F-Droid
+            // upgrade. Subscription, history and download records are untouched.
+            if (!fdroidCleanupDone) {
+                WorkManager.getInstance(context).cancelUniqueWork(WORK)
+                notices.upToDate()
+                notices.installAsked()
+                fdroidCleanupDone = true
+            }
+            return
+        }
         question?.let { q ->
             question = null
             notices.installAsked()
@@ -201,6 +215,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
 
     /** Back from Android's page about installing apps, which on some TVs only lies over this one. */
     fun resumed() {
+        if (BuildConfig.FDROID_BUILD) return
         val r = waiting ?: run {
             if (!asked && question == null) scope.launch { automatic(reconnected = false) }
             return
@@ -210,6 +225,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
 
     /** With the app closed: a new version brings a notification, or is fetched, as Settings says. */
     suspend fun lookQuietly() {
+        if (BuildConfig.FDROID_BUILD) return
         val s = settings.current
         if (!s.checkUpdates || repo.isEmpty() || BuildConfig.DEBUG || busy) return
         if (System.currentTimeMillis() - s.updateCheckedAt in 0 until DAY / 2) return
@@ -219,6 +235,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     private var lastManual = 0L
 
     suspend fun check(manual: Boolean) {
+        if (BuildConfig.FDROID_BUILD) return
         if (busy) return
         if (manual) {
             val now = android.os.SystemClock.elapsedRealtime()
@@ -288,6 +305,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
 
     /** Starts the download, or goes on with it, and leaves the user to what they were doing. */
     fun fetch(release: AppRelease, wifiOnly: Boolean = false, asked: Boolean = true) {
+        if (BuildConfig.FDROID_BUILD) return
         val now = _state.value
         // One that waits, for Wi-Fi say, starts at once when somebody asks for it.
         if (busy && now !is UpdateState.Checking && !(now is UpdateState.Downloading && now.waiting)) return
@@ -350,6 +368,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
 
     /** The worker's part: the file, whole and checked. An [IOException] is worth another try. */
     internal suspend fun bring(given: AppRelease, worker: UUID, isStopped: () -> Boolean, onProgress: suspend (Float) -> Unit) {
+        if (BuildConfig.FDROID_BUILD) return
         // On process restart, the first scheduled worker claims the updater. A worker that
         // was superseded or explicitly stopped in this process cannot claim it again.
         if (!attempt.claim(worker)) throw CancellationException("superseded")
@@ -490,6 +509,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     private fun have(r: AppRelease) = if (validRelease(r, repo)) (part(r).length().toFloat() / r.apkSize).coerceIn(0f, 1f) else 0f
 
     fun install(release: AppRelease) {
+        if (BuildConfig.FDROID_BUILD) return
         if (busy) return
         waiting = null
         if (!validRelease(release, repo)) { _state.value = UpdateState.Error("Invalid update metadata"); return }
@@ -526,6 +546,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
 
     /** Android wants a yes for the install. It only lets an app that is in front open that question. */
     internal fun ask(q: Intent) {
+        if (BuildConfig.FDROID_BUILD) return
         q.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         asked = true
         if (Notices.inFront()) runCatching { context.startActivity(q) }.onFailure { backToReady() } else { question = q; notices.askToInstall(q) }
@@ -818,6 +839,8 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     private val updater = (context.applicationContext as StreamTubeApp).container.updater
 
     override suspend fun doWork(): Result {
+        // A queued self-update from an older GitHub installation must not download anything here.
+        if (BuildConfig.FDROID_BUILD) return Result.success()
         val d = inputData
         val release = AppRelease(d.getString("version") ?: return Result.failure(), "", d.getString("name").orEmpty(), d.getString("url") ?: return Result.failure(), d.getLong("size", 0), d.getString("sha") ?: return Result.failure())
         Notices.channels(applicationContext)

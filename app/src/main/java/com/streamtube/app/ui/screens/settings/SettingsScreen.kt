@@ -663,11 +663,11 @@ private fun downloadItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = list
     PrefItem.Action("Open downloads", null, Icons.AutoMirrored.Outlined.ArrowForward) { e.actions.openDownloads() },
 )
 
-private fun engineItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
+private fun engineItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOfNotNull(
     PrefItem.Custom("yt-dlp", "version update") { EngineRow(e) },
     PrefItem.Toggle("Rescue videos that won't play", "yt-dlp has a go when the built-in player can't open a video, as with age limits and bot checks", "Only the built-in extractor is used", s.ytdlpFallback) { e.set(K.ytdlpFallback, it) },
-    PrefItem.Toggle("Keep it up to date", "Looks for a new version once a day", "Update by hand above", s.ytdlpAutoUpdate) { e.set(K.ytdlpAutoUpdate, it) },
-    PrefItem.Toggle("Nightly versions", "Fixes arrive sooner, with a small risk of new faults", "Stable versions only", s.ytdlpNightly) { e.set(K.ytdlpNightly, it) },
+    if (!BuildConfig.FDROID_BUILD) PrefItem.Toggle("Keep it up to date", "Looks for a new version once a day", "Update by hand above", s.ytdlpAutoUpdate) { e.set(K.ytdlpAutoUpdate, it) } else null,
+    if (!BuildConfig.FDROID_BUILD) PrefItem.Toggle("Nightly versions", "Fixes arrive sooner, with a small risk of new faults", "Stable versions only", s.ytdlpNightly) { e.set(K.ytdlpNightly, it) } else null,
     PrefItem.Custom("About yt-dlp", "cookies age") {
         Text(
             "yt-dlp also makes the 4K, Opus and MP3 downloads, and downloads from other sites: share a link to 1-play. When you signed in with the browser, YouTube requests go out as you, which age-limited videos need.",
@@ -763,9 +763,9 @@ private fun ConnectionRow(s: AppSettings) {
     )
 }
 
-private fun updateItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
+private fun updateItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOfNotNull(
     PrefItem.Group("Installed version"),
-    PrefItem.Custom("Check for updates", "app version install download software update") { UpdateRow(e) },
+    PrefItem.Custom(if (BuildConfig.FDROID_BUILD) "F-Droid updates" else "Check for updates", "app version install download software update") { UpdateRow(e) },
     PrefItem.Custom("What’s new", "changelog release notes updates") {
         var expanded by rememberSaveable(BuildConfig.VERSION_NAME) { mutableStateOf(false) }
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -781,17 +781,17 @@ private fun updateItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf
             }
         }
     },
-    PrefItem.Group("Automatic updates"),
-    PrefItem.Toggle("Check automatically", "At startup and twice a day", "Only when you tap Check", s.checkUpdates) { e.set(K.checkUpdates, it) },
-    PrefItem.Choice(
+    if (!BuildConfig.FDROID_BUILD) PrefItem.Group("Automatic updates") else null,
+    if (!BuildConfig.FDROID_BUILD) PrefItem.Toggle("Check automatically", "At startup and twice a day", "Only when you tap Check", s.checkUpdates) { e.set(K.checkUpdates, it) } else null,
+    if (!BuildConfig.FDROID_BUILD) PrefItem.Choice(
         "Download updates", listOf("Ask first", "Wi-Fi only", "Any network"), listOf("ask", "wifi", "any").indexOf(s.updateFetch).coerceAtLeast(0),
         description = "You choose when to install.", enabled = s.checkUpdates, icon = com.streamtube.app.ui.icons.AppIcons.Download,
-    ) { e.set(K.updateFetch, listOf("ask", "wifi", "any")[it]) },
+    ) { e.set(K.updateFetch, listOf("ask", "wifi", "any")[it]) } else null,
 )
 
 private fun aboutItems(e: SettingsEnv): List<PrefItem> = listOf(
     PrefItem.Custom("1-play", "version") { AboutHeader() },
-    PrefItem.Action("Updates and release notes", "View this version’s changes and check for a newer release", Icons.Outlined.Refresh) {
+    PrefItem.Action("Updates and release notes", if (BuildConfig.FDROID_BUILD) "View this version’s changes. Updates come through F-Droid." else "View this version’s changes and check for a newer release", Icons.Outlined.Refresh) {
         e.actions.openSettings("updates")
     },
     PrefItem.Custom("Follow on X", "github twitter xskysharma contact developer Aakash Sharma") { FollowRow(e) },
@@ -890,12 +890,12 @@ private fun EngineRow(e: SettingsEnv) {
         Column(Modifier.weight(1f)) {
             Text("yt-dlp ${state.version ?: ""}".trim(), style = MaterialTheme.typography.bodyLarge)
             Text(
-                when { state.updating -> "Checking for a newer version…"; state.message != null -> state.message.orEmpty(); else -> "Runs on this phone, straight from yt-dlp's own releases" },
+                when { BuildConfig.FDROID_BUILD -> "Bundled engine. Updates come through F-Droid."; state.updating -> "Checking for a newer version…"; state.message != null -> state.message.orEmpty(); else -> "Runs on this phone, straight from yt-dlp's own releases" },
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Spacer(Modifier.width(12.dp))
-        Box(Modifier.width(88.dp).height(48.dp), contentAlignment = Alignment.Center) {
+        if (!BuildConfig.FDROID_BUILD) Box(Modifier.width(88.dp).height(48.dp), contentAlignment = Alignment.Center) {
             if (state.updating) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             else TextButton(onClick = { e.c.scope.launch { runCatching { e.c.ytdlp.update() } } }) { Text("Update") }
         }
@@ -905,7 +905,7 @@ private fun EngineRow(e: SettingsEnv) {
 @Composable
 private fun UpdateRow(e: SettingsEnv) {
     val state by e.c.updater.state.collectAsState()
-    val text = if (state == com.streamtube.app.data.update.UpdateState.Idle) {
+    val text = if (BuildConfig.FDROID_BUILD) "This edition is updated through the F-Droid client." else if (state == com.streamtube.app.data.update.UpdateState.Idle) {
         "Check GitHub for a new release"
     } else com.streamtube.app.ui.screens.notices.updateLine(state)
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -914,8 +914,10 @@ private fun UpdateRow(e: SettingsEnv) {
             Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
-        if (state.about != null) TextButton(onClick = { e.c.updater.showDialog(true) }) { Text("View") }
-        else TextButton(onClick = { e.c.scope.launch { e.c.updater.check(manual = true) } }, enabled = state != com.streamtube.app.data.update.UpdateState.Checking) { Text("Check") }
+        if (!BuildConfig.FDROID_BUILD) {
+            if (state.about != null) TextButton(onClick = { e.c.updater.showDialog(true) }) { Text("View") }
+            else TextButton(onClick = { e.c.scope.launch { e.c.updater.check(manual = true) } }, enabled = state != com.streamtube.app.data.update.UpdateState.Checking) { Text("Check") }
+        }
     }
 }
 
@@ -955,8 +957,10 @@ private fun noticeItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = buildL
     add(PrefItem.Toggle("New videos", "Uploads from channels whose bell is on", "Only listed in the notification centre", s.noticeVideos, icon = Icons.Outlined.PlayCircle) { e.set(K.noticeVideos, it) })
     add(PrefItem.Toggle("Shorts among them", "Shorts count as new videos", "Shorts are left out", s.noticeShorts, icon = com.streamtube.app.ui.icons.AppIcons.ShortsOutlined) { e.set(K.noticeShorts, it) })
     add(PrefItem.Toggle("Finished downloads", "When a file is ready, or couldn't be saved", "Only listed in the notification centre", s.noticeDownloads, icon = com.streamtube.app.ui.icons.AppIcons.Download) { e.set(K.noticeDownloads, it) })
-    if (s.checkUpdates) add(PrefItem.Toggle("New versions of 1-play", "When an update is out, and when it is ready to install", "Only shown inside the app", s.noticeUpdates, icon = Icons.Outlined.Info) { e.set(K.noticeUpdates, it) })
-    else add(PrefItem.Action("New versions of 1-play", "The app isn't looking for updates. Tap to look again", Icons.Outlined.Info) { e.set(K.checkUpdates, true) })
+    if (!BuildConfig.FDROID_BUILD) {
+        if (s.checkUpdates) add(PrefItem.Toggle("New versions of 1-play", "When an update is out, and when it is ready to install", "Only shown inside the app", s.noticeUpdates, icon = Icons.Outlined.Info) { e.set(K.noticeUpdates, it) })
+        else add(PrefItem.Action("New versions of 1-play", "The app isn't looking for updates. Tap to look again", Icons.Outlined.Info) { e.set(K.checkUpdates, true) })
+    }
     add(PrefItem.Group("How"))
     add(PrefItem.Choice("Look for new videos", EVERY.map { it.second }, EVERY.indexOfFirst { it.first == s.noticeEvery }.coerceAtLeast(0), description = "This is with the app closed; 15 minutes is the soonest Android allows, and it may wait longer to save power. While the app is open it looks every few minutes, and at once when you open it.", icon = Icons.Outlined.Schedule) { e.set(K.noticeEvery, EVERY[it].first) })
     add(PrefItem.Custom("Look now", "check last looked bells") { LookNow(e) })
