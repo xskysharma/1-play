@@ -1,5 +1,7 @@
 package com.streamtube.app.data.prefs
 
+import com.streamtube.app.BuildConfig
+
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.datastore.core.DataStore
@@ -211,7 +213,7 @@ data class AppSettings(
     /** The language captions were last translated into. */
     val translateTo: String = "",
     val ytdlpFallback: Boolean = true,
-    val ytdlpAutoUpdate: Boolean = true,
+    val ytdlpAutoUpdate: Boolean = !BuildConfig.FDROID_BUILD,
     val ytdlpNightly: Boolean = false,
     val ytdlpCheckedAt: Long = 0,
     val dlFormat: String = "mp4",
@@ -229,10 +231,10 @@ data class AppSettings(
     /** Days between automatic backups; 0 for none. */
     val autoBackupDays: Int = 0,
     val lastAutoBackup: Long = 0,
-    val checkUpdates: Boolean = true,
+    val checkUpdates: Boolean = !BuildConfig.FDROID_BUILD,
     val updateCheckedAt: Long = 0,
     /** "ask", "wifi" (new versions are fetched by themselves on Wi-Fi) or "any". */
-    val updateFetch: String = "wifi",
+    val updateFetch: String = if (BuildConfig.FDROID_BUILD) "ask" else "wifi",
     /** The version put off with "Later", and until when. */
     val updateLater: String = "",
     // Notifications
@@ -240,7 +242,7 @@ data class AppSettings(
     /** Channels get their bell when they are subscribed to; one turned off by hand stays off. */
     val noticeAll: Boolean = true,
     val noticeDownloads: Boolean = true,
-    val noticeUpdates: Boolean = true,
+    val noticeUpdates: Boolean = !BuildConfig.FDROID_BUILD,
     val noticePictures: Boolean = true,
     val noticeShorts: Boolean = true,
     /** Minutes between two looks at the channels whose bell is on. */
@@ -552,8 +554,8 @@ fun Preferences.toSettings(): AppSettings {
         incognito = this[K.incognito] ?: d.incognito,
         translateTo = this[K.translateTo] ?: d.translateTo,
         ytdlpFallback = this[K.ytdlpFallback] ?: d.ytdlpFallback,
-        ytdlpAutoUpdate = this[K.ytdlpAutoUpdate] ?: d.ytdlpAutoUpdate,
-        ytdlpNightly = this[K.ytdlpNightly] ?: d.ytdlpNightly,
+        ytdlpAutoUpdate = !BuildConfig.FDROID_BUILD && (this[K.ytdlpAutoUpdate] ?: d.ytdlpAutoUpdate),
+        ytdlpNightly = !BuildConfig.FDROID_BUILD && (this[K.ytdlpNightly] ?: d.ytdlpNightly),
         ytdlpCheckedAt = this[K.ytdlpCheckedAt] ?: d.ytdlpCheckedAt,
         dlFormat = this[K.dlFormat] ?: d.dlFormat,
         dlSubtitles = this[K.dlSubtitles] ?: d.dlSubtitles,
@@ -565,14 +567,14 @@ fun Preferences.toSettings(): AppSettings {
         equaliser = this[K.equaliser] ?: d.equaliser,
         autoBackupDays = this[K.autoBackupDays] ?: d.autoBackupDays,
         lastAutoBackup = this[K.lastAutoBackup] ?: d.lastAutoBackup,
-        checkUpdates = this[K.checkUpdates] ?: d.checkUpdates,
+        checkUpdates = !BuildConfig.FDROID_BUILD && (this[K.checkUpdates] ?: d.checkUpdates),
         updateCheckedAt = this[K.updateCheckedAt] ?: d.updateCheckedAt,
-        updateFetch = this[K.updateFetch] ?: d.updateFetch,
+        updateFetch = if (BuildConfig.FDROID_BUILD) "ask" else this[K.updateFetch] ?: d.updateFetch,
         updateLater = this[K.updateLater] ?: d.updateLater,
         noticeVideos = this[K.noticeVideos] ?: d.noticeVideos,
         noticeAll = this[K.noticeAll] ?: d.noticeAll,
         noticeDownloads = this[K.noticeDownloads] ?: d.noticeDownloads,
-        noticeUpdates = this[K.noticeUpdates] ?: d.noticeUpdates,
+        noticeUpdates = !BuildConfig.FDROID_BUILD && (this[K.noticeUpdates] ?: d.noticeUpdates),
         noticePictures = this[K.noticePictures] ?: d.noticePictures,
         noticeShorts = this[K.noticeShorts] ?: d.noticeShorts,
         noticeEvery = (this[K.noticeEvery] ?: d.noticeEvery).coerceIn(15, 1440),

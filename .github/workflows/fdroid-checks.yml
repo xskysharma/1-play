@@ -1,0 +1,67 @@
+name: F-Droid candidate checks
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - '*.kts'
+      - 'fastlane/**'
+      - '.github/workflows/fdroid-checks.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        fdroid: ['true', 'false']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Compile unsigned phone and TV APKs
+        env:
+          FDROID: ${{ matrix.fdroid }}
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          digest=$(curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 https://services.gradle.org/distributions/gradle-9.9.4-bin.zip.sha256)
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          grep -Fx "distributionSha256Sum=$digest" gradle/wrapper/gradle-wrapper.properties
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"
+          chmod +x gradlew
+          ./gradlew --no-daemon --max-workers=2 -PfdroidBuild="$FDROID" -PunsignedForOfflineSigning :app:assemblePhoneRelease :app:assembleTvRelease
+          aapt="$ANDROID_HOME/build-tools/37.0.0/aapt"
+          for device in phone tv; do
+            apk="app/build/outputs/apk/$device/release/app-$device-release-unsigned.apk"
+            test -s "$apk"
+            "$aapt" dump badging "$apk" > "/tmp/badging-$device.txt"
+            "$aapt" dump permissions "$apk" > "/tmp/permissions-$device.txt"
+            ./gradlew --no-daemon --max-workers=2 -PfdroidBuild="$FDROID" :app:dependencies --configuration "${device}ReleaseRuntimeClasspath" > "/tmp/deps-$device.txt"
+            if [ "$FDROID" = true ]; then
+              ! grep -Eq 'com\.google\.(mlkit|android\.gms|firebase):' "/tmp/deps-$device.txt" || exit 1
+              ! grep -Fq 'android.permission.REQUEST_INSTALL_PACKAGES' "/tmp/permissions-$device.txt" || exit 1
+            else
+              grep -F 'com.google.mlkit:translate' "/tmp/deps-$device.txt"
+              grep -F 'android.permission.REQUEST_INSTALL_PACKAGES' "/tmp/permissions-$device.txt"
+            fi
+          done
+          grep -F "package: name='app.bbmtube.player'" /tmp/badging-phone.txt
+          grep -F "package: name='app.bbmtube.tv'" /tmp/badging-tv.txt
+      - name: Distribution behavior regression tests
+        env:
+          FDROID: ${{ matrix.fdroid }}
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          for device in Phone Tv; do
+            ./gradlew --no-daemon --max-workers=2 -PfdroidBuild="$FDROID" ":app:test${device}DebugUnitTest" --tests '*FdroidDistributionTest' --tests '*FdroidRuntimeTest'
+          done

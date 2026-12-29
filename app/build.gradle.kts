@@ -27,6 +27,8 @@ val prepareRobolectricDependencies = tasks.register<Copy>("prepareRobolectricDep
     into(robolectricDependencyDir)
 }
 val liveScreens = providers.gradleProperty("liveScreens").getOrElse("false")
+// Select the FLOSS distribution without changing either device flavor or its application ID.
+val fdroidBuild = providers.gradleProperty("fdroidBuild").map { it.toBooleanStrict() }.getOrElse(false)
 
 android {
     namespace = "com.streamtube.app"
@@ -39,7 +41,9 @@ android {
         versionCode = 309
         versionName = "3.0.9"
         // Where in-app updates come from, as owner/name; it can also be set in the app (Settings › About).
-        buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("xskysharma/1-play")}\"")
+        buildConfigField("boolean", "FDROID_BUILD", fdroidBuild.toString())
+        val updateRepo = if (fdroidBuild) "" else providers.gradleProperty("updateRepo").getOrElse("xskysharma/1-play")
+        buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
         vectorDrawables { useSupportLibrary = true }
         // 64-bit phones and older 32-bit ones, in one file. -Pabi=x86_64 makes one for the emulator.
         ndk { abiFilters += providers.gradleProperty("abi").getOrElse("arm64-v8a,armeabi-v7a").split(',') }
@@ -50,6 +54,16 @@ android {
     productFlavors {
         create("phone") { dimension = "device"; buildConfigField("boolean", "TELEVISION", "false") }
         create("tv") { dimension = "device"; applicationId = "app.bbmtube.tv"; buildConfigField("boolean", "TELEVISION", "true") }
+    }
+
+    // AGP built-in Kotlin requires AndroidSourceSet.kotlin for extra source directories.
+    sourceSets.named("main") {
+        kotlin.directories += if (fdroidBuild) "src/fdroid/kotlin" else "src/github/kotlin"
+    }
+    if (fdroidBuild) {
+        // Overlay both debug and release manifests; the two original device flavors remain intact.
+        sourceSets.named("release") { manifest.srcFile("src/fdroid/AndroidManifest.xml") }
+        sourceSets.named("debug") { manifest.srcFile("src/fdroid/AndroidManifest.xml") }
     }
 
     signingConfigs {
@@ -84,7 +98,7 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             isDebuggable = false
             isJniDebuggable = false
-            if (!providers.gradleProperty("unsignedForOfflineSigning").isPresent) {
+            if (!fdroidBuild && !providers.gradleProperty("unsignedForOfflineSigning").isPresent) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
@@ -189,7 +203,7 @@ dependencies {
     implementation(libs.newpipe.extractor)
     implementation(libs.ytdlp.library)
     implementation(libs.ytdlp.ffmpeg)
-    implementation(libs.mlkit.translate)
+    if (!fdroidBuild) implementation(libs.mlkit.translate)
     implementation(libs.haze)
     // The QR code that moves subscriptions: drawn and read in the app itself. Only phones have the camera part.
     implementation(libs.zxing.core)

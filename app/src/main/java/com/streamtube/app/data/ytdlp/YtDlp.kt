@@ -1,6 +1,8 @@
 package com.streamtube.app.data.ytdlp
 
 import android.content.Context
+import com.streamtube.app.BuildConfig
+import com.streamtube.app.R
 import com.streamtube.app.data.net.NetworkOptions
 import com.streamtube.app.data.account.AccountRepository
 import com.streamtube.app.data.prefs.AppSettings
@@ -52,6 +54,7 @@ class YtDlp(
             withContext(Dispatchers.IO) {
                 // Left behind if Android stopped the app in the middle of a run.
                 context.noBackupFilesDir.listFiles { f -> f.name.startsWith("cookies-") }?.forEach { it.delete() }
+                if (BuildConfig.FDROID_BUILD) restoreBundledEngine()
                 YoutubeDL.init(context)
                 FFmpeg.init(context)
             }
@@ -61,10 +64,14 @@ class YtDlp(
     }
 
     private fun installedVersion(): String? =
-        runCatching { YoutubeDL.versionName(context) ?: YoutubeDL.version(context) }.getOrNull() ?: BUNDLED
+        if (BuildConfig.FDROID_BUILD) BUNDLED else runCatching { YoutubeDL.versionName(context) ?: YoutubeDL.version(context) }.getOrNull() ?: BUNDLED
 
     /** Fetches the newest yt-dlp. Returns true when a newer one was installed. */
     suspend fun update(): Boolean {
+        if (BuildConfig.FDROID_BUILD) {
+            _state.value = _state.value.copy(message = "The bundled engine is updated through F-Droid.")
+            return false
+        }
         ensureReady()
         _state.value = _state.value.copy(updating = true, message = null)
         return try {
@@ -85,6 +92,7 @@ class YtDlp(
 
     /** Updates when the last check was over a day ago. */
     suspend fun updateIfStale() {
+        if (BuildConfig.FDROID_BUILD) return
         val s = settings.current
         if (!s.ytdlpAutoUpdate || System.currentTimeMillis() - s.ytdlpCheckedAt < DAY) return
         update()
@@ -119,6 +127,12 @@ class YtDlp(
                 networkOptions(settings.current)
                 cookies?.let { addOption("--cookies", it.absolutePath) }
                 options()
+                if (BuildConfig.FDROID_BUILD) {
+                    // Disable external config/plugin loading and executable JS component downloads.
+                    addOption("--ignore-config")
+                    addOption("--no-plugin-dirs")
+                    addOption("--no-remote-components")
+                }
             }
             return runInterruptible(Dispatchers.IO) { YoutubeDL.execute(request, id, onProgress).out }
         } catch (e: YoutubeDL.CanceledException) {
@@ -130,6 +144,28 @@ class YtDlp(
         } finally {
             YoutubeDL.destroyProcessById(id)
             cookies?.delete()
+        }
+    }
+
+    /**
+     * The pinned 0.18.1 library only extracts yt-dlp if its file is absent. Overwrite any
+     * previously self-updated archive before initialization, using the APK's own resource.
+     * Preserve all unrelated application data and the native library installation.
+     */
+    private fun restoreBundledEngine() {
+        val engineDir = File(File(context.noBackupFilesDir, YoutubeDL.baseName), YoutubeDL.ytdlpDirName)
+        check(engineDir.isDirectory || engineDir.mkdirs()) { "Couldn't prepare bundled yt-dlp" }
+        val staged = File.createTempFile("bundled-", ".tmp", engineDir)
+        try {
+            context.resources.openRawResource(R.raw.ytdlp).use { input ->
+                java.io.FileOutputStream(staged).use { output ->
+                    input.copyTo(output)
+                    output.fd.sync()
+                }
+            }
+            check(staged.renameTo(File(engineDir, YoutubeDL.ytdlpBin))) { "Couldn't restore bundled yt-dlp" }
+        } finally {
+            staged.delete()
         }
     }
 

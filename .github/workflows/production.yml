@@ -21,7 +21,7 @@ jobs:
           export PATH="$JAVA_HOME/bin:$PATH"
           digest=$(curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 https://services.gradle.org/distributions/gradle-9.9.4-bin.zip.sha256)
           [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
-          printf '\ndistributionSha256Sum=%s\n' "$digest" >> gradle/wrapper/gradle-wrapper.properties
+          grep -Fx "distributionSha256Sum=$digest" gradle/wrapper/gradle-wrapper.properties
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"
           chmod +x gradlew
           ./gradlew --no-daemon --max-workers=2 -PunsignedForOfflineSigning :app:assemblePhoneRelease :app:assembleTvRelease

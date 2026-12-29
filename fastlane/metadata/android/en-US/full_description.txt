@@ -1,0 +1,12 @@
+1-play is an independent video player for Android phones and tablets. It provides a local library for subscriptions, history and playlists, without requiring a Google account. Explore videos and channels, adjust playback speed, and resume watching on your device.
+
+Features include:
+- Local subscriptions, playlists, search and watch history.
+- Background listening and picture-in-picture on supported devices.
+- Local Wi-Fi pairing to transfer your library and receive videos on a compatible 1-play device.
+- A collapsible player, fullscreen controls, captions and customizable appearance.
+- Downloads for media you have permission to save.
+
+The F-Droid edition omits proprietary caption translation and does not download executable updates. Updates for the app and its bundled engine are delivered through F-Droid. The app depends on third-party network services, including YouTube, to obtain online video content.
+
+1-play is independent and is not made, endorsed or supported by YouTube or Google.
