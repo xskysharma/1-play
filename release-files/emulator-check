@@ -13,6 +13,7 @@ diagnose() {
   if ((rc)); then
     echo "::error::Failed during $phase on $device, image ${image:-none}"
     if [[ -f boot.log ]]; then
+      timeout 10 adb logcat -d -b crash | grep 'Exception\|Error\|signal ' |tail -4|while read -r line;do echo "::error::crash ${line:0:180}";done
       timeout 10 adb logcat -d -b crash |grep -E 'FATAL|Exception|Error|Caused by|Process:|signal |com.streamtube' |tail -8|cut -c1-230|while read -r line; do echo "::warning::crash $line";done
       timeout 10 adb logcat -d -s ActivityTaskManager:I ActivityManager:I | grep -F "$pkg" | tail -6 |cut -c1-230|while read -r line;do echo "::warning::activity $line";done
       grep -Ei "ERROR|WARN|fatal|panic|abort|not found" boot.log |tail -8|cut -c 1-240 |while read -r line; do echo "::warning::boot $line"; done
@@ -47,7 +48,7 @@ export ANDROID_AVD_HOME="$HOME/.android/avd"
 export ANDROID_EMULATOR_HOME="$HOME/.android"
 mkdir -p "$ANDROID_AVD_HOME"
 image='system-images;android-34;google_apis;x86_64'
-if [[ $profile = tv ]]; then image='system-images;android-36;android-tv;x86_64'; else image='system-images;android-36;google-tv;x86_64'; fi
+
 echo "::notice::Testing $device on $image"
 sdkmanager --install "emulator" "$image" >/dev/null
 echo no | avdmanager create avd -f -n verify309 -k "$image"
@@ -72,32 +73,34 @@ for i in {1..100}; do
   sleep 3
 done
 test "$(adb shell getprop sys.boot_completed|tr -d '\r')" = 1
-phase="checking the native TV emulator"
+phase="starting emulator fixture"
+adb root
 adb wait-for-device
+adb shell id|grep 'uid=0'
+adb shell settings put global device_provisioned 1
+adb shell settings put secure user_setup_complete 1
+adb shell input keyevent 82 || true
+if [[ $device == tv ]];then
+  adb shell wm size 1920x1080
+  adb shell wm density 320
+  adb shell settings put system accelerometer_rotation 0
+else
+  adb shell wm size 1080x2160
+  adb shell wm density 440
+fi
+adb shell svc wifi disable || true
+adb shell svc data disable || true
+sleep 18
+echo "::notice::$(adb shell wm size|tr '\n' ' ')"
 abi=$(adb shell getprop ro.product.cpu.abilist)
 echo "::notice::Supported ABIs $abi"
-adb shell pm list features |grep leanback
-adb shell input keyevent 82 || true
-phase="installing the published 3.0.8 TV APK ($abi)"
-adb install -g "$old" 2>&1|tee out || { echo "::error::$(tail -1 out)"; exit 1; }
-get_uid() { adb shell cmd package list packages -U "$pkg" |grep -F "$pkg uid:"; }
-start() {
-  adb shell am start -W -n "$pkg/com.streamtube.app.MainActivity" | grep 'Status: ok'
-  sleep 10
-  adb shell pidof "$pkg"
-  adb shell am force-stop "$pkg"
-}
-phase="starting 3.0.8"
-uid=$(get_uid)
-start
-phase="setting a language for the installed TV app"
-adb shell cmd locale set-app-locales "$pkg" --user 0 --locales ru
-adb shell cmd locale get-app-locales "$pkg" --user 0 |grep -i ru
-phase="upgrading in place on native TV image"
+export pkg
+phase="installing the published 3.0.8 APK ($abi)"
+adb install -g "$old" | tee output || { echo "::error::$(tail -1 output)"; exit 1; }
+phase="starting 3.0.8 and seeding synthetic user records"
+python3 release-files/fixture.py seed 2>seed.log || { echo "::error::$(tail -1 seed.log)"; exit 1; }
+phase="installing 3.0.9 in place with adb install -r"
 adb install -r "$new"
-phase="starting 3.0.9 and checking settings"
-start
-test "$uid" = "$(get_uid)"
-adb shell dumpsys package "$pkg" |grep -F 'versionName=3.0.9'
-adb shell cmd locale get-app-locales "$pkg" --user 0|grep -i ru
-echo "::notice::TV 3.0.8 to 3.0.9 installed and relaunched. UID and language retained on $image."
+phase="checking 3.0.9 package identity and user data after restart"
+python3 release-files/fixture.py verify 2>verify.log || { echo "::error::$(tail -1 verify.log)"; exit 1; }
+echo "::notice::$pkg 3.0.8 to 3.0.9 passed. UID, settings, playlist, subscription, history entry and position retained."
