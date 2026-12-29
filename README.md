@@ -35,23 +35,18 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 </tr>
 </table>
 
-<details>
-<summary>Earlier Android screenshots from 3.0.8</summary>
-
-### 1-play 3.0.8 on Android
+### 1-play 3.0.9 on Android
 
 <table>
 <tr>
-<td width="50%" valign="top" align="center"><strong>Home</strong><br><br><img src="docs/images/android-home-308.jpg" width="100%" alt="1-play 3.0.8 Android Home with Continue watching"></td>
-<td width="50%" valign="top" align="center"><strong>Download quality</strong><br><br><img src="docs/images/android-download-308.jpg" width="100%" alt="1-play 3.0.8 Android Download quality"></td>
+<td width="50%" valign="top" align="center"><strong>Home Continue watching</strong><br><br><img src="docs/images/android-home-309.jpg" width="100%" alt="1-play 3.0.9 Android Home Continue watching"></td>
+<td width="50%" valign="top" align="center"><strong>Search</strong><br><br><img src="docs/images/android-search-309.jpg" width="100%" alt="1-play 3.0.9 Android Search"></td>
 </tr>
 <tr>
-<td width="50%" valign="top" align="center"><strong>Settings</strong><br><br><img src="docs/images/android-settings-308.jpg" width="100%" alt="1-play 3.0.8 Android Settings"></td>
-<td width="50%" valign="top" align="center"><strong>About Version 3.0.8</strong><br><br><img src="docs/images/android-about-308.jpg" width="100%" alt="1-play 3.0.8 Android About Version 3.0.8"></td>
+<td width="50%" valign="top" align="center"><strong>Download quality</strong><br><br><img src="docs/images/android-download-309.jpg" width="100%" alt="1-play 3.0.9 Android Download quality"></td>
+<td width="50%" valign="top" align="center"><strong>About Version 3.0.9</strong><br><br><img src="docs/images/android-about-309.jpg" width="100%" alt="1-play 3.0.9 Android About Version 3.0.9"></td>
 </tr>
 </table>
-
-</details>
 
 ## Move your subscriptions
 
