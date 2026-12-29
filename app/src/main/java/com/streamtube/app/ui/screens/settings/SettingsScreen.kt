@@ -297,10 +297,10 @@ private fun tvItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
     return listOfNotNull(
         PrefItem.Group("Fit this screen"),
         sizeItem(s, e, "Text, pictures and buttons together. Pick a larger one for a sofa further away"),
+        PrefItem.Choice("Video cards", cards.map { it.second }, idx(cards, s.tvCards), description = "Smaller cards put more videos in a row", icon = Icons.Outlined.GridView) { e.set(K.tvCards, cards[it].first) },
         PrefItem.Choice("Screen edges", edges.map { if (it == 0) "Full screen" else "$it% free" }, s.tvEdge, description = "If the TV cuts off the menu or the sides, raise this until everything shows", icon = Icons.Outlined.FitScreen) { e.set(K.tvEdge, edges[it]) },
         PrefItem.Group("Pages"),
         PrefItem.Choice("Background", listOf("Bluish white", "Bluish dark", "Same as the app"), when (s.tvBack) { "mist" -> 0; "night" -> 1; else -> 2 }, description = "What every page lies on. The app's own theme is chosen in General", icon = Icons.Outlined.Palette) { e.set(K.tvBack, listOf("mist", "night", "app")[it]) },
-        PrefItem.Choice("Video cards", cards.map { it.second }, idx(cards, s.tvCards), description = "Smaller cards put more videos in a row", icon = Icons.Outlined.GridView) { e.set(K.tvCards, cards[it].first) },
         PrefItem.Toggle("Big picture on Home", "The chosen video fills the top of Home", "Home shows rows of videos only", s.tvHero, icon = Icons.Outlined.Wallpaper) { e.set(K.tvHero, it) },
         PrefItem.Choice("Menu", listOf("Along the top", "At the side"), if (s.tvMenu == "side") 1 else 0, description = "Along the top, the places keep their names and pages have the whole width", icon = Icons.Outlined.GridView) { e.set(K.tvMenu, if (it == 1) "side" else "top") },
         if (s.tvMenu != "side") null else PrefItem.Toggle("Names in the side menu", "The menu always shows its names", "The names show while the remote is in the menu", s.tvMenuOpen, icon = Icons.AutoMirrored.Outlined.Label) { e.set(K.tvMenuOpen, it) },
