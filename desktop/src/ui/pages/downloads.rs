@@ -288,7 +288,7 @@ fn job_card(j: &Job, cx: &App) -> Div {
         .rounded_2xl()
         .border_1()
         .border_color(if running { p.accent.opacity(0.42) } else { p.rim() })
-        .map(|d| if running { d.bg(p.wash(0.14)) } else if p.light > 0. { p.lens(d) } else { d.bg(p.surface) })
+        .map(|d| if running { p.relief(d).bg(p.wash(0.14)) } else { p.relief(d) })
         .child(
             div()
                 .id(SharedString::from(format!("dlt-{id}")))

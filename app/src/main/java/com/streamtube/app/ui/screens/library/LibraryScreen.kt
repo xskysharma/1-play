@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.library
 
+import com.streamtube.app.ui.components.relief
 import com.streamtube.app.R
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.heightIn
@@ -130,7 +131,7 @@ fun LibraryScreen() {
                         items(list, key = { it.videoId }) { h ->
                             val v = h.toVideo()
                             Column(
-                                Modifier.width(176.dp)
+                                Modifier.width(176.dp).padding(vertical = 7.dp).relief(20.dp).padding(5.dp)
                                     .pressable(onClick = { actions.playVideo(v) }, onLongClick = { actions.showVideoMenu(v, fromHistory = true) }, sink = 0.97f, corner = 16.dp)
                                     .animateItem(),
                             ) {

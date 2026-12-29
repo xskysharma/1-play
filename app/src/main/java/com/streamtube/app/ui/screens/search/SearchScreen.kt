@@ -1,8 +1,8 @@
 package com.streamtube.app.ui.screens.search
 
+import com.streamtube.app.ui.components.relief
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -12,7 +12,6 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.ui.text.style.TextOverflow
-import com.streamtube.app.ui.components.faceted
 import com.streamtube.app.ui.components.pressable
 import com.streamtube.app.ui.components.VideoThumbnail
 import androidx.compose.animation.fadeIn
@@ -117,22 +116,25 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class SearchViewModel(private val c: AppContainer) : ViewModel() {
     val input = MutableStateFlow("")
-    val suggestions: StateFlow<List<String>> = input.debounce(180).mapLatest { q ->
-        if (q.isBlank()) emptyList() else try {
-            c.youtube.suggestions(q.trim()).distinct()
+    val suggestions: StateFlow<List<String>> = input.transformLatest { q ->
+        // Clear the old query immediately, even while the next request is debounced.
+        emit(emptyList<String>())
+        if (q.isBlank()) return@transformLatest
+        kotlinx.coroutines.delay(150)
+        emit(try {
+            c.youtube.suggestions(q.trim()).map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             emptyList()
-        }
+        })
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val history = c.library.searches.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -256,8 +258,7 @@ fun SearchScreen(initial: String?) {
         if (!entering) {
             Row(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { actions.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Leave search results") }
-                Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                Row(Modifier.weight(1f).heightIn(min = 48.dp).relief(18.dp, field = true)
                     .focusClickable(CircleShape, onClick = { vm.input.value = field.text; editing = true })
                     .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(com.streamtube.app.ui.icons.AppIcons.SearchBold, "Edit search", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
@@ -273,7 +274,7 @@ fun SearchScreen(initial: String?) {
                 Results(vm, grid)
             }
         }
-        if (entering) Row(Modifier.widthIn(max = 660.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).heightIn(min = 50.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).faceted(CircleShape).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (entering) Row(Modifier.widthIn(max = 660.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp).heightIn(min = 52.dp).relief(20.dp, field = true).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { closeEditor() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close search editor") }
             Row(
                 Modifier.weight(1f).heightIn(min = 48.dp),
@@ -325,10 +326,8 @@ private fun Suggestions(vm: SearchViewModel, text: String, onPick: (String) -> U
         .filter { text.isBlank() || it.contains(text.trim(), ignoreCase = true) }
         .distinct().take(if (text.isBlank()) 20 else 4).toList()
     val rest = suggestions.filter { s -> matchingHistory.none { it.equals(s, true) } }
-    val shape = RoundedCornerShape(22.dp)
     Box(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 10.dp), contentAlignment = Alignment.BottomCenter) {
-      LazyColumn(Modifier.widthIn(max = 660.dp).fillMaxWidth().shadow(3.dp, shape).clip(shape)
-          .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (settings.glassTheme) 0.94f else 1f)).faceted(shape),
+      LazyColumn(Modifier.widthIn(max = 660.dp).fillMaxWidth().relief(24.dp, MaterialTheme.colorScheme.surfaceContainerLow),
           contentPadding = PaddingValues(vertical = 8.dp)) {
         if (text.isBlank()) {
             item("shortcuts") { SearchStart(vm) }
@@ -373,7 +372,7 @@ private fun SearchStart(vm: SearchViewModel) {
             SearchHeading("Continue watching")
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(visible, key = { it.id }) { v ->
-                    Column(Modifier.width(126.dp).pressable(onClick = { actions.playVideo(v) }, corner = 16.dp)) {
+                    Column(Modifier.width(134.dp).padding(vertical = 7.dp).relief(20.dp).padding(5.dp).pressable(onClick = { actions.playVideo(v) }, corner = 16.dp)) {
                         VideoThumbnail(v, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), progress = progress[v.id] ?: 0f)
                         Text(v.title, Modifier.padding(vertical = 5.dp), style = MaterialTheme.typography.labelLarge,
                             color = colours.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -403,8 +402,8 @@ private fun SearchStart(vm: SearchViewModel) {
 
 @Composable
 private fun SuggestionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, q: String, typed: String, onClick: () -> Unit, onFill: () -> Unit, onLongClick: (() -> Unit)?, chip: Boolean = false) {
-    val row = if (chip) Modifier.widthIn(min = 140.dp, max = 256.dp).clip(CircleShape)
-        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.065f)) else Modifier.fillMaxWidth()
+    val row = if (chip) Modifier.widthIn(min = 140.dp, max = 256.dp).relief(22.dp)
+        else Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).relief(16.dp)
     Row(
         row.combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,

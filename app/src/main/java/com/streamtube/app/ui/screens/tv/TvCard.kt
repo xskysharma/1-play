@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.tv
 
+import com.streamtube.app.ui.components.relief
 import android.view.KeyEvent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -99,7 +100,7 @@ fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, wid
 
             }
             .lifted(corner, rise::value)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (focused) 0.42f else 0.26f), posterShape)
+            .relief(corner)
             .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = if (focused) 0.24f else 0.10f), posterShape)
             // Menu and Info do what holding OK does.
             .onPreviewKeyEvent {

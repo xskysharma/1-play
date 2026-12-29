@@ -156,7 +156,13 @@ async fn fetch_in_background(url: String) -> anyhow::Result<Arc<RenderImage>> {
 
 /// Downloads an image and decodes it (BGRA, like gpui), shrinking oversized ones.
 fn fetch_decode(url: &str) -> anyhow::Result<Arc<RenderImage>> {
-    let bytes = crate::api::http::get_bytes(url, &[])?;
+    let bytes = crate::api::http::get_bytes_limited(url, &[], if compact() { 8 << 20 } else { 16 << 20 })?;
+    // Animated decoders run before the still-image reader's allocation limits.
+    // Bound the compositing canvas before asking them for even one full frame.
+    if matches!(image::guess_format(&bytes)?, image::ImageFormat::Gif | image::ImageFormat::WebP) {
+        let (w, h) = image::ImageReader::new(std::io::Cursor::new(&bytes)).with_guessed_format()?.into_dimensions()?;
+        anyhow::ensure!(canvas_fits(w, h, compact()), "thumbnail exceeds canvas limit");
+    }
     if let Some(frames) = animated(&bytes) {
         return Ok(Arc::new(RenderImage::new(frames)));
     }
@@ -180,6 +186,11 @@ fn fetch_decode(url: &str) -> anyhow::Result<Arc<RenderImage>> {
         px.swap(0, 2);
     }
     Ok(Arc::new(RenderImage::new(smallvec::smallvec![image::Frame::new(rgba)])))
+}
+
+fn canvas_fits(w: u32, h: u32, small: bool) -> bool {
+    w > 0 && h > 0 && w <= 8192 && h <= 8192
+        && u64::from(w) * u64::from(h) <= if small { 4096 * 2160 } else { 4096 * 4096 }
 }
 
 /// Animated images are kept this small (they're drawn at most 240px wide), cut
@@ -255,6 +266,29 @@ fn animated(bytes: &[u8]) -> Option<smallvec::SmallVec<[image::Frame; 1]>> {
 
 /// Decoded images above this are freed, least recently shown first.
 const BUDGET_BYTES: usize = 48 * 1024 * 1024;
+
+// Pending or failed requests have no pixels but retain a task or error. Evict
+// stale ones on long feeds even when the network never returns a single image.
+fn entry_budget(small: bool) -> usize {
+    if small { 256 } else { 512 }
+}
+
+#[::core::prelude::v1::test]
+fn cache_pressure_includes_zero_byte_slots_and_oversized_animation_canvases() {
+    assert!(canvas_fits(3840, 2160, true));
+    assert!(!canvas_fits(8192, 8192, false));
+    assert!(!canvas_fits(u32::MAX, u32::MAX, true));
+    assert!(!under_limit(0, 257, true, 100));
+    assert!(under_limit(0, 256, true, 100));
+    assert!(!under_limit(0, 256, true, 75));
+    assert!(under_limit(0, 192, true, 75));
+    assert!(!under_limit(usize::MAX, 0, false, 100));
+}
+
+fn under_limit(bytes: usize, count: usize, small: bool, percent: usize) -> bool {
+    bytes <= budget() * percent / 100
+        && count <= entry_budget(small) * percent / 100
+}
 
 /// On the current page, an image last drawn this long before the newest draw has
 /// scrolled off screen (everything on screen is drawn in the same frame).
@@ -366,7 +400,7 @@ impl LruImageCache {
         // Scrolling a long page draws new images without navigating, so nothing
         // else would bring the cache back within budget: free what went off screen
         // shortly after (once the scroll has settled into a frame).
-        if self.total > budget() && !self.trim_pending {
+        if !self.trim_pending && !under_limit(self.total, self.items.len(), compact(), 100) {
             if let Some(images) = cx.try_global::<Images>().map(|i| i.0.clone()) {
                 self.trim_pending = true;
                 cx.spawn(async move |cx| {
@@ -381,7 +415,7 @@ impl LruImageCache {
                         let (freed, over) = cx.update(|cx| {
                             images.update(cx, |c, cx| {
                                 let freed = c.trim_off_screen(cx);
-                                (freed, c.total > budget())
+                                (freed, !under_limit(c.total, c.items.len(), compact(), 100))
                             })
                         });
                         cx.update(|cx| {
@@ -422,14 +456,14 @@ impl LruImageCache {
     /// Frees the images `may_free` allows, least recently shown first, until the
     /// cache is a quarter under budget. Nothing happens while it is within budget.
     fn trim_where(&mut self, may_free: impl Fn(&Entry) -> bool, cx: &mut App) -> bool {
-        if self.total <= budget() {
+        if under_limit(self.total, self.items.len(), compact(), 100) {
             return false;
         }
         let mut old: Vec<(u64, u64, u64)> = self.items.iter().filter(|(_, e)| may_free(e)).map(|(k, e)| (e.used_gen, e.used_tick, *k)).collect();
         old.sort_unstable();
         let mut freed = false;
         for (_, _, k) in old {
-            if self.total <= budget() * 3 / 4 {
+            if under_limit(self.total, self.items.len(), compact(), 75) {
                 break;
             }
             if let Some(e) = self.items.remove(&k) {

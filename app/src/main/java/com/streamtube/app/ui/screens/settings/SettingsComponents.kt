@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.settings
 
+import com.streamtube.app.ui.components.relief
 import com.streamtube.app.ui.components.navigationSurface
 import com.streamtube.app.ui.LocalSettings
 import androidx.compose.ui.draw.drawBehind
@@ -123,16 +124,14 @@ fun PrefList(items: List<PrefItem>, modifier: Modifier = Modifier, header: (@Com
 
 /** One row of a card: the first and last ones carry its round corners, and a fine line parts the others. */
 @Composable
-internal fun CardRow(first: Boolean, last: Boolean, picked: Boolean = false, inset: androidx.compose.ui.unit.Dp = 74.dp, content: @Composable () -> Unit) {
-    val top = if (first) 24.dp else 0.dp
-    val bottom = if (last) 24.dp else 0.dp
+internal fun CardRow(first: Boolean, last: Boolean, picked: Boolean = false, content: @Composable () -> Unit) {
     val color by androidx.compose.animation.animateColorAsState(
         if (picked) androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.primary, 0.14f) else MaterialTheme.colorScheme.surfaceContainer, label = "cardRow",
     )
-    Column(Modifier.padding(horizontal = 14.dp).fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(top, top, bottom, bottom)).background(color)) {
-        content()
-        if (!last) Box(Modifier.padding(start = inset).fillMaxWidth().height(0.7.dp).background(StreamTubeTheme.extra.divider))
-    }
+    Column(
+        Modifier.padding(start = 14.dp, end = 14.dp, top = if (first) 7.dp else 5.dp, bottom = if (last) 8.dp else 5.dp)
+            .fillMaxWidth().relief(21.dp, color),
+    ) { content() }
 }
 
 @Composable

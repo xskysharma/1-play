@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
+import com.streamtube.app.ui.components.relief
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -92,12 +93,12 @@ fun TvDock(manager: PlayerManager, state: PlayerState, picture: Dp, focus: Focus
     val quiet = Modifier.graphicsLayer { alpha = 0.78f + 0.22f * near.value }
     val live by remember(progress, isLive) { derivedStateOf { progress.value.live || isLive } }
     Row(
-        modifier.tvGlass(RoundedCornerShape(24.dp))
+        modifier.relief(32.dp).tvGlass(RoundedCornerShape(32.dp))
             .background(Brush.horizontalGradient(light.map { it.copy(alpha = 0.06f) }))
             .drawBehind { if (near.value > 0f) drawRect(Brush.horizontalGradient(light.map { it.copy(alpha = 0.16f * near.value) })) }
             .drawWithContent {
                 drawContent()
-                if (near.value > 0f) drawRoundRect(rim.copy(alpha = 0.85f * near.value), Offset(1.dp.toPx(), 1.dp.toPx()), Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), CornerRadius(23.dp.toPx()), style = Stroke(2.dp.toPx()))
+                if (near.value > 0f) drawRoundRect(rim.copy(alpha = 0.85f * near.value), Offset(1.dp.toPx(), 1.dp.toPx()), Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), CornerRadius(31.dp.toPx()), style = Stroke(2.dp.toPx()))
             }
             .padding(start = picture * 16f / 9f + 22.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,

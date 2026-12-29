@@ -96,9 +96,9 @@ internal object NavigationChrome {
     val lensBottom = Color(NavigationStyle.selectionBottomArgb)
     fun tint(writing: Boolean) = NavigationStyle.tint(writing)
     fun rim(glass: Boolean) = Brush.linearGradient(
-        listOf(Color.White.copy(alpha = if (glass) 0.42f else 0.20f),
-            Color.White.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.55f),
-            Color.White.copy(alpha = if (glass) 0.24f else 0.12f))
+        listOf(Color.White.copy(alpha = if (glass) 0.51f else 0.20f),
+            Color.White.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.25f),
+            Color.White.copy(alpha = if (glass) 0.32f else 0.12f))
     )
 }
 
@@ -148,12 +148,12 @@ fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = 
                     if (lens != null && Build.VERSION.SDK_INT >= 33) renderEffect = lens.at(size.width, size.height, corner.toPx(), density)
                 }
                 .hazeEffect(state) {
-                    blurRadius = if (navigation) 9.dp else if (writing) 7.dp else 5.dp
+                    blurRadius = if (navigation) 12.dp else if (writing) 7.dp else 5.dp
                     noiseFactor = 0f
                     inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(0.5f)
                     backgroundColor = base
                     tints = listOf(HazeTint(base.copy(alpha = if (navigation) NavigationChrome.tint(writing) else liquidTint(look, writing))))
-                    fallbackTint = HazeTint(base.copy(alpha = 0.95f))
+                    fallbackTint = HazeTint(if (navigation) Color(NavigationStyle.surfaceMiddleArgb) else base.copy(alpha = 0.95f))
                 },
         )
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.White.copy(alpha = if (dark) 0.07f else 0.5f), 0.5f to Color.Transparent)))

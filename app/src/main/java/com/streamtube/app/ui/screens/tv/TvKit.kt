@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.tv
 
+import com.streamtube.app.ui.components.relief
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -186,7 +187,7 @@ fun TvChannel(name: String, avatar: String?, modifier: Modifier = Modifier, onCl
     val grow by animateFloatAsState(if (focused) 1.1f else 1f, spring(dampingRatio = 0.65f, stiffness = 480f), label = "tvChannel")
     val lit = MaterialTheme.colorScheme.onSurface
     Column(
-        modifier.graphicsLayer { scaleX = grow; scaleY = grow }.onFocusChanged { focused = it.isFocused }.width(86.dp).pressable(onClick = onClick, corner = 18.dp, highlight = false, ring = false).padding(vertical = 5.dp),
+        modifier.graphicsLayer { scaleX = grow; scaleY = grow }.onFocusChanged { focused = it.isFocused }.width(86.dp).relief(18.dp).pressable(onClick = onClick, corner = 18.dp, highlight = false, ring = false).padding(vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(64.dp).clip(RoundedCornerShape(50)).then(if (focused) Modifier.background(lit) else Modifier).padding(3.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.background)) {

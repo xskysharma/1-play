@@ -624,7 +624,7 @@ fn chip_label(s: f64) -> String {
 }
 
 pub(crate) fn mini_player_radius() -> Rems {
-    rems(0.75 * crate::ui::thumbnail_corner_scale())
+    rems(1.25 * crate::ui::thumbnail_corner_scale())
 }
 
 impl Render for PlayerView {

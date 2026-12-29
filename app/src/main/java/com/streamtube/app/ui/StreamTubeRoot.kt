@@ -417,13 +417,34 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         }
         // Fullscreen follows the sheet; rotating to landscape opens it (Settings › Player).
         val portraitVideo = playerState.aspectRatio < 0.95f
-        LaunchedEffect(sheet.fullscreen, portraitVideo) { hooks.setFullscreen(sheet.fullscreen, portraitVideo) }
+        val inPip = hooks.isInPictureInPicture
+        var returningFromPip by remember { mutableStateOf(false) }
+        LaunchedEffect(sheet.fullscreen, portraitVideo, inPip) {
+            if (!inPip) hooks.setFullscreen(sheet.fullscreen, portraitVideo)
+        }
         val orientation = LocalConfiguration.current.orientation
         // A tablet or an open foldable has room for the whole watch page when it lies on its side.
         val largeScreen = LocalConfiguration.current.smallestScreenWidthDp >= 600
         var autoFullscreen by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { hooks.exitFullscreen.collect { if (sheet.fullscreen && !sheet.locked) { sheet.fullscreen = false; autoFullscreen = false } } }
-        LaunchedEffect(orientation) {
+        LaunchedEffect(orientation, inPip) {
+            // PiP's tiny landscape window is not a device rotation. Reset the
+            // underlying phone sheet while it is hidden so it cannot flash
+            // fullscreen on return. TV uses its own fullscreen player.
+            if (!television && (inPip || returningFromPip)) {
+                returningFromPip = inPip
+                autoFullscreen = false
+                if (hasPlayer && !playerState.audioOnly) {
+                    sheet.fullscreen = false
+                    sheet.panel = null
+                    sheet.tucked = 0
+                    sheet.fsPull = 0f
+                    sheet.pullUp = 0f
+                    sheet.dismiss = 0f
+                    sheet.progress.snapTo(1f)
+                }
+                return@LaunchedEffect
+            }
             if (orientation == Configuration.ORIENTATION_LANDSCAPE && !largeScreen && hasPlayer && sheet.progress.value > 0.5f && settings.rotateToFullscreen && !sheet.fullscreen) {
                 sheet.fullscreen = true; autoFullscreen = true
             } else if (orientation == Configuration.ORIENTATION_PORTRAIT && sheet.fullscreen && autoFullscreen && !portraitVideo && !sheet.locked) {
@@ -488,7 +509,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val minimized by remember { androidx.compose.runtime.derivedStateOf { sheet.progress.targetValue < 0.5f && sheet.progress.value < 0.02f } }
             val showPlayer = hasPlayer && !(inShorts && minimized)
             // The floating mini player sits over the page, as on YouTube; the docked bar takes its own row.
-            val miniSpace = if (television) (if (showPlayer) com.streamtube.app.ui.screens.tv.tvDockHeight(settings) else 0.dp) else if (showPlayer && !sheet.fullscreen && settings.miniPlayerStyle != "youtube") 64.dp else 0.dp
+            val miniSpace = if (television) (if (showPlayer) com.streamtube.app.ui.screens.tv.tvDockHeight(settings) else 0.dp) else if (showPlayer && !sheet.fullscreen && settings.miniPlayerStyle != "youtube") com.streamtube.app.ui.screens.watch.DockedPlayerHeight else 0.dp
 
             val tabs = buildList {
                 add(Tab(HomeRoute, R.string.nav_home, AppIcons.HomeOutlined, AppIcons.Home))
@@ -819,7 +840,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     val rise by androidx.compose.animation.core.animateDpAsState(miniSpace + if (showPlayer && settings.miniPlayerStyle == "youtube") sheet.clears.dp else 0.dp, androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 380f), label = "rise")
                     // On the bar's own pages only: the others have a search of their own, or buttons in that corner.
                     if (!television && !inShorts && dest != null && tabs.any { dest.hasRoute(it.route::class) }) SeekButtons(
-                        away = false, onSearch = { actions.openSearch() }, onVoice = { actions.listen() },
+                        away = false, glass = haze.takeIf { sees }, onSearch = { actions.openSearch() }, onVoice = { actions.listen() },
                         modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = seekBottom)
                             .offset { androidx.compose.ui.unit.IntOffset(((SeekWidth + 40.dp) * open() - (if (showPlayer) sheet.aside.dp else 0.dp)).roundToPx(), -rise.roundToPx()) },
                     )

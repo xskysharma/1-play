@@ -62,8 +62,9 @@ class ScreenSizesTest {
     @org.junit.Before fun warmUp() = warmUpNativeGraphics()
 
     private val hooks = object : ActivityHooks {
-        override val isInPictureInPicture = false
-        override fun setFullscreen(on: Boolean, portraitVideo: Boolean) {}
+        override var isInPictureInPicture by androidx.compose.runtime.mutableStateOf(false)
+        var full = false
+        override fun setFullscreen(on: Boolean, portraitVideo: Boolean) { full = on }
         override fun ensureMediaSession() {}
         override val enterPip: (() -> Unit) = {}
     }
@@ -311,6 +312,23 @@ class ScreenSizesTest {
     /** A panel lives in a window of its own: the topmost one is the picture. */
     private fun shotTop(name: String) { compose.onAllNodes(androidx.compose.ui.test.isRoot()).let { it[it.fetchSemanticsNodes().size - 1] }.captureRoboImage("screenshots/size_$name.png") }
 
+    @Test @Config(qualifiers = "w874dp-h402dp-land-420dpi") fun pipReturnsToWatchPage() {
+        playing(audioOnly = false)
+        show("pip_start")
+        if (!hooks.full) {
+            compose.onNodeWithContentDescription("Fullscreen").performClick()
+            settle(800)
+        }
+        org.junit.Assert.assertTrue(hooks.full)
+        compose.runOnUiThread { hooks.isInPictureInPicture = true }
+        settle(500)
+        compose.runOnUiThread { hooks.isInPictureInPicture = false }
+        settle(1000)
+        org.junit.Assert.assertFalse(hooks.full)
+        compose.onNodeWithContentDescription("Fullscreen").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Exit full screen").assertDoesNotExist()
+    }
+
     @Test @Config(qualifiers = PHONE) fun watchPhone() { playing(); show("watch_phone") }
     @Test @Config(qualifiers = "w874dp-h402dp-land-420dpi") fun watchFullscreen() { playing(); show("watch_fullscreen") }
     @Test @Config(qualifiers = "w874dp-h402dp-land-420dpi") fun watchStretch() {
@@ -428,6 +446,22 @@ class ScreenSizesTest {
     @Test @Config(qualifiers = TABLET_UP) fun watchTabletUpright() { playing(queue = true); show("watch_tablet_up") }
     @Test @Config(qualifiers = TABLET_UP) fun commentsTabletUpright() { playing(queue = true); show("comments_tablet_up", tap = "Comments") }
     @Test @Config(qualifiers = TABLET) fun miniTablet() { playing(); show("mini_tablet", collapse = true) }
+    @Test @Config(qualifiers = "w320dp-h680dp-port-night-xhdpi") fun dockedPillKeepsBothControls() {
+        val key = com.streamtube.app.data.prefs.K.miniPlayerStyle
+        val original = c.settings.current.miniPlayerStyle
+        try {
+            runBlocking { c.settings.set(key, "classic") }
+            playing()
+            show("mini_pill", collapse = true)
+            val play = compose.onNodeWithContentDescription("Play").assertIsDisplayed().assertHasClickAction()
+            val close = compose.onNodeWithContentDescription("Close").assertIsDisplayed().assertHasClickAction()
+            val a = play.fetchSemanticsNode().boundsInRoot
+            val b = close.fetchSemanticsNode().boundsInRoot
+            org.junit.Assert.assertTrue(a.right <= b.left && b.right < compose.activity.resources.displayMetrics.widthPixels)
+            org.junit.Assert.assertTrue(minOf(a.width, b.width) >= 47f * compose.density.density)
+        } finally { runBlocking { c.settings.set(key, original) } }
+    }
+
     @Test @Config(qualifiers = PHONE) fun miniPhone() {
         playing(); show("mini_phone", collapse = true)
         // Both round buttons stand clear of the small window, not under it.

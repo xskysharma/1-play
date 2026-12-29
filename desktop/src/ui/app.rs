@@ -3291,14 +3291,7 @@ impl AppView {
     }
 
     fn all_suggestions(&self) -> Vec<String> {
-        let mut v = self.history_suggestions.clone();
-        for s in &self.suggestions {
-            if !v.contains(s) {
-                v.push(s.clone());
-            }
-        }
-        v.truncate(14);
-        v
+        rank_suggestions(&self.history_suggestions, &self.suggestions)
     }
 
     fn update_suggestions(&mut self, q: String, cx: &mut Context<Self>) {
@@ -3329,7 +3322,7 @@ impl AppView {
         }
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(150)).await;
-            let still = this.update(cx, |a, _| a.suggestion_serial == serial).unwrap_or(false);
+            let still = this.update(cx, |a, _| a.show_suggestions && a.suggestion_serial == serial).unwrap_or(false);
             if !still {
                 return;
             }
@@ -4593,12 +4586,15 @@ impl AppView {
                                             .gap_3()
                                             .px_4()
                                             .py_2()
-                                            .mx_1p5()
+                                            .mx_3()
                                             .rounded(px(liquid::LENS_RADIUS))
+                                            .border_1().border_color(transparent_black())
                                             .cursor_pointer()
                                             .when(sel == Some(i), |d| d.bg(p.wash(0.24)).border_1().border_color(p.link))
                                             .hover(move |st| st.bg(p.hover))
-                                            .child(icon(if is_hist { "history" } else { "search" }).size_4().text_color(p.text2))
+                                            .child(div().flex_none().flex().items_center().justify_center().size_6().rounded(px(8.))
+                                                .map(|d| p.relief(d))
+                                                .child(icon(if is_hist { "history" } else { "search" }).size_4().text_color(p.text2)))
                                             // one line, cut with "…", so long queries stay inside the list (#574)
                                             .child(div().flex_1().min_w_0().truncate().text_color(p.text).font_weight(FontWeight::MEDIUM).child(s))
                                             .when(is_hist, |d| {
@@ -4626,8 +4622,8 @@ impl AppView {
             .child(p.float(div().relative().occlude().flex().flex_col().overflow_hidden()
                 .w((vp.width - px(24.)).max(px(1.)).min(px(760.)))
                 .max_h((vp.height - top - px(16.)).max(px(64.))).rounded(px(26.)))
-                .child(div().flex().flex_none().items_center().px_4().gap_3().h(px(62.))
-                    .border_b_1().border_color(p.border)
+                .child(div().flex().flex_none().items_center().px_4().gap_3().h(px(50.))
+                    .mx_3().my_1p5().rounded(px(17.)).map(|d| p.relief(d))
                     .child(icon("search").size_5().text_color(p.text))
                     .child(div().flex_1().min_w_0().overflow_hidden().child(Input::new(&self.search).appearance(false).cleanable(true)))
                     .when(!narrow, |d| d.child(liquid::voice_bead("spotlight-mic", 2.375, cx)
@@ -5568,7 +5564,7 @@ impl AppView {
                 .w(px(w))
                 .rounded(crate::player::view::mini_player_radius())
                 .overflow_hidden()
-                .map(|d| p.panel(d))
+                .map(|d| p.relief(d))
                 // the cards under the mini player must not get its clicks and hovers
                 // (a click on the video opened the video beneath it instead)
                 .occlude()
@@ -7064,4 +7060,28 @@ fn menu_checkbox(on: bool) -> impl IntoElement {
                 .bg(if on { hsla(0., 0., 1., 1.) } else { hsla(0., 0., 0.75, 1.) })
                 .shadow_sm(),
         )
+}
+
+// Keep the user's spelling and order. Ignore duplicates, including the same
+// suggestion returned with different capitalization or leading whitespace.
+fn rank_suggestions(history: &[String], online: &[String]) -> Vec<String> {
+    let mut result = Vec::with_capacity(14);
+    let mut seen = std::collections::HashSet::new();
+    for item in history.iter().chain(online) {
+        let text = item.trim();
+        if !text.is_empty() && seen.insert(text.to_lowercase()) {
+            result.push(item.clone());
+            if result.len() == 14 { break; }
+        }
+    }
+    result
+}
+
+#[::core::prelude::v1::test]
+fn history_takes_priority_over_equivalent_network_suggestions() {
+    let mut online = vec![" CAFÉ ".into(), " ".into(), "New".into()];
+    online.extend((0..30).map(|i| i.to_string()));
+    let result = rank_suggestions(&["Café".into()], &online);
+    assert_eq!(result.len(), 14);
+    assert_eq!(&result[..3], &["Café", "New", "0"]);
 }

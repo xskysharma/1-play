@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.tv
 
+import com.streamtube.app.ui.components.relief
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import android.view.KeyEvent
@@ -238,7 +239,7 @@ private fun TvLine(icon: ImageVector, text: String, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val lit = MaterialTheme.colorScheme.onSurface
     Row(
-        Modifier.padding(horizontal = 12.dp, vertical = 2.dp).fillMaxWidth().onFocusChanged { focused = it.isFocused }.height(44.dp).clip(RoundedCornerShape(15.dp))
+        Modifier.padding(horizontal = 12.dp, vertical = 2.dp).fillMaxWidth().onFocusChanged { focused = it.isFocused }.height(44.dp).relief(15.dp, field = true)
             .drawBehind { if (focused) drawRect(lit) }.pressable(onClick = onClick, corner = 15.dp, highlight = false, ring = false).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

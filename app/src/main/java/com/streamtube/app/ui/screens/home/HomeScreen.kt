@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.home
 
+import com.streamtube.app.ui.components.relief
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import com.streamtube.app.ui.components.pressable
@@ -463,7 +464,7 @@ private fun ContinueShelf(videos: List<VideoItem>, progress: Map<String, Float>)
             val rounded = LocalSettings.current.roundedThumbnails
             val corner = if (rounded) 18.dp else 0.dp
             val shape = androidx.compose.foundation.shape.RoundedCornerShape(corner)
-            Column(Modifier.width(172.dp).pressable(onClick = { actions.playVideo(v) }, onLongClick = { actions.showVideoMenu(v) }, sink = 0.97f, corner = corner)) {
+            Column(Modifier.width(172.dp).padding(vertical = 7.dp).relief(corner).padding(5.dp).pressable(onClick = { actions.playVideo(v) }, onLongClick = { actions.showVideoMenu(v) }, sink = 0.97f, corner = corner)) {
                 com.streamtube.app.ui.components.VideoThumbnail(v, Modifier.fillMaxWidth(), shape = shape, progress = progress[v.id] ?: 0f)
                 Text(v.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp))
                 Text(v.channelName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))

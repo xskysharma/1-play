@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.downloads
 
+import com.streamtube.app.ui.components.relief
 import com.streamtube.app.ui.components.navigationSurface
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusRestorer
@@ -382,8 +383,7 @@ private fun StorageCard(all: List<DownloadEntity>, speeds: List<Long>) {
     val glow = StreamTubeTheme.extra.glow
     val second = glow[1]
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+        Modifier.fillMaxWidth().relief(22.dp)
             .then(if (s.glassTheme) Modifier.background(Brush.linearGradient(listOf(glow[0].copy(alpha = 0.09f), Color.Transparent, glow[1].copy(alpha = 0.06f))))
                 .faceted(RoundedCornerShape(22.dp)) else Modifier)
             .padding(16.dp),
@@ -558,7 +558,7 @@ private fun Picture(d: DownloadEntity, modifier: Modifier, badge: Boolean = true
 private fun ActiveCard(d: DownloadEntity, pace: Pace?, modifier: Modifier, onPause: () -> Unit, onCancel: () -> Unit) {
     val paused = d.status == DownloadEntity.PAUSED
     val tint = com.streamtube.app.ui.components.rememberPictureColor(d.thumbnail)
-    Column(modifier.fillMaxWidth().clip(CardShape).background(MaterialTheme.colorScheme.surfaceContainer)
+    Column(modifier.fillMaxWidth().relief(24.dp)
         .background(Brush.horizontalGradient(listOf(tint.copy(alpha = tint.alpha * 0.20f), Color.Transparent))).faceted(CardShape).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 360) {
@@ -615,7 +615,7 @@ private fun RoundAction(icon: ImageVector, desc: String, onClick: () -> Unit, qu
 
 @Composable
 private fun FailedCard(d: DownloadEntity, modifier: Modifier, onRetry: () -> Unit, onDelete: () -> Unit) = Row(
-    modifier.fillMaxWidth().clip(CardShape).background(MaterialTheme.colorScheme.error.copy(alpha = 0.08f)).faceted(CardShape).padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+    modifier.fillMaxWidth().relief(24.dp).background(MaterialTheme.colorScheme.error.copy(alpha = 0.08f)).faceted(CardShape).padding(12.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     Icon(Icons.Outlined.ErrorOutline, null, Modifier.padding(horizontal = 6.dp).size(24.dp), tint = MaterialTheme.colorScheme.error)
     Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
@@ -636,7 +636,7 @@ private fun DoneCard(
     val tv = com.streamtube.app.ui.LocalTelevision.current
     val back by animateColorAsState(if (picked) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainer, label = "pickedColour")
     Row(
-        modifier.fillMaxWidth().clip(CardShape).background(back).then(if (picked) Modifier.faceted(CardShape, true) else Modifier).combinedClickable(onClick = onOpen, onLongClick = { if (tv && !selecting) menu = true else onPick() }, onLongClickLabel = if (tv) "More" else "Select").padding(start = 6.dp, top = 6.dp, bottom = 6.dp),
+        modifier.fillMaxWidth().relief(24.dp).background(back.copy(alpha = if (picked) 0.18f else 0f)).then(if (picked) Modifier.faceted(CardShape, true) else Modifier).combinedClickable(onClick = onOpen, onLongClick = { if (tv && !selecting) menu = true else onPick() }, onLongClickLabel = if (tv) "More" else "Select").padding(start = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(contentAlignment = Alignment.Center) {

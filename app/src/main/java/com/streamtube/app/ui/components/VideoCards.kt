@@ -11,7 +11,6 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +29,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -236,14 +236,9 @@ fun VideoCard(
     val light = remember { PosterLight() }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val style = feedCardStyle(maxWidth.value, rounded, edgeToEdge)
-        val outer = RoundedCornerShape(style.outerRadius.dp)
         val poster = if (rounded) RoundedCornerShape(style.posterRadius.dp) else RectangleShape
         val colours = MaterialTheme.colorScheme
-        val surface = if (rounded) Modifier.clip(outer)
-            .background(Brush.verticalGradient(listOf(colours.surfaceContainerLow, colours.surfaceContainerHigh)))
-            .border(1.dp, colours.onSurface.copy(alpha = 0.10f), outer)
-            .padding(style.inset.dp)
-            else Modifier
+        val surface = Modifier.relief(style.outerRadius.dp).padding(style.inset.dp)
         val openChannel: () -> Unit = when {
             video.channelUrl.isNotBlank() -> ({ actions.openChannel(video.channelUrl, video.channelName) })
             else -> ({
@@ -336,19 +331,19 @@ fun VideoRow(
     val branding = rememberBranding(video)
     val light = remember { PosterLight() }
     Row(
-        modifier.fillMaxWidth().posterDivider(fullCard = false)
+        modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 6.dp).relief(if (LocalSettings.current.roundedThumbnails) 20.dp else 0.dp)
             .background(if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
             .pressable(
                 onClick = onClick ?: { if (video.isShort && !s.shortsInRegularPlayer && queue == null) actions.openShort(video) else actions.playVideo(video, queue, queueTitle) },
                 onLongClick = { actions.showVideoMenu(video, playlistId, fromHistory) },
                 sink = 0.98f, corner = 14.dp, posterLight = light,
             )
-            .padding(start = 16.dp, top = 9.dp, bottom = 9.dp),
+            .padding(start = 7.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.Top,
     ) {
         if (leading != null) { Box(Modifier.align(Alignment.CenterVertically)) { leading() }; Spacer(Modifier.width(4.dp)) }
         VideoThumbnail(
-            video, Modifier.width(168.dp), light = light,
+            video, Modifier.widthIn(max = 360.dp).fillMaxWidth(0.43f), light = light,
             shape = RoundedCornerShape(if (s.roundedThumbnails) 12.dp else 0.dp),
             thumbnailOverride = branding.thumbnail, progress = progress,
         )
@@ -394,6 +389,7 @@ fun ShortCard(video: VideoItem, list: List<VideoItem>, modifier: Modifier = Modi
             if (k.keyCode != android.view.KeyEvent.KEYCODE_MENU && k.keyCode != android.view.KeyEvent.KEYCODE_INFO) false
             else { if (k.action == android.view.KeyEvent.ACTION_DOWN && k.repeatCount == 0) actions.showVideoMenu(video); true }
         }.aspectRatio(9f / 16f)
+            .relief(if (s.roundedThumbnails) 24.dp else 0.dp)
             .pressable(
                 onClick = { if (s.shortsInRegularPlayer) actions.playVideo(video) else actions.openShort(video, list) },
                 onLongClick = { actions.showVideoMenu(video) },
@@ -427,11 +423,11 @@ fun ChannelRow(channel: ChannelItem, modifier: Modifier = Modifier, subscribed: 
     val actions = LocalActions.current
     val s = LocalSettings.current
     Row(
-        modifier.fillMaxWidth().pressable(onClick = { actions.openChannel(channel.url, channel.name) }, sink = 0.98f, corner = 10.dp)
+        modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).relief(20.dp).pressable(onClick = { actions.openChannel(channel.url, channel.name) }, sink = 0.98f, corner = 10.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(136.dp), contentAlignment = Alignment.Center) { Avatar(channel.avatar, 88.dp, name = channel.name) }
+        Box(Modifier.width(96.dp), contentAlignment = Alignment.Center) { Avatar(channel.avatar, 88.dp, name = channel.name) }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -462,10 +458,10 @@ fun PlaylistRow(playlist: PlaylistItem, modifier: Modifier = Modifier) {
     val actions = LocalActions.current
     val light = remember { PosterLight() }
     Row(
-        modifier.fillMaxWidth().posterDivider(fullCard = false).pressable(posterLight = light, onClick = { actions.openPlaylist(playlist.url) }, sink = 0.98f, corner = 14.dp).padding(horizontal = 16.dp, vertical = 9.dp),
+        modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 6.dp).relief(if (LocalSettings.current.roundedThumbnails) 20.dp else 0.dp).pressable(posterLight = light, onClick = { actions.openPlaylist(playlist.url) }, sink = 0.98f, corner = 14.dp).padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        PlaylistThumb(playlist.thumbnail, playlist.count, Modifier.width(168.dp), light = light)
+        PlaylistThumb(playlist.thumbnail, playlist.count, Modifier.widthIn(max = 360.dp).fillMaxWidth(0.43f), light = light)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(playlist.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -554,9 +550,7 @@ fun ContentItemRow(item: ContentItem, progress: Map<String, Float>, videos: List
 fun VideoCardSkeleton(rounded: Boolean = LocalSettings.current.roundedThumbnails) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val style = feedCardStyle(maxWidth.value, rounded, false)
-        val outer = RoundedCornerShape(style.outerRadius.dp)
-        val surface = if (rounded) Modifier.clip(outer).background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f), outer).padding(style.inset.dp) else Modifier
+        val surface = Modifier.relief(style.outerRadius.dp).padding(style.inset.dp)
         Column(Modifier.fillMaxWidth().padding(horizontal = style.side.dp, vertical = style.gap.dp).then(surface)) {
             Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).shimmer(if (rounded) RoundedCornerShape(style.posterRadius.dp) else RectangleShape))
             Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
@@ -575,8 +569,8 @@ fun VideoCardSkeleton(rounded: Boolean = LocalSettings.current.roundedThumbnails
 
 @Composable
 fun VideoRowSkeleton() {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp)) {
-        Box(Modifier.width(168.dp).aspectRatio(16f / 9f).shimmer())
+    Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 6.dp).relief(20.dp).padding(start = 7.dp, top = 8.dp, bottom = 8.dp)) {
+        Box(Modifier.widthIn(max = 360.dp).fillMaxWidth(0.43f).aspectRatio(16f / 9f).shimmer())
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f).padding(top = 2.dp)) {
             Box(Modifier.fillMaxWidth().height(13.dp).shimmer())

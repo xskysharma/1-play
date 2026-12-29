@@ -2,7 +2,7 @@ name: 1-play release checks
 on:
   workflow_dispatch:
   push:
-    branches: [fix/ota-banner-303, main, oneplay-300, release-215, v2.0.11, v2.0.12, v2.0.13, premium-cross-device-ui, customizable-player-controls]
+    branches: [fix/ota-banner-303, main, oneplay-300, release-215, v2.0.11, v2.0.12, v2.0.13, premium-cross-device-ui, customizable-player-controls, release/soft-310]
     paths: ["app/**", "gradle/**", "*.kts", ".github/workflows/production.yml"]
 permissions:
   contents: read
