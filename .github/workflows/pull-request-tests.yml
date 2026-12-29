@@ -56,6 +56,9 @@ jobs:
                   if case.find("failure") is None and case.find("error") is None:
                       continue
                   name = f"{case.get('classname')}.{case.get('name')}"
+                  failure = next(child for child in case if child.tag in ("failure", "error"))
+                  line = next((x.strip() for x in (failure.text or "").splitlines() if "Test.kt:" in x), "")
+                  name += " " + line
                   name = name.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
                   print(f"::error::Failed Android test {name}")
           PY

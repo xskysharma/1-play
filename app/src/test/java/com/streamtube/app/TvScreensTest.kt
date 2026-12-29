@@ -154,12 +154,32 @@ class TvScreensTest {
 
     private fun shotAll(name: String) = com.github.takahirom.roborazzi.captureScreenRoboImage("screenshots/tv_$name.png")
 
+    private fun seedContinueWatching() {
+        // Keep the test cards in order even if the first database write is slow.
+        val now = System.currentTimeMillis()
+        runBlocking {
+            videos.forEachIndexed { i, v ->
+                c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, now - i * 1000L, positionMs = 90_000))
+            }
+        }
+    }
+
     @Test fun homeWithTheRemote() {
-        runBlocking { videos.forEachIndexed { i, v -> c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis() - i * 1000, positionMs = 90_000)) } }
+        seedContinueWatching()
         show()
-        settle(2_000)
+        // Loading the feed and restoring focus are independent. Start the key sequence
+        // from the first seeded card, even if the menu was ready before the database.
+        fun card(index: Int) = hasText(videos[index].title) and androidx.compose.ui.test.hasClickAction()
+        compose.waitUntil(timeoutMillis = 8_000) {
+            settle(100)
+            compose.onAllNodes(card(0)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNode(card(0)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        settle(500)
+        compose.onNode(card(0) and isFocused()).assertExists()
         shot("home")
         press(KeyEvent.KEYCODE_DPAD_RIGHT); press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNode(card(2) and isFocused()).assertExists()
         shot("home_moved")
         press(KeyEvent.KEYCODE_DPAD_UP)
         shot("home_bar")
@@ -431,13 +451,7 @@ class TvScreensTest {
     @Test fun qualityUnderTheThumbnails() {
         com.streamtube.app.data.innertube.QualityBadges.scan("""{"videoRenderer":{"videoId":"${videos[0].id}","badges":[{"metadataBadgeRenderer":{"label":"4K"}}]}}{"videoRenderer":{"videoId":"${videos[1].id}","badges":[{"metadataBadgeRenderer":{"label":"8K"}}]}}{"videoRenderer":{"videoId":"xxxxxxxxxxx","title":"In 4K"}}""")
         assertEquals(0, com.streamtube.app.data.innertube.QualityBadges.of("xxxxxxxxxxx"))
-        // Keep both fixtures at the front even if the first database write is slow.
-        val now = System.currentTimeMillis()
-        runBlocking {
-            videos.forEachIndexed { i, v ->
-                c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, now - i * 1000L, positionMs = 90_000))
-            }
-        }
+        seedContinueWatching()
         show()
         // Match the badge to its own channel so the big preview cannot satisfy the check.
         // QualityTag clears child text semantics and exposes its own content description.
