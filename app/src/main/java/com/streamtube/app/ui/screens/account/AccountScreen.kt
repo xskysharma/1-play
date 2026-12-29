@@ -152,15 +152,15 @@ private fun SignedOut(onWebSignIn: () -> Unit, onCode: () -> Unit, busy: Boolean
         AppLogo(premium = true)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Sign in to like and dislike, subscribe, comment and reply, and get your own recommendations.",
+            "Optional legacy account connection. You can keep using your local library without signing in.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(28.dp))
-        com.streamtube.app.ui.components.BrandButton("Sign in with Google", Modifier.fillMaxWidth(), Icons.Outlined.Language, onWebSignIn)
+        com.streamtube.app.ui.components.BrandButton("Connect legacy browser session", Modifier.fillMaxWidth(), Icons.Outlined.Language, onWebSignIn)
         Spacer(Modifier.height(10.dp))
         OutlinedButton(onClick = onCode, enabled = !busy, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(24.dp)) {
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Outlined.Tv, null, Modifier.size(20.dp))
-            Spacer(Modifier.width(10.dp)); Text("Sign in with a code")
+            Spacer(Modifier.width(10.dp)); Text("Connect with legacy TV code")
         }
         Spacer(Modifier.height(28.dp))
         PrivacyNote()
@@ -176,8 +176,9 @@ private fun PrivacyNote() {
         Icon(Icons.Outlined.Lock, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(12.dp))
         Text(
-            "You type your password only on Google's own page; 1-play never sees it. What it keeps is encrypted with this device's hardware key store, " +
-                "is never backed up or shared, and is only sent to YouTube and Google over HTTPS. Signing out revokes it.",
+            "The current account connection uses legacy YouTube sessions, not an independently registered Google Sign-In client. " +
+                "Session cookies are sensitive account credentials: never export or share them. If Google blocks sign-in, " +
+                "cancel rather than work around the warning. You can still use 1-play and your local library without an account.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -274,12 +275,12 @@ private fun SignedIn(
         }
         Spacer(Modifier.height(20.dp))
         SessionRow(
-            Icons.Outlined.Language, "Google session",
+            Icons.Outlined.Language, "Legacy browser session",
             if (web != null) "Connected · comments, replies and comment likes" else "Needed to comment and reply",
             action = if (web != null) "Remove" else "Sign in", onAction = if (web != null) onDisconnectWeb else onWebSignIn,
         )
         SessionRow(
-            Icons.Outlined.Tv, "TV sign-in",
+            Icons.Outlined.Tv, "Legacy TV sign-in",
             if (tv != null) "Connected · likes, subscriptions and your home feed" else "Optional · used for your home feed and likes",
             action = if (tv != null) "Sign out" else if (busy) "…" else "Add", onAction = if (tv != null) onSignOutTv else onCode,
         )

@@ -1,0 +1,12 @@
+[package]
+name = "oneplay-identity-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-only"
+description = "Secret-free, fail-closed identity session lifecycle for 1-play"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]

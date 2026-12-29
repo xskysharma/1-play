@@ -10,13 +10,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.io.DataInputStream
+import java.io.InputStream
 import java.io.DataOutputStream
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
+import java.nio.ByteBuffer
+import java.util.concurrent.TimeUnit
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.Semaphore
@@ -104,6 +107,7 @@ data class TransferMessage(
 
 /** What both sides do alike: the lock on each message, and what is accepted from the other. */
 internal class TransferWire(key: ByteArray) {
+    private val received = HashSet<ByteBuffer>()
     private val secret = SecretKeySpec(MessageDigest.getInstance("SHA-256").digest("bbm-tube transfer 1".toByteArray() + key), "AES")
 
     fun lock(plain: ByteArray, from: String, nonce: ByteArray = ByteArray(12).also { SecureRandom().nextBytes(it) }): ByteArray =
@@ -117,19 +121,41 @@ internal class TransferWire(key: ByteArray) {
         DataOutputStream(to.getOutputStream().buffered()).run { writeInt(b.size); write(b); flush() }
     }
 
-    fun receive(socket: Socket, from: String): TransferMessage {
-        val input = DataInputStream(socket.getInputStream().buffered())
-        val size = input.readInt()
-        if (size !in 29..MAX_BYTES) throw IOException("Not a BBM-Tube device")
-        // Read bit by bit: a stranger's large number must not reserve memory for something never sent.
-        val b = input.readExactly(size)
-        return json.decodeFromString(TransferMessage.serializer(), unlock(b, from).toString(Charsets.UTF_8))
+    internal fun decode(sealed: ByteArray, from: String): TransferMessage {
+        if (sealed.size !in 29..MAX_BYTES) throw IOException("Not a BBM-Tube device")
+        val message = json.decodeFromString(TransferMessage.serializer(), unlock(sealed, from).toString(Charsets.UTF_8))
+        // Only authenticated, parsed packets count. Never evict a nonce and permit replay.
+        synchronized(received) {
+            val nonce = ByteBuffer.wrap(sealed.copyOfRange(0, 12))
+            if (nonce in received) throw IOException("Repeated pairing message")
+            if (received.size >= MAX_RECEIVED_NONCES) throw IOException("Pairing expired; open a fresh code")
+            received.add(nonce)
+        }
+        return message
     }
 
-    private fun DataInputStream.readExactly(size: Int): ByteArray {
+    fun receive(socket: Socket, from: String): TransferMessage {
+        val input = socket.getInputStream().buffered()
+        // One deadline covers the header and the full payload, not one timeout per byte.
+        val oldTimeout = socket.soTimeout
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(if (oldTimeout > 0) oldTimeout.toLong() else 15_000L)
+        try {
+            val size = ByteBuffer.wrap(input.readExactly(socket, 4, deadline)).int
+            if (size !in 29..MAX_BYTES) throw IOException("Not a BBM-Tube device")
+            return decode(input.readExactly(socket, size, deadline), from)
+        } finally {
+            // If the peer already closed the socket, preserve the original failure.
+            runCatching { socket.soTimeout = oldTimeout }
+        }
+    }
+
+    private fun InputStream.readExactly(socket: Socket, size: Int, deadline: Long): ByteArray {
         val out = java.io.ByteArrayOutputStream(minOf(size, 64 * 1024))
-        val part = ByteArray(16 * 1024)
+        val part = ByteArray(minOf(size, 16 * 1024))
         while (out.size() < size) {
+            val remaining = deadline - System.nanoTime()
+            if (remaining <= 0) throw SocketTimeoutException("Pairing message timed out")
+            socket.soTimeout = TimeUnit.NANOSECONDS.toMillis(remaining).coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
             val n = read(part, 0, minOf(part.size, size - out.size()))
             if (n < 0) throw java.io.EOFException()
             out.write(part, 0, n)
@@ -139,6 +165,7 @@ internal class TransferWire(key: ByteArray) {
 
     companion object {
         const val MAX_BYTES = 4 * 1024 * 1024
+        private const val MAX_RECEIVED_NONCES = 4096
         const val GUEST = "guest"
         const val HOST = "host"
         private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }

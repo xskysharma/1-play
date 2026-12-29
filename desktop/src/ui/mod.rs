@@ -433,10 +433,17 @@ pub fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> im
 /// Opens an address, a file or a folder in the system's own app. Never on the calling thread:
 /// on Linux `xdg-open` can stay until the program it started is closed again.
 pub fn open_outside(what: impl Into<std::ffi::OsString>) {
-    let what = what.into();
+    let mut what = what.into();
     std::thread::spawn(move || {
-        if let Err(e) = open::that_detached(&what) {
-            eprintln!("bbm-tube: could not open {}: {e}", what.to_string_lossy());
+        // This is the user-initiated external handoff, not the request pipeline.
+        // Local files and sensitive/ambiguous URLs remain exactly as supplied.
+        if let Some(std::borrow::Cow::Owned(clean)) = what.to_str().map(crate::privacy::clean_external_link) {
+            what = clean.into();
+        }
+        if open::that_detached(&what).is_err() {
+            // An external URL or file name can contain credentials or personal
+            // information. Do not put it (or an error with its command) in logs.
+            eprintln!("bbm-tube: could not open external item");
         }
     });
 }

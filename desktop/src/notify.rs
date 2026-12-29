@@ -236,6 +236,20 @@ pub fn window_opened() {
     }
 }
 
+/// The feed callback may read or write the same database. Drop the mutex guard
+/// before running it; an `if let` scrutinee can otherwise retain the guard.
+fn note_then(
+    db: &parking_lot::Mutex<Connection>, channel: &str, list: &[VideoItem],
+    now: i64, settings: &Settings, after: impl FnOnce(Vec<Notice>),
+) -> rusqlite::Result<()> {
+    let news = {
+        let mut conn = db.lock();
+        note(&mut conn, channel, list, now, settings)?
+    };
+    after(news);
+    Ok(())
+}
+
 /// Takes in a channel's newest videos, from any thread. [`flush`] announces what was new.
 pub fn note_channel(channel: &str, list: &[VideoItem]) {
     // a private window leaves no traces; what is new is still new afterwards
@@ -243,11 +257,11 @@ pub fn note_channel(channel: &str, list: &[VideoItem]) {
         return;
     }
     let s = store::settings_snapshot();
-    if let Ok(news) = note(&mut store::db().lock(), channel, list, json::now(), &s) {
+    let _ = note_then(store::db(), channel, list, json::now(), &s, |news| {
         let found: Vec<VideoItem> = list.iter().filter(|v| news.iter().any(|n| n.target == v.id)).cloned().collect();
         PENDING.lock().extend(news);
         crate::feed::add_fresh(found);
-    }
+    });
 }
 
 /// Announces everything that was found since the last call, together.
@@ -604,6 +618,23 @@ mod tests {
         assert_eq!(keys(&note(&mut c, "c", &list, NOW, &s).unwrap()), ["v:n"]);
         assert!(note(&mut c, "c", &list, NOW, &s).unwrap().is_empty());
         assert_eq!(load(&c).len(), 1);
+    }
+
+    #[test]
+    fn new_video_callback_can_acquire_database_again() {
+        let database = parking_lot::Mutex::new(db());
+        let settings = Settings::default();
+        let old = [video("old", 1)];
+        note_then(&database, "c", &old, NOW, &settings, |news| {
+            assert!(news.is_empty());
+            assert!(database.try_lock().is_some());
+        }).unwrap();
+        let list = [video("fresh", 0), video("old", 1)];
+        note_then(&database, "c", &list, NOW, &settings, |news| {
+            assert_eq!(keys(&news), ["v:fresh"]);
+            let conn = database.try_lock().expect("the feed callback needs the database");
+            assert_eq!(load(&conn).len(), 1);
+        }).unwrap();
     }
 
     #[test]

@@ -1,6 +1,9 @@
 package com.streamtube.app
 
 import com.streamtube.app.data.update.AppUpdater
+import com.streamtube.app.data.update.AppRelease
+import com.streamtube.app.data.update.UpdateAttempt
+import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -10,9 +13,10 @@ import org.junit.Test
 
 class AppUpdaterTest {
     private val sha = "a".repeat(64)
-    private fun asset(name: String, repo: String = "me/tube", digest: String? = "sha256:$sha") =
-        """{"name":"$name","size":10,"browser_download_url":"https://github.com/$repo/releases/download/v/$name","digest":${digest?.let { "\"$it\"" }}}"""
-    private fun release(tag: String, vararg assets: String, extra: String = "") = """{"tag_name":"$tag","body":"## New\n- **Faster**"$extra,"assets":[${assets.joinToString(",")}]}"""
+    private fun asset(name: String, repo: String = "me/tube", digest: String? = "sha256:$sha", urlTag: String = "__RELEASE_TAG__") =
+        """{"name":"$name","size":10,"browser_download_url":"https://github.com/$repo/releases/download/$urlTag/$name","digest":${digest?.let { "\"$it\"" }}}"""
+    private fun release(tag: String, vararg assets: String, draft: String = "false", prerelease: String = "false") =
+        """{"tag_name":"$tag","body":"## New\n- **Faster**","draft":$draft,"prerelease":$prerelease,"assets":[${assets.joinToString(",").replace("__RELEASE_TAG__", tag)}]}"""
     private fun pick(vararg releases: String, current: String = "1.0.0") = AppUpdater.pick("[${releases.joinToString(",")}]", "me/tube", current, listOf("arm64-v8a", "armeabi-v7a"))
 
     @Test fun reconnectRetriesFailuresButCoalescesStartup() {
@@ -33,7 +37,7 @@ class AppUpdaterTest {
             fun check(json: String, current: String) = AppUpdater.pick("[$json]", "me/tube", current, listOf("arm64-v8a"), isTv)
             assertEquals(if (isTv) tv else phone, check(next, "3.0.0")?.apkName)
             assertNull(check(next, "3.0.3"))
-            assertNull(check(release("v3.0.3", asset(tv), asset(phone), extra = ",\"draft\":true"), "3.0.0"))
+            assertNull(check(release("v3.0.3", asset(tv), asset(phone), draft = "true"), "3.0.0"))
         }
     }
 
@@ -105,12 +109,130 @@ class AppUpdaterTest {
 
     @Test fun leavesOutWhatMustNotBeInstalled() {
         assertNull("the same version", pick(release("v1.0.0", asset("a-1.0.0.apk"))))
-        assertNull("a draft", pick(release("v2.0.0", asset("a-2.0.0.apk"), extra = ",\"draft\":true")))
-        assertNull("a test version", pick(release("v2.0.0", asset("a-2.0.0.apk"), extra = ",\"prerelease\":true")))
+        assertNull("a draft", pick(release("v2.0.0", asset("a-2.0.0.apk"), draft = "true")))
+        assertNull("a test version", pick(release("v2.0.0", asset("a-2.0.0.apk"), prerelease = "true")))
         assertNull("no checksum", pick(release("v2.0.0", asset("a-2.0.0.apk", digest = null))))
         assertNull("another repository's file", pick(release("v2.0.0", asset("a-2.0.0.apk", repo = "evil/tube"))))
         assertNull("a Windows-only release", pick(release("v2.0.0", asset("Setup-2.0.0.exe"))))
         assertNull("another processor", pick(release("v2.0.0", asset("a-2.0.0-x86_64.apk"))))
+    }
+
+    @Test fun supersededDownloadCannotPublishState() {
+        val attempt = UpdateAttempt()
+        val afterRestart = UUID.randomUUID()
+        val next = UUID.randomUUID()
+        assertTrue(attempt.claim(afterRestart))
+        attempt.begin(next)
+        assertFalse(attempt.claim(afterRestart))
+        assertFalse(attempt.isCurrent(afterRestart))
+        assertTrue(attempt.claim(next))
+        attempt.stop()
+        assertFalse(attempt.claim(next))
+        attempt.begin(afterRestart)
+        assertTrue(attempt.isCurrent(afterRestart))
+    }
+
+    @Test fun publicationIsSerialWithReplacementAndStop() {
+        val attempt = UpdateAttempt()
+        val first = UUID.randomUUID()
+        val second = UUID.randomUUID()
+        var value = "initial"
+        attempt.begin(first) { value = "first" }
+        assertTrue(attempt.publish(first) { value = "progress" })
+        attempt.begin(second) { value = "second" }
+        assertFalse(attempt.publish(first) { value = "stale" })
+        assertEquals("second", value)
+        assertTrue(attempt.stop { value = "stopped"; true })
+        assertFalse(attempt.publish(second) { value = "ready" })
+        assertEquals("stopped", value)
+    }
+
+    @Test fun replacementCannotInterleaveWithAnInFlightPublication() {
+        val attempt = UpdateAttempt()
+        val first = UUID.randomUUID()
+        val second = UUID.randomUUID()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val finish = java.util.concurrent.CountDownLatch(1)
+        val replacement = java.util.concurrent.CountDownLatch(1)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+        var value = "initial"
+        try {
+            attempt.begin(first)
+            val publishing = pool.submit<Boolean> {
+                attempt.publish(first) {
+                    entered.countDown()
+                    check(finish.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    value = "old progress"
+                }
+            }
+            assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            val replacing = pool.submit {
+                replacement.countDown()
+                attempt.begin(second) { value = "new waiting" }
+            }
+            assertTrue(replacement.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            finish.countDown()
+            assertTrue(publishing.get(5, java.util.concurrent.TimeUnit.SECONDS))
+            replacing.get(5, java.util.concurrent.TimeUnit.SECONDS)
+            assertFalse(attempt.publish(first) { value = "stale ready" })
+            assertEquals("new waiting", value)
+        } finally {
+            finish.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test fun releaseMustBeExplicitlyStableAndAssetMustBelongToItsTag() {
+        val file = asset("1-play-3.0.11.apk")
+        val stable = release("v3.0.11", file)
+        assertNotNull(pick(stable))
+        for (key in listOf("draft", "prerelease")) {
+            assertNull(pick(stable.replace(",\"$key\":false", "")))
+            for (bad in listOf("null", "\"false\"", "0", "[]", "{}")) {
+                assertNull(pick(stable.replace("\"$key\":false", "\"$key\":$bad")))
+            }
+        }
+        assertNull(pick(release("v3.0.11", asset("1-play-3.0.11.apk", urlTag = "v3.0.10"))))
+        assertNull(pick(release("v3.0.11", asset("1-play-3.0.11.apk", urlTag = "v3.0.11+other"))))
+        assertNotNull(pick(release("v3.0.11+311", file)))
+        assertNotNull(pick(release("v3.0.11+311", asset("1-play-3.0.11.apk", urlTag = "v3.0.11%2B311"))))
+    }
+
+    @Test fun rejectsTamperedOrAmbiguousReleaseMetadata() {
+        val clean = AppRelease("3.0.11", "", "1-play-3.0.11.apk",
+            "https://github.com/me/tube/releases/download/v3.0.11/1-play-3.0.11.apk", 100, sha)
+        assertTrue(AppUpdater.validRelease(clean, "me/tube"))
+        for (url in listOf(
+            "http://github.com/me/tube/releases/download/v3.0.11/1-play-3.0.11.apk",
+            "https://someone@github.com/me/tube/releases/download/v3.0.11/1-play-3.0.11.apk",
+            "https://github.com:444/me/tube/releases/download/v3.0.11/1-play-3.0.11.apk",
+            "https://github.com/me/tube/releases/download/v3.0.11/other.apk",
+            clean.apkUrl + "?redirect=unknown",
+            clean.apkUrl + "#fragment",
+            clean.apkUrl.replace("me/tube", "other/tube"),
+        )) assertFalse(url, AppUpdater.validRelease(clean.copy(apkUrl = url), "me/tube"))
+        assertFalse(AppUpdater.validRelease(clean.copy(sha256 = "../" + sha), "me/tube"))
+        assertFalse(AppUpdater.validRelease(clean.copy(apkSize = 0), "me/tube"))
+        assertFalse(AppUpdater.validRelease(clean.copy(version = "3.0.11-unknown"), "me/tube"))
+        assertNull(pick(release("v3.0.11", asset("1-play-9.9.9.apk"))))
+    }
+
+    @Test fun onlyAnExactRangeOfTheAdvertisedAssetCanBeAppended() {
+        assertTrue(AppUpdater.validRange("bytes 400-999/1000", 400, 1000))
+        for (invalid in listOf(null, "bytes 400-999/1001", "bytes 400-998/1000",
+            "bytes 399-999/1000", "bytes 400-999/*", "bytes 400-garbage", "bytes 400-999/1000 malicious",
+            "bytes 400-999/9999999999999999999999")) {
+            assertFalse(invalid ?: "absent", AppUpdater.validRange(invalid, 400, 1000))
+        }
+        assertFalse(AppUpdater.validRange("bytes 0-999/1000", 0, 1000))
+    }
+
+    @Test fun archiveMustActuallyBeTheVersionAdvertised() {
+        assertTrue(AppUpdater.matchesVersion("3.0.11", "3.0.11"))
+        assertFalse(AppUpdater.matchesVersion("3.0.10", "3.0.11"))
+        assertFalse(AppUpdater.matchesVersion("3.0.12", "3.0.11"))
+        assertFalse(AppUpdater.matchesVersion(null, "3.0.11"))
+        assertFalse(AppUpdater.matchesVersion("3.0.11-dev", "3.0.11"))
     }
 
     @Test fun onlyThisAppWithThisKeyAndNewerIsAccepted() {

@@ -295,15 +295,19 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 override fun shareVideo(video: VideoItem, atMs: Long?) { if (!blocked()) shareFor = video to atMs }
                 override fun setUpLinks() { settingLinks = true }
                 override fun openUrl(url: String) {
+                    // The user has chosen to open an external page. Only now clean
+                    // narrow campaign identifiers; the player, API and Google sign-in
+                    // network requests never go through this privacy boundary.
+                    val destination = com.streamtube.app.util.ExternalLinkPrivacy.clean(url)
                     // YouTube's addresses may lead back here: these few are for the browser.
-                    if (com.streamtube.app.MainActivity.isYouTubeLink(url)) {
-                        val web = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER).setData(android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (com.streamtube.app.MainActivity.isYouTubeLink(destination)) {
+                        val web = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER).setData(android.net.Uri.parse(destination)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         runCatching { context.startActivity(web) }.onFailure { toast("This page can only be opened in a browser") }
                         return
                     }
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(destination)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         // Most TVs have no browser.
-                        .onFailure { toast("Open ${url.removePrefix("https://")} on your phone or computer") }
+                        .onFailure { toast("Open ${destination.removePrefix("https://")} on your phone or computer") }
                 }
                 override fun toast(message: String, actionLabel: String?, action: (() -> Unit)?) {
                     scope.launch {
