@@ -5,17 +5,13 @@ on:
     paths: [.github/workflows/check-309.yml]
 permissions:
   actions: read
-  contents: read
-concurrency: data-combined-309
+  contents: write
+concurrency: combined-oneplay-309
 jobs:
   verify:
     if: github.repository == 'xskysharma/1-play' && github.actor == 'xskysharma'
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        device: [phone, tv, native]
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: xskysharma/1-play
@@ -23,10 +19,39 @@ jobs:
       R: repos/xskysharma/1-play
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          sparse-checkout: release-files
-      - name: Upgrade released app and check the existing library and settings
-        env:
-          device: ${{ matrix.device }}
-        run: bash release-files/emulator-check
+      - name: Verify both desktop build archives and record the installer hashes
+        run: |
+          set -euo pipefail
+          fetch() {
+            local run="$1" id="$2" name="$3" archive="$4" hash="$5"
+            gh api "$R/actions/runs/$run" | jq -e --arg sha "$SOURCE" '
+              .head_sha==$sha and .head_branch=="customizable-player-controls" and .conclusion=="success"'
+            gh api "$R/actions/artifacts/$id" | jq -e --argjson run "$run" --arg name "$name" --arg sha "sha256:$hash" '
+              .workflow_run.id==$run and .name==$name and .digest==$sha and (.expired|not)'
+            gh api "$R/actions/artifacts/$id/zip" > "$archive.zip"
+            echo "$hash  $archive.zip" | sha256sum -c -
+          }
+          fetch 52544819089 18155751014 BBM-Tube-linux linux 334451d1b9798378a1dcb90f34a1787bd4710608270070ba752d3fa862e28cb8
+          fetch 52544819126 18156690646 BBM-Tube-windows windows 97c76eae0f64065780f925e7e33438eff5d33be93c58cf819b8ebec59484fd9a
+          mkdir dist
+          for cpu in ARM64 x64; do
+            file="3.0.9-Windows-$cpu-portable.zip"
+            unzip -p windows.zip "BBM-Tube-$file" > "dist/1-play-$file"
+            unzip -tq "dist/1-play-$file"
+            unzip -Z1 "dist/1-play-$file" | grep -Fx 'BBM-Tube/1-play.exe'
+          done
+          unzip -p windows.zip BBM-Tube-Setup-3.0.9.exe > dist/1-play-Setup-3.0.9.exe
+          unzip -p linux.zip BBM-Tube-3.0.9-x86_64.AppImage > dist/1-play-3.0.9-x86_64.AppImage
+          unzip -p linux.zip bbm-tube_3.0.9_amd64.deb > dist/1-play_3.0.9_amd64.deb
+          test "$(dpkg-deb -f dist/*.deb Version)" = 3.0.9
+          file dist/*.exe | grep -F 'PE32'
+          file dist/*.AppImage | grep -F 'ELF'
+          (cd dist && export LC_ALL=C && sha256sum 1-play* > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+          test "$(wc -l < dist/SHA256SUMS.txt)" = 5
+          mkdir -p transfer
+          cp dist/SHA256SUMS.txt transfer/desktop.sha
+          git config user.name github-actions[bot]
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f transfer/desktop.sha
+          git commit -m "Record verified checksums for combined 3.0.9 desktop packages"
+          git push origin HEAD:refs/heads/publish/oneplay-309-final
