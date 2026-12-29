@@ -12,7 +12,7 @@ pub const LENS_RADIUS: f32 = 12.;
 /// Free space around a floating pane.
 pub const GAP: f32 = 10.;
 /// Height of the bar at the foot of a narrow window, as on the phone.
-pub const BAR_HEIGHT: f32 = 66.;
+pub const BAR_HEIGHT: f32 = 52.;
 
 /// Contrast of two solid colours, from 1 to 21.
 pub fn contrast(a: Hsla, b: Hsla) -> f32 {
@@ -404,11 +404,18 @@ pub fn tile(name: &str, size: f32, cx: &App) -> Div {
         .child(icon(name).size(rems(size * 0.54)).text_color(p.on_accent))
 }
 
-/// The same tile in neutral glass, with the icon in the colour of the text.
-pub fn glass_tile(name: &str, size: f32, cx: &App) -> Div {
-    let p = pal(cx);
-    p.pane(div().flex().flex_none().items_center().justify_center().size(rems(size)).rounded(rems(size * 0.3)), false)
-        .child(icon(name).size(rems(size * 0.46)).text_color(p.text))
+/// Shared neutral backdrop for the dock, settings and downloads.
+pub fn smoked<E: Styled>(d: E) -> E {
+    d.rounded_full()
+        .bg(linear_gradient(180.,
+            linear_color_stop(Hsla::from(rgb(0x27272d)).opacity(0.82), 0.),
+            linear_color_stop(Hsla::from(rgb(0x08080b)).opacity(0.88), 1.)))
+        .border_1().border_color(white().opacity(0.24))
+}
+
+pub fn glass_tile(name: &str, size: f32, _cx: &App) -> Div {
+    smoked(div().flex().flex_none().items_center().justify_center().size(rems(size)))
+        .child(icon(name).size(rems(size * 0.49)).text_color(white()))
 }
 
 /// A switch that slides and changes colour once, then rests. `k` is its size, 1 in the settings.

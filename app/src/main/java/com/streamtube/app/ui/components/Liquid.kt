@@ -105,18 +105,18 @@ fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = 
         else Brush.linearGradient(listOf(Color.White, Color.Black.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.06f), Color.White.copy(alpha = 0.9f)))
     }
     Box(modifier.border(0.8.dp, rim, shape).clip(shape)) {
-        if (!sees) Box(Modifier.matchParentSize().background(base))
+        if (!sees) Box(Modifier.matchParentSize().background(if (navigation) base.copy(alpha = 0.89f) else base))
         else Box(
             Modifier.matchParentSize()
                 .graphicsLayer {
                     if (lens != null && Build.VERSION.SDK_INT >= 33) renderEffect = lens.at(size.width, size.height, corner.toPx(), density)
                 }
                 .hazeEffect(state) {
-                    blurRadius = if (navigation) 12.dp else if (writing) 7.dp else 5.dp
+                    blurRadius = if (navigation) 7.dp else if (writing) 7.dp else 5.dp
                     noiseFactor = 0f
                     inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(0.5f)
                     backgroundColor = base
-                    tints = listOf(HazeTint(base.copy(alpha = if (navigation) 0.78f else liquidTint(look, writing))))
+                    tints = listOf(HazeTint(base.copy(alpha = if (navigation) 0.71f else liquidTint(look, writing))))
                     fallbackTint = HazeTint(base.copy(alpha = 0.95f))
                 },
         )

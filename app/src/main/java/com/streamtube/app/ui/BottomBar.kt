@@ -5,7 +5,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.mutableStateOf
@@ -63,14 +63,14 @@ import com.streamtube.app.ui.components.pressScale
 import dev.chrisbanes.haze.HazeState
 
 /** The bar's own height; [BarGap] is what it keeps from the screen's lower edge as glass. */
-internal val BarHeight = 54.dp
+internal val BarHeight = 52.dp
 internal val BarGap = 8.dp
 /** The tap target for search and voice, and what it keeps from the bar and the screen's side. */
 internal val SeekSize = 50.dp
 internal val SeekWidth = SeekSize
 internal val SeekGap = 12.dp
 
-class BarPlace(val label: String, val short: String, val icon: ImageVector, val iconSelected: ImageVector, val held: ((Dp) -> Unit)? = null, val picture: String? = null, val open: () -> Unit)
+class BarPlace(val label: String, val short: String, val icon: ImageVector, val iconSelected: ImageVector, val held: ((Dp) -> Unit)? = null, val picture: String? = null, val profile: String? = null, val open: () -> Unit)
 
 /**
  * The four places share a floating pane. Slide along the pane and let go to select a place.
@@ -87,7 +87,7 @@ private val Round = RoundedCornerShape(BarHeight / 2)
 
 @Composable
 private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    val inset = 4.dp
+    val inset = 3.dp
     val each = (maxWidth - inset * 2) / places.size
     // The lens glides to the chosen place, stretched a little by its own speed. Both are read while drawing only.
     val spot = remember(places.size) { Animatable(chosen.toFloat()) }
@@ -100,7 +100,7 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
     val now by rememberUpdatedState(places)
     val at by rememberUpdatedState(chosen)
-    val tint = remember { Brush.verticalGradient(listOf(Color(0x39FFFFFF), Color(0x21FFFFFF))) }
+    val tint = remember { Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x29FFFFFF))) }
     Row(
         Modifier.fillMaxSize().padding(horizontal = inset).pointerInput(places.size, rtl) {
             var motion: kotlinx.coroutines.Job? = null
@@ -127,7 +127,7 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
             val stretch = (kotlin.math.abs(spot.velocity) * 0.008f).coerceAtMost(0.14f)
             val place = if (layoutDirection == LayoutDirection.Rtl) places.size - 1 - spot.value else spot.value
             val grow = 1f + 0.10f * lift.value
-            val width = (w - 2.dp.toPx()).coerceIn(0f, 104.dp.toPx()) * (1f + stretch) * grow
+            val width = (w - 4.dp.toPx()).coerceIn(0f, 104.dp.toPx()) * (1f + stretch) * grow
             val lens = Size(width.coerceAtMost(size.width), (size.height - 8.dp.toPx()).coerceAtLeast(0f) * (1f - stretch * 0.36f) * grow)
             val left = (w * (place + 0.5f) - lens.width / 2).coerceIn(0f, size.width - lens.width)
             val from = Offset(left, (size.height - lens.height) / 2)
@@ -155,7 +155,7 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
         else pop.snapTo(1f)
     }
     Column(
-        modifier.fillMaxHeight().focusRing().onGloballyPositioned { middle = it.boundsInRoot().center.x }
+        modifier.fillMaxHeight().focusRing(CircleShape).onGloballyPositioned { middle = it.boundsInRoot().center.x }
             .combinedClickable(
                 interactionSource = source, indication = null, role = Role.Tab, onClick = place.open,
                 onLongClickLabel = place.held?.let { "Show more" }, onLongClick = place.held?.let { held -> { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); held(with(density) { middle.toDp() }) } },
@@ -165,8 +165,12 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
     ) {
         val ink = Color.White.copy(alpha = if (on) 1f else 0.93f)
         val mark = Modifier.pressScale(source, 0.90f).graphicsLayer { scaleX = pop.value; scaleY = pop.value }
-        if (place.picture != null) Box(mark.size(if (names) 26.dp else 34.dp).then(if (on) Modifier.border(1.5.dp, ink, CircleShape) else Modifier).padding(if (on) 3.dp else 1.dp)) {
-            com.streamtube.app.ui.components.Avatar(place.picture, if (names) 20.dp else 28.dp, name = place.label)
+        if (place.profile != null) {
+            val diameter = if (names) 21.dp else 25.dp
+            Box(mark.size(diameter).background(Color(0xFF788E9C), CircleShape), contentAlignment = Alignment.Center) {
+                if (place.picture != null) com.streamtube.app.ui.components.Avatar(place.picture, diameter, name = place.profile)
+                else Text(place.profile.take(1).uppercase(), color = Color.White, fontSize = if (names) 12.sp else 14.sp, lineHeight = 16.sp)
+            }
         } else Icon(if (on) place.iconSelected else place.icon, null, mark.size(if (names) 23.dp else 26.dp), tint = ink)
         // The whole word where there is room for it.
         if (names) Text(if (room.value >= 98f * density.fontScale) place.label else place.short, Modifier.padding(top = 1.dp), color = ink, fontSize = if (room >= 68.dp) 13.sp else 12.sp, lineHeight = 16.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, letterSpacing = 0.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false)

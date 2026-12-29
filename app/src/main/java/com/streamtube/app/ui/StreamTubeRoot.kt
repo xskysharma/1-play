@@ -446,7 +446,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             var cleanShorts by rememberSaveable { mutableStateOf(false) }
     val cleanView = cleanShorts && dest != null && (dest.hasRoute<ShortsRoute>() || dest.hasRoute<ShortsViewerRoute>())
     LaunchedEffect(dest?.id) { if (!cleanView) cleanShorts = false }
-    val showBottomBar = !cleanView && dest != null && !(dest.hasRoute<SearchRoute>() || dest.hasRoute<SettingsRoute>() || dest.hasRoute<ShortsViewerRoute>() || (settings.shortsFullscreen && dest.hasRoute<ShortsRoute>()) || dest.hasRoute<WebSignInRoute>() || dest.hasRoute<AccountRoute>())
+    val showBottomBar = !cleanView && dest != null && !(dest.hasRoute<SearchRoute>() || dest.hasRoute<ShortsViewerRoute>() || (settings.shortsFullscreen && dest.hasRoute<ShortsRoute>()) || dest.hasRoute<WebSignInRoute>() || dest.hasRoute<AccountRoute>())
             // The room the system bars need, whether they show at this moment or not: a sheet or Android's own
             // share window brings them back or hides them, and the page must not move with that.
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -456,7 +456,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val glassGap = if (floating) BarGap else 0.dp
             val barHeight = if (showBottomBar && !television) BarHeight + glassGap + navInset else navInset
             val haze = dev.chrisbanes.haze.rememberHazeState()
-            // Scroll down to keep only the current tab and search. Reverse to reveal all tabs.
+            // Scroll down to narrow the dock while keeping every destination available. Reverse to reveal all tabs.
             var reading by remember { mutableStateOf(false) }
             val way = remember { floatArrayOf(0f) }
             val showButtons = remember { { reading = false; way[0] = 0f } }
@@ -491,8 +491,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
 
             val tabs = buildList {
                 add(Tab(HomeRoute, R.string.nav_home, AppIcons.HomeOutlined, AppIcons.Home))
-                if (!settings.hideShortsNavButton) add(Tab(ShortsRoute, R.string.nav_shorts, AppIcons.ShortsOutlined, AppIcons.Shorts))
-                add(Tab(SubscriptionsRoute, R.string.nav_subs, AppIcons.SubsOutlined, AppIcons.Subs))
+                if (!settings.hideShortsNavButton) add(Tab(ShortsRoute, R.string.nav_shorts, AppIcons.DockShorts, AppIcons.DockShorts))
+                add(Tab(SubscriptionsRoute, R.string.nav_subs, AppIcons.DockAdd, AppIcons.DockAdd))
                 add(Tab(LibraryRoute, R.string.nav_you, AppIcons.LibraryOutlined, AppIcons.Library))
             }
             val start: Any = remember {
@@ -522,8 +522,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val floatW = if (docked != 0) (screenWidth.dp * sheet.floatScale).coerceAtLeast(150.dp) else 150.dp
             val place = Adaptive.bar(screenWidth.dp, floatW, docked)
             val compact = reading && floating && !inShorts && docked == 0 && !showPlayer
-            val barWidth by androidx.compose.animation.core.animateDpAsState(if (compact) BarHeight else place.width, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f), label = "barWidth")
-            val barShift by androidx.compose.animation.core.animateDpAsState(if (compact) 16.dp - (screenWidth.dp - BarHeight) / 2 else place.shift, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f), label = "barShift")
+            val barWidth by androidx.compose.animation.core.animateDpAsState(if (compact) minOf(260.dp, place.width * 0.79f) else place.width, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f), label = "barWidth")
+            val barShift by androidx.compose.animation.core.animateDpAsState(place.shift, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f), label = "barShift")
             // Lists can scroll their last rows clear of the mini player.
             val miniRoom = if (docked != 0) (floatW * 9f / 16f - 54.dp).coerceAtLeast(0.dp) else 0.dp
 
@@ -537,6 +537,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val pageFocus = remember { androidx.compose.ui.focus.FocusRequester() }
             val dockFocus = remember { androidx.compose.ui.focus.FocusRequester() }
             val inDock = television && showPlayer && minimized
+            // The TV remote keeps its existing top/side menu. Keep the dock clear of the mini player.
+            val tvBar = television && showBottomBar && !sheet.fullscreen && !overHalf && !inDock
             var wasInDock by remember { mutableStateOf(false) }
             LaunchedEffect(inDock) {
                 // Back from the full screen, the remote is on the dock's Pause; once that is gone, on the page.
@@ -644,7 +646,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         pace.tooSoon(k)
                     }.focusRequester(pageFocus).focusGroup() else Modifier).then(if (sees) Modifier.hazeSource(haze) else Modifier).then(if (television) Modifier else Modifier.background(MaterialTheme.colorScheme.background))
                         .then(if (television && !cleanView) Modifier.padding(start = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else rail + 8.dp, end = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else 30.dp, top = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else if (barOnTop && !inShorts) com.streamtube.app.ui.screens.tv.TvBarHeight else 12.dp) else Modifier)
-                        .padding(bottom = if (cleanView) 0.dp else miniSpace),
+                        .padding(bottom = when { cleanView -> 0.dp; tvBar -> BarHeight + BarGap * 2; else -> miniSpace }),
                     enterTransition = { enter(television) },
                     exitTransition = { exit(television) },
                     popEnterTransition = { popEnter(television) },
@@ -664,7 +666,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     page<DownloadsRoute> { DownloadsScreen() }
                     page<NoticesRoute> { com.streamtube.app.ui.screens.notices.NoticesScreen() }
                     page<ChannelsRoute> { ChannelsScreen() }
-                    page<SettingsRoute> { Above(navInset) { SettingsScreen(it.toRoute<SettingsRoute>().category) } }
+                    page<SettingsRoute> { Above(barHeight) { SettingsScreen(it.toRoute<SettingsRoute>().category) } }
                     page<ShortsViewerRoute> { Above(if (cleanShorts || settings.shortsFullscreen) 0.dp else navInset, Color.Black) { ShortsScreen(clean = cleanShorts, onClean = { cleanShorts = it }, session = shortsSession, toMenu = { runCatching { menuFocus.requestFocus() } }) } }
                     page<AccountRoute> { Above(navInset) { com.streamtube.app.ui.screens.account.AccountScreen(onWebSignIn = { nav.navigate(WebSignInRoute) { launchSingleTop = true } }) } }
                     page<WebSignInRoute> {
@@ -763,14 +765,19 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     )
                 }
 
-                if (showBottomBar && !television && !sheet.fullscreen) OverVideoTheme(settings, active = inShorts) {
+                if (tvBar || (showBottomBar && !television && !sheet.fullscreen)) OverVideoTheme(settings, active = inShorts) {
                     val account by container.account.account.collectAsState(null)
                     val places = tabs.map { t ->
                         val name = t.route::class.qualifiedName
-                        BarPlace(stringResource(t.label), if (t.route == SubscriptionsRoute) stringResource(R.string.nav_subs_short) else stringResource(t.label), t.icon, t.iconSelected,
-                            held = when (t.route) { SubscriptionsRoute -> { at -> flyout = Flyout.Subscriptions to at }; LibraryRoute -> { at -> flyout = Flyout.You to at }; else -> null }, picture = account?.avatar?.takeIf { t.route == LibraryRoute }) {
+                        BarPlace(if (tvBar) "Open " + stringResource(t.label) else stringResource(t.label), if (t.route == SubscriptionsRoute) stringResource(R.string.nav_subs_short) else stringResource(t.label), t.icon, t.iconSelected,
+                            held = if (tvBar) null else when (t.route) { SubscriptionsRoute -> { at -> flyout = Flyout.Subscriptions to at }; LibraryRoute -> { at -> flyout = Flyout.You to at }; else -> null }, picture = account?.avatar?.takeIf { t.route == LibraryRoute },
+                            profile = if (t.route == LibraryRoute) account?.name?.takeIf { it.isNotBlank() } ?: stringResource(t.label) else null) {
                             val onRoot = dest?.hasRoute(t.route::class) == true
                             when {
+                                tvBar -> {
+                                    if (onRoot) enter++
+                                    else nav.navigate(t.route) { popUpTo(nav.graph.findStartDestination().id); launchSingleTop = true }
+                                }
                                 // Already on the tab's main page: scroll it to the top (or refresh), like YouTube.
                                 onRoot -> reselect.tryEmit(t.route)
                                 // Deeper inside the same tab: back to its main page.
@@ -797,28 +804,18 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         // It slides away under the opening player; the shift is read while placing it, not while building it.
                         Modifier.align(Alignment.BottomCenter)
                             .offset { androidx.compose.ui.unit.IntOffset((barShift * (1f - open())).roundToPx(), ((barHeight + 12.dp) * open()).roundToPx()) }
-                            .padding(bottom = navInset + glassGap).width(barWidth),
+                            .padding(bottom = if (tvBar) BarGap else navInset + glassGap).width(if (tvBar) minOf(368.dp, barWidth) else barWidth),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         val selectedTab = tabs.indexOfFirst { it.route::class.qualifiedName == currentTab }.coerceAtLeast(0)
-                        if (compact || (barWidth < place.width * 0.78f && docked == 0)) {
-                            val active = places[selectedTab]
-                            Box(Modifier.fillMaxWidth().height(BarHeight), contentAlignment = Alignment.Center) {
-                                com.streamtube.app.ui.components.LiquidPane(haze, androidx.compose.foundation.shape.CircleShape, BarHeight / 2, Modifier.matchParentSize(), sees, navigation = true)
-                                androidx.compose.material3.IconButton(onClick = showButtons) {
-                                    Icon(active.iconSelected, "Expand navigation, " + active.label, tint = androidx.compose.ui.graphics.Color.White)
-                                }
-                            }
-                        } else BottomBar(
-                            places, selectedTab, settings.showNavLabels, haze, sees = sees,
-                        )
+                        BottomBar(places, selectedTab, settings.showNavLabels && !compact && !tvBar, haze, sees = sees)
                     }
                     // The small window at the right stands under the button, never behind it.
-                    val seekBottom by androidx.compose.animation.core.animateDpAsState(if (compact) navInset + glassGap else barHeight + SeekGap, label = "seekBottom")
+                    val seekBottom = barHeight + SeekGap
                     val rise by androidx.compose.animation.core.animateDpAsState(miniSpace + if (showPlayer && settings.miniPlayerStyle == "youtube") sheet.clears.dp else 0.dp, androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 380f), label = "rise")
                     // On the bar's own pages only: the others have a search of their own, or buttons in that corner.
-                    if (!inShorts && dest != null && tabs.any { dest.hasRoute(it.route::class) }) SeekButtons(
-                        away = compact, onSearch = { actions.openSearch() }, onVoice = { actions.listen() },
+                    if (!television && !inShorts && dest != null && tabs.any { dest.hasRoute(it.route::class) }) SeekButtons(
+                        away = false, onSearch = { actions.openSearch() }, onVoice = { actions.listen() },
                         modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = seekBottom)
                             .offset { androidx.compose.ui.unit.IntOffset(((SeekWidth + 40.dp) * open() - (if (showPlayer) sheet.aside.dp else 0.dp)).roundToPx(), -rise.roundToPx()) },
                     )
