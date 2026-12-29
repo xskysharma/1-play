@@ -3,15 +3,15 @@ package com.streamtube.app.ui
 /** Platform-independent inputs for the navigation-only material. */
 internal object NavigationStyle {
     const val baseArgb = 0xFF09090CL
-    const val solidArgb = 0xFF141419L
-    const val selectionTopArgb = 0x3AFFFFFFL
+    const val solidArgb = 0xFF282B32L
+    const val selectionTopArgb = 0x35FFFFFFL
     const val selectionBottomArgb = 0x20FFFFFFL
-    const val surfaceTopArgb = 0xDA27272DL
-    const val surfaceMiddleArgb = 0xE8101015L
-    const val surfaceBottomArgb = 0xF009090CL
+    const val surfaceTopArgb = 0xED343942L
+    const val surfaceMiddleArgb = 0xD9242931L
+    const val surfaceBottomArgb = 0xCF15181FL
 
     /** Smaller text keeps a stronger dark veil than monochrome glyphs alone. */
-    fun tint(writing: Boolean) = if (writing) 0.84f else 0.76f
+    fun tint(writing: Boolean) = if (writing) 0.81f else 0.69f
 
     /** No backdrop recording on TV, Shorts, pages without a floating dock or solid-navigation mode. */
     fun captureBackdrop(glassBar: Boolean, floating: Boolean, inShorts: Boolean): Boolean =

@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.subscriptions
 
+import com.streamtube.app.ui.components.relief
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -311,7 +312,7 @@ fun ChannelsScreen() {
 
 @Composable
 private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier) = Row(
-    modifier.fillMaxWidth().height(44.dp).background(StreamTubeTheme.extra.chip, RoundedCornerShape(14.dp))
+    modifier.fillMaxWidth().height(48.dp).relief(18.dp, field = true)
         .padding(start = 16.dp, end = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
@@ -355,8 +356,7 @@ private fun ChannelRow(s: Subscription, newest: Long?, video: VideoItem?, modifi
     val fresh = isFresh(newest)
     var menu by remember { mutableStateOf(false) }
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow).background(cardColour(fresh))
+        modifier.fillMaxWidth().relief(16.dp).background(cardColour(fresh))
             .border(1.dp, if (fresh) MaterialTheme.colorScheme.primary.copy(alpha = 0.30f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.44f), RoundedCornerShape(16.dp))
             .pressable(onClick = { actions.openChannel(s.channelUrl, s.name) }, sink = 0.98f, corner = 16.dp).padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -388,7 +388,7 @@ private fun ChannelTile(s: Subscription, newest: Long?, video: VideoItem?, modif
     var menu by remember { mutableStateOf(false) }
     Box(modifier) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(cardColour(fresh))
+            Modifier.fillMaxWidth().relief(16.dp).background(cardColour(fresh))
                 .combinedClickable(onLongClickLabel = "More", onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }) { actions.openChannel(s.channelUrl, s.name) }
                 .padding(horizontal = 8.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

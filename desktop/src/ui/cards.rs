@@ -582,7 +582,7 @@ pub fn video_card(v: &VideoItem, width: Pixels, show_channel: bool, cx: &mut App
         .flex()
         .flex_col()
         .w(width)
-        .gap(px(10.)).pb_3().rounded(radius).bg(p.surface).border_b_1().border_color(p.border)
+        .gap(px(10.)).pb_3().rounded(radius).map(|d| p.relief(d))
         .cursor_pointer()
         .group("card")
         .on_aux_click(middle_click_tab(route.clone()))
@@ -689,7 +689,7 @@ fn shorts_card_inner(v: &VideoItem, width: Pixels, extra: MenuExtra, before_open
         .flex()
         .flex_col()
         .w(width)
-        .rounded(radius).bg(p.surface).pb_3().border_b_1().border_color(p.border)
+        .rounded(radius).pb_3().map(|d| p.relief(d))
         .gap_2()
         .cursor_pointer()
         .group("card")
@@ -736,6 +736,7 @@ pub fn video_row(v: &VideoItem, thumb_w: Pixels, cx: &mut App) -> AnyElement {
     let meta = meta_line_with(v, &s);
     div()
         .id(SharedString::from(format!("vr-{}", v.id)))
+        .rounded(px(14. * thumbnail_corner_scale())).map(|d| p.relief(d)).p_2()
         .on_hover(prefetch_hover(&v.id))
         .relative()
         .flex()
@@ -826,12 +827,12 @@ pub fn compact_row(v: &VideoItem, thumb_size: Size<Pixels>, active: bool, on_cli
     let route = watch_route(v);
     div()
         .id(SharedString::from(format!("cr-{}", v.id)))
+        .rounded(px(12. * thumbnail_corner_scale())).map(|d| p.relief(d))
         .on_hover(prefetch_hover(&v.id))
         .flex()
         .gap_2()
         .w_full()
         .p_1()
-        .rounded_lg()
         .cursor_pointer()
         .group("card")
         .when(active, |d| d.bg(p.hover))
@@ -939,6 +940,7 @@ pub fn channel_row(c: &ChannelItem, thumb_w: Pixels, cx: &mut App) -> AnyElement
     let c3 = c.clone();
     div()
         .id(SharedString::from(format!("ch-{}", c.id)))
+        .rounded(px(18. * thumbnail_corner_scale())).map(|d| p.relief(d)).px_2()
         .flex()
         .items_center()
         .gap_4()
@@ -1100,6 +1102,7 @@ pub fn channel_card(c: &ChannelItem, width: Pixels, cx: &mut App) -> AnyElement 
     let c2 = c.clone();
     div()
         .id(SharedString::from(format!("cc-{}", c.id)))
+        .rounded(px(18. * thumbnail_corner_scale())).map(|d| p.relief(d))
         .relative()
         .group("card")
         .flex()
@@ -1137,6 +1140,7 @@ pub fn playlist_card(pl: &PlaylistItem, width: Pixels, cx: &mut App) -> AnyEleme
     let h = width * (9. / 16.);
     div()
         .id(SharedString::from(format!("pc-{}", pl.id)))
+        .rounded(px(16. * thumbnail_corner_scale())).map(|d| p.relief(d)).pb_2()
         .flex()
         .flex_col()
         .w(width)
@@ -1225,6 +1229,7 @@ pub fn playlist_row(pl: &PlaylistItem, thumb_w: Pixels, cx: &mut App) -> AnyElem
     let id = pl.id.clone();
     div()
         .id(SharedString::from(format!("pr-{}", pl.id)))
+        .rounded(px(14. * thumbnail_corner_scale())).map(|d| p.relief(d)).p_2()
         .flex()
         .gap_4()
         .w_full()

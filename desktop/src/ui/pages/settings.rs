@@ -276,11 +276,8 @@ fn card(cx: &App) -> Div {
         .flex_col()
         .rounded(px(liquid::CARD_RADIUS))
         .overflow_hidden()
-        .bg(p.surface)
+        .map(|d| p.relief(d))
         .px(rems(1.375))
-        .border_1()
-        .border_color(p.rim())
-        .shadow(vec![p.lit()])
 }
 
 thread_local! {
@@ -1728,7 +1725,7 @@ impl SettingsPage {
                     cx.notify();
                 })), cx))
             .when(self.show_changes, |d| d.child(div().p_3().rounded_xl().bg(pal(cx).well()).text_sm()
-                .child("Change speed directly on recorded videos. Open Customize player controls in the player menu to hide, reorder or reset shortcuts. Check for updates now has its own Settings page. Swipe across the top controls on a touchpad to switch panels. Start Cast over LAN in General and scan the code in your Android player. Language, region and Restricted mode now refresh recommendations. History avoids repeated loads at the end of the list.")))
+                .child("Refined glass navigation, raised video and subscription cards, softer settings panels and a redesigned search field. Search keeps recent queries first and removes duplicate suggestions. Image caching now limits stale requests even when thumbnails fail to load.")))
             .child(row("Releases", "Changelog and downloads on GitHub", pill("upd-page", Some("external-link"), "Open", cx).on_click(|_, _, _| {
                 crate::ui::open_outside(crate::updater::RELEASES_PAGE);
             }), cx))
@@ -1873,7 +1870,7 @@ impl Render for SettingsPage {
             .rounded_full()
             .border_1()
             .border_color(p.rim())
-            .bg(p.well())
+            .map(|d| p.relief(d))
             .child(liquid::navigation_chrome(div().size(rems(1.75)).flex().items_center().justify_center().flex_none(), nav_glass)
                 .child(icon("search").size(rems(1.0)).text_color(white())))
             .child(div().flex_1().min_w_0().child(Input::new(&self.search).appearance(false).cleanable(true)));

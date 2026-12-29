@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.subscriptions
 
+import com.streamtube.app.ui.components.relief
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -255,7 +256,7 @@ private fun chosenVideos(all: List<VideoItem>, filter: ContentFilter?, chip: Int
 @Composable
 private fun ChannelBubble(s: Subscription, fresh: Boolean, onClick: () -> Unit) {
     Column(
-        Modifier.width(74.dp).pressable(onClick = onClick, sink = 0.93f, corner = 16.dp).padding(vertical = 6.dp),
+        Modifier.width(78.dp).padding(horizontal = 2.dp, vertical = 6.dp).relief(18.dp).pressable(onClick = onClick, sink = 0.93f, corner = 16.dp).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         RingedAvatar(pictureOf(s), 60.dp, fresh, s.name)

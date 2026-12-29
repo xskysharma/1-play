@@ -231,6 +231,10 @@ mod tests {
 }
 
 pub fn get_bytes(url: &str, headers: &[(&str, &str)]) -> Result<Vec<u8>> {
+    get_bytes_limited(url, headers, 64 * 1024 * 1024)
+}
+
+pub(crate) fn get_bytes_limited(url: &str, headers: &[(&str, &str)], limit: u64) -> Result<Vec<u8>> {
     let mut req = agent().get(url);
     for (k, v) in headers {
         req = req.header(*k, *v);
@@ -240,7 +244,7 @@ pub fn get_bytes(url: &str, headers: &[(&str, &str)]) -> Result<Vec<u8>> {
     let mut buf = Vec::new();
     resp.body_mut()
         .with_config()
-        .limit(64 * 1024 * 1024)
+        .limit(limit)
         .reader()
         .read_to_end(&mut buf)?;
     if status >= 400 {

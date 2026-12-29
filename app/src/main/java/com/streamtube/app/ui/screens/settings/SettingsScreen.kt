@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.settings
 
+import com.streamtube.app.ui.components.relief
 import com.streamtube.app.ui.components.navigationSurface
 import com.streamtube.app.ui.screens.tv.tvGlass
 import com.streamtube.app.ui.components.capsule
@@ -773,7 +774,7 @@ private fun updateItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf
                 Text(if (expanded) "Hide release notes" else "Changelog for " + BuildConfig.VERSION_NAME)
             }
             if (expanded) {
-                Text("• Swipe across the bottom bar and release to switch tabs.\n• Change playback speed directly on a recorded video. Choose Customize controls to hide, reorder or reset supported shortcuts.\n• Check for updates now has its own Settings page.\n• Updated language handling and a second rating check for Restricted mode.\n• Cast a video over local Wi-Fi from the player.\n• Fullscreen Stretch shortcut and larger TV comments.",
+                Text("• Videos, subscriptions, downloads and settings now have softly raised cards.\n• Search clears stale suggestions as you type.\n• Refined glass controls. Slide across the bar and lift to choose a tab.\n• Returning from picture-in-picture on phones and tablets opens the regular watch page.",
                     style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { e.actions.openUrl("https://github.com/xskysharma/1-play/releases") }) {
                     Text("All releases")
@@ -1346,21 +1347,21 @@ private fun RootSettings(s: AppSettings, env: SettingsEnv, categories: List<Sett
     var query by rememberSaveable { mutableStateOf("") }
     BackTopBar(stringResource(R.string.settings_title))
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().heightIn(min = 56.dp).navigationSurface(RoundedCornerShape(28.dp), s.glassBar)
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().heightIn(min = 52.dp).relief(20.dp, field = true)
             .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Outlined.Search, null, tint = Color.White.copy(alpha = 0.8f))
+        Icon(Icons.Outlined.Search, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f))
         Spacer(Modifier.width(12.dp))
         Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) Text(stringResource(R.string.settings_search), color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyLarge)
+            if (query.isEmpty()) Text(stringResource(R.string.settings_search), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyLarge)
             BasicTextField(
                 query, { query = it }, singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
-                cursorBrush = SolidColor(Color.White), modifier = Modifier.fillMaxWidth(),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface), modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (query.isNotEmpty()) IconButton(onClick = { query = "" }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Close, stringResource(R.string.settings_clear), tint = Color.White) }
+        if (query.isNotEmpty()) IconButton(onClick = { query = "" }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Close, stringResource(R.string.settings_clear), tint = MaterialTheme.colorScheme.onSurface) }
     }
     AnimatedContent(query.isBlank(), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "settingsSearch") { browsing ->
         if (browsing) LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -1373,7 +1374,7 @@ private fun RootSettings(s: AppSettings, env: SettingsEnv, categories: List<Sett
                         style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 items(cards, key = { it.key }) { cat ->
-                    CardRow(first = cat == cards.first(), last = cat == cards.last(), picked = cat.key == open, inset = 78.dp) {
+                    CardRow(first = cat == cards.first(), last = cat == cards.last(), picked = cat.key == open) {
                         BaseRow(cat.title, cat.summary, onClick = { onOpen(cat.key) }, leading = { IconTile(cat) })
                     }
                 }

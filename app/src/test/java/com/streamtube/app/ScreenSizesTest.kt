@@ -62,8 +62,9 @@ class ScreenSizesTest {
     @org.junit.Before fun warmUp() = warmUpNativeGraphics()
 
     private val hooks = object : ActivityHooks {
-        override val isInPictureInPicture = false
-        override fun setFullscreen(on: Boolean, portraitVideo: Boolean) {}
+        override var isInPictureInPicture by androidx.compose.runtime.mutableStateOf(false)
+        var full = false
+        override fun setFullscreen(on: Boolean, portraitVideo: Boolean) { full = on }
         override fun ensureMediaSession() {}
         override val enterPip: (() -> Unit) = {}
     }
@@ -310,6 +311,23 @@ class ScreenSizesTest {
     }
     /** A panel lives in a window of its own: the topmost one is the picture. */
     private fun shotTop(name: String) { compose.onAllNodes(androidx.compose.ui.test.isRoot()).let { it[it.fetchSemanticsNodes().size - 1] }.captureRoboImage("screenshots/size_$name.png") }
+
+    @Test @Config(qualifiers = "w874dp-h402dp-land-420dpi") fun pipReturnsToWatchPage() {
+        playing(audioOnly = false)
+        show("pip_start")
+        if (!hooks.full) {
+            compose.onNodeWithContentDescription("Fullscreen").performClick()
+            settle(800)
+        }
+        org.junit.Assert.assertTrue(hooks.full)
+        compose.runOnUiThread { hooks.isInPictureInPicture = true }
+        settle(500)
+        compose.runOnUiThread { hooks.isInPictureInPicture = false }
+        settle(1000)
+        org.junit.Assert.assertFalse(hooks.full)
+        compose.onNodeWithContentDescription("Fullscreen").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Exit full screen").assertDoesNotExist()
+    }
 
     @Test @Config(qualifiers = PHONE) fun watchPhone() { playing(); show("watch_phone") }
     @Test @Config(qualifiers = "w874dp-h402dp-land-420dpi") fun watchFullscreen() { playing(); show("watch_fullscreen") }

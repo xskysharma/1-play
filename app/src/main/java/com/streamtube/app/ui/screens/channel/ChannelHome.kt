@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.channel
 
+import com.streamtube.app.ui.components.relief
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -134,7 +135,7 @@ private fun ShelfListItem(item: com.streamtube.app.data.model.ContentItem, d: Ch
 private fun ShelfVideo(v: VideoItem, progress: Float) {
     val actions = LocalActions.current
     val settings = LocalSettings.current
-    Column(Modifier.width(220.dp).clip(RoundedCornerShape(8.dp)).clickable { actions.playVideo(v) }) {
+    Column(Modifier.width(220.dp).padding(vertical = 7.dp).relief(15.dp).padding(6.dp).clickable { actions.playVideo(v) }) {
         VideoThumbnail(v, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), progress = progress)
         Spacer(Modifier.height(6.dp))
         Text(v.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)

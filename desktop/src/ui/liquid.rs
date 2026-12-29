@@ -95,6 +95,23 @@ fn soft(color: Hsla, y: f32, blur: f32, spread: f32) -> BoxShadow {
 }
 
 impl Pal {
+    /// Raised matte surface. The light comes from the top left. Shadows
+    /// paint outside the card without changing the virtual list's measurements.
+    pub(super) fn relief<E: Styled>(&self, d: E) -> E {
+        let highlight = white().opacity(if self.dark { 0.12 } else { 0.88 });
+        let shade = if self.dark { black().opacity(0.46) } else { hsla(0.60, 0.28, 0.36, 0.23) };
+        let top = over(white().opacity(if self.dark { 0.045 } else { 0.48 }), self.surface);
+        let base = over(shade.opacity(0.18), self.surface);
+        let mut shadows = vec![
+            BoxShadow { offset: point(px(2.), px(4.)), ..soft(shade, 4., 9., -2.) },
+            edge(highlight, 1., 1.),
+        ];
+        if !crate::memory::compact() {
+            shadows.push(BoxShadow { offset: point(px(-2.), px(-3.)), ..soft(highlight, -3., 8., -2.) });
+        }
+        d.bg(linear_gradient(155., linear_color_stop(top, 0.), linear_color_stop(base, 1.))).shadow(shadows)
+    }
+
     fn ink(&self) -> Hsla {
         if self.dark { white() } else { black() }
     }
@@ -409,16 +426,16 @@ pub fn tile(name: &str, size: f32, cx: &App) -> Div {
 pub fn smoked<E: Styled>(d: E) -> E {
     d.rounded_full()
         .bg(linear_gradient(180.,
-            linear_color_stop(Hsla::from(rgb(0x27272d)).opacity(0.82), 0.),
-            linear_color_stop(Hsla::from(rgb(0x08080b)).opacity(0.88), 1.)))
+            linear_color_stop(Hsla::from(rgb(0x343942)).opacity(0.93), 0.),
+            linear_color_stop(Hsla::from(rgb(0x15181f)).opacity(0.81), 1.)))
         .border_1().border_color(white().opacity(0.24))
 }
 
 fn navigation_body(glass: bool) -> [Hsla; 2] {
     if glass {
-        [Hsla::from(rgb(0x27272d)).opacity(0.86), Hsla::from(rgb(0x09090c)).opacity(0.94)]
+        [Hsla::from(rgb(0x343942)).opacity(0.93), Hsla::from(rgb(0x15181f)).opacity(0.81)]
     } else {
-        [Hsla::from(rgb(0x141419)); 2]
+        [Hsla::from(rgb(0x282b32)); 2]
     }
 }
 
@@ -426,8 +443,11 @@ fn navigation_body(glass: bool) -> [Hsla; 2] {
 pub fn navigation_chrome<E: Styled>(d: E, glass: bool) -> E {
     let d = d.rounded_full().border_1();
     let [top, bottom] = navigation_body(glass);
-    d.bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(bottom, 1.)))
-        .border_color(white().opacity(if glass { 0.32 } else { 0.18 }))
+    let d = d.bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(bottom, 1.)))
+        .border_color(white().opacity(if glass { 0.33 } else { 0.18 }));
+    if glass {
+        d.shadow(vec![edge(white().opacity(0.18), 0., 1.), soft(black().opacity(0.23), 3., 8., -2.)])
+    } else { d }
 }
 
 /// White monochrome controls remain readable in both page themes.

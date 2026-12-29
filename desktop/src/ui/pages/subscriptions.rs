@@ -296,7 +296,7 @@ impl FeedPage {
                         .child(channels::order_pill("feed-order", cx))
                         .child(pill("manage", Some("users"), "See all", cx).on_click(|_, window, cx| navigate(Route::Channels, window, cx))),
                 )
-                .child(div().id("channel-strip").flex().gap_1().px_4().overflow_x_scroll().track_scroll(&self.strip).children(subs.iter().map(|s| {
+                .child(div().id("channel-strip").flex().gap_2().px_4().py_2().overflow_x_scroll().track_scroll(&self.strip).children(subs.iter().map(|s| {
                     let id = s.channel_id.clone();
                     div()
                         .id(SharedString::from(format!("strip-{id}")))
@@ -307,7 +307,8 @@ impl FeedPage {
                         .gap_1()
                         .w(px(88.))
                         .py_2()
-                        .rounded_xl()
+                        .rounded(px(20.))
+                        .map(|d| p.relief(d))
                         .cursor_pointer()
                         .hover(move |d| d.bg(p.hover))
                         .child(channels::ringed_avatar(s, px(62.), channels::is_fresh(newest.get(&s.channel_id).copied()), cx))

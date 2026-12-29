@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.tv
 
+import com.streamtube.app.ui.components.relief
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.border
@@ -107,7 +108,7 @@ fun TvChannel(name: String, avatar: String?, nameWidth: androidx.compose.ui.unit
     Box {
         Row(
             Modifier.graphicsLayer { scaleX = grow.value; scaleY = grow.value }.onFocusChanged { focused = it.isFocused }
-                .height(size).clip(RoundedCornerShape(percent = 50)).drawBehind { if (focused) drawRect(Color.White.copy(alpha = 0.97f)) }
+                .height(size).relief(size / 2).drawBehind { if (focused) drawRect(Color.White.copy(alpha = 0.97f)) }
                 .pressable(onClick = onClick, corner = size / 2, highlight = false, ring = false).semantics { contentDescription = "Open the channel $name" }.padding(start = 6.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
