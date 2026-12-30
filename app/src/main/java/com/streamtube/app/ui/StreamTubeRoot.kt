@@ -431,8 +431,13 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             // PiP's tiny landscape window is not a device rotation. Reset the
             // underlying phone sheet while it is hidden so it cannot flash
             // fullscreen on return. TV uses its own fullscreen player.
-            if (!television && (inPip || returningFromPip)) {
-                returningFromPip = inPip
+            if (!television && inPip) {
+                returningFromPip = true
+                autoFullscreen = false
+                return@LaunchedEffect
+            }
+            if (!television && returningFromPip) {
+                returningFromPip = false
                 autoFullscreen = false
                 if (hasPlayer && !playerState.audioOnly) {
                     sheet.fullscreen = false
@@ -478,7 +483,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val glassGap = if (floating) BarGap else 0.dp
             val barHeight = if (showBottomBar && !television) BarHeight + glassGap + navInset else navInset
             val haze = dev.chrisbanes.haze.rememberHazeState()
-            // Scroll down to narrow the dock while keeping every destination available. Reverse to reveal all tabs.
+            // Swipe up to collapse to the active icon; reverse direction or tap it to expand.
             var reading by remember { mutableStateOf(false) }
             val way = remember { floatArrayOf(0f) }
             val showButtons = remember { { reading = false; way[0] = 0f } }
@@ -489,10 +494,10 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val scrolls = remember(scrollDensity) {
                 object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
                     override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-                        val y = (consumed.y + available.y.coerceAtLeast(0f)) / scrollDensity
-                        if (y == 0f) return androidx.compose.ui.geometry.Offset.Zero
-                        way[0] = if (way[0] * y < 0f) y else (way[0] + y).coerceIn(-400f, 400f)
-                        reading = compactNavigation(reading, way[0])
+                        if (source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) return androidx.compose.ui.geometry.Offset.Zero
+                        val next = NavigationStyle.scroll(NavigationStyle.Scroll(reading, way[0]), (consumed.y + available.y) / scrollDensity)
+                        way[0] = next.distanceDp
+                        reading = next.compact
                         return androidx.compose.ui.geometry.Offset.Zero
                     }
                 }
@@ -537,14 +542,25 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val currentTab = activeTab ?: start::class.qualifiedName
 
             // Only a black strip lies behind the bar over Shorts, and no bar lies over other pages: nothing to look through there.
-            val sees = NavigationStyle.captureBackdrop(settings.glassBar, floating, inShorts)
+            // Preserve the frosted appearance without recording/blur-rendering page layers while
+            // an AndroidView video surface is entering, leaving, or playing.
+            val lowMemoryNavigation = remember(context) {
+                context.getSystemService(android.app.ActivityManager::class.java)?.let { it.isLowRamDevice || it.memoryClass in 1..128 } == true
+            }
+            val sees = NavigationStyle.useMobileBackdrop(settings.glassBar, floating, inShorts,
+                playing = hasPlayer || showPlayer, lowMemory = lowMemoryNavigation, sdk = android.os.Build.VERSION.SDK_INT)
+            // These pages have a separate scrolling body. Record only that body,
+            // so the very same backdrop can serve the top and bottom controls
+            // without recording a blur of itself or a second page layer.
+            val headerBackdrop = sees && (dest?.hasRoute<HomeRoute>() == true ||
+                dest?.hasRoute<SubscriptionsRoute>() == true || dest?.hasRoute<LibraryRoute>() == true)
 
             // On a wide window the mini player rests beside the bar, which makes way for it.
             val docked = if (!television && showPlayer && settings.miniPlayerStyle == "youtube") sheet.docked else 0
             val floatW = if (docked != 0) (screenWidth.dp * sheet.floatScale).coerceAtLeast(150.dp) else 150.dp
             val place = Adaptive.bar(screenWidth.dp, floatW, docked)
-            val compact = reading && floating && !inShorts && docked == 0 && !showPlayer
-            val barWidth by androidx.compose.animation.core.animateDpAsState(if (compact) minOf(260.dp, place.width * 0.79f) else place.width, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f), label = "barWidth")
+            val compact = reading && floating && !inShorts && docked == 0 && (!showPlayer || minimized) && flyout == null
+            val barWidth by androidx.compose.animation.core.animateDpAsState(if (compact) minOf(56.dp, place.width) else place.width, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f), label = "barWidth")
             val barShift by androidx.compose.animation.core.animateDpAsState(place.shift, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f), label = "barShift")
             // Lists can scroll their last rows clear of the mini player.
             val miniRoom = if (docked != 0) (floatW * 9f / 16f - 54.dp).coerceAtLeast(0.dp) else 0.dp
@@ -591,24 +607,27 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 dockByBack = true
                 return runCatching { dockFocus.requestFocus() }.getOrDefault(false).also { if (!it) dockByBack = false }
             }
+            // A fresh directional press after entering a page cancels any
+            // pending focus retries. A slow feed must not steal the remote.
+            var walking by remember { mutableStateOf(false) }
+            val coveredNow by androidx.compose.runtime.rememberUpdatedState(covered)
             suspend fun intoPage() {
                 // A page that is still loading has nowhere to go yet.
                 repeat(24) {
-                    if (inPage) return
+                    if (inPage || walking || coveredNow) return
                     runCatching { pageFocus.requestFocus() }
                     androidx.compose.runtime.withFrameNanos { }
-                    if (inPage) return
+                    if (inPage || walking || coveredNow) return
                     kotlinx.coroutines.delay(65)
                 }
-                // An empty page has no place for the remote at all.
-                if (!inPage && !covered) runCatching { menuFocus.requestFocus() }
+                // An empty page has no place for the remote at all. Do not
+                // change its menu selection after the user has moved on.
+                if (!inPage && !coveredNow && !walking) runCatching { menuFocus.requestFocus() }
             }
             // The panel of an update that is on its way: up from the menu.
             val updateFocus = remember { androidx.compose.ui.focus.FocusRequester() }
             var onUpdate by remember { mutableStateOf(false) }
             fun toUpdate() = runCatching { updateFocus.requestFocus() }.getOrDefault(false)
-            // Somebody who walks along the menu while Home still loads keeps the remote.
-            var walking by remember { mutableStateOf(false) }
             LaunchedEffect(enter, backStack?.id) { walking = false; if (enter > 0 && television && (inMenu || onDock || onUpdate) && !covered) intoPage() }
             // One set for the bar and the side menu, so a download that ended isn't forgotten while a video covers them.
             val transfers = if (television) com.streamtube.app.ui.screens.tv.rememberTvTransfers() else null
@@ -636,6 +655,9 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             // The last step of Back on a TV: up to the menu, then a question, and only then out of the app.
             var leaving by remember { mutableStateOf(false) }
             LaunchedEffect(leaving) { if (leaving) { kotlinx.coroutines.delay(2_600); leaving = false } }
+            // A Back confirmation belongs only to its original menu/context.
+            // A route, player or focus change invalidates that confirmation.
+            if (television) LaunchedEffect(backStack?.id, covered, inMenu) { leaving = false }
             androidx.activity.compose.BackHandler(television && !leaving) {
                 if (toDock()) return@BackHandler
                 if (inMenu || !runCatching { menuFocus.requestFocus() }.getOrDefault(false)) { leaving = true; actions.toast("Press Back again to close 1-play") }
@@ -650,13 +672,22 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             // A TV's pages lie on a soft wallpaper in the accent's colours, so its glass has something to show.
             val lit = if (wall != null) Modifier.wallpaper(wall) else Modifier
             // Nothing on a TV is blurred: recording the whole page for it is more than a small box can do each frame.
-            Box(Modifier.fillMaxSize().then(if (television) Modifier.onFocusChanged { held = it.hasFocus } else Modifier).then(if (settings.glassTheme && !television && panels.intValue > 0) Modifier.hazeSource(behindGlass) else Modifier).background(MaterialTheme.colorScheme.background).then(lit)) {
+            Box(Modifier.fillMaxSize().then(if (television) Modifier.onFocusChanged { held = it.hasFocus }.onPreviewKeyEvent {
+                val key = it.nativeKeyEvent
+                // A new action disarms the exit prompt before it can carry
+                // into another menu item or a newly opened page.
+                if (leaving && key.action == android.view.KeyEvent.ACTION_DOWN &&
+                    key.keyCode != android.view.KeyEvent.KEYCODE_BACK && key.keyCode != android.view.KeyEvent.KEYCODE_ESCAPE) leaving = false
+                false
+            } else Modifier).then(if (settings.glassTheme && !television && panels.intValue > 0) Modifier.hazeSource(behindGlass) else Modifier).background(MaterialTheme.colorScheme.background).then(lit)) {
                 // With the glass bar each page ends at the screen's edge: lists leave room at their end
                 // (LocalBarInset), and pages that aren't lists stop above the bar. Shorts is black in either
                 // theme, so the strip around its bar is too.
                 @Composable fun Above(height: androidx.compose.ui.unit.Dp, behindBar: Color = Color.Unspecified, content: @Composable () -> Unit) =
                     Box(Modifier.fillMaxSize().background(behindBar).padding(bottom = if (floating) height else 0.dp)) { content() }
-                CompositionLocalProvider(LocalShowButtons provides showButtons, LocalBarInset provides if (floating) BarHeight + BarGap + navInset + miniRoom else miniRoom) {
+                CompositionLocalProvider(LocalShowButtons provides showButtons,
+                    LocalBarInset provides if (floating) BarHeight + BarGap + navInset + miniRoom else miniRoom,
+                    com.streamtube.app.ui.components.LocalNavigationBackdrop provides haze.takeIf { headerBackdrop }) {
                 val seeThrough = wall?.let { MaterialTheme.colorScheme.copy(surfaceContainer = com.streamtube.app.ui.screens.tv.paneColour(StreamTubeTheme.extra.isDark)) } ?: MaterialTheme.colorScheme
                 MaterialTheme(seeThrough, MaterialTheme.shapes, MaterialTheme.typography) {
                 NavHost(
@@ -669,7 +700,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         val k = it.nativeKeyEvent
                         if (k.keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_CENTER) browsed = true
                         pace.tooSoon(k)
-                    }.focusRequester(pageFocus).focusGroup() else Modifier).then(if (sees) Modifier.hazeSource(haze) else Modifier).then(if (television) Modifier else Modifier.background(MaterialTheme.colorScheme.background))
+                    }.focusRequester(pageFocus).focusGroup() else Modifier).then(if (sees && !headerBackdrop) Modifier.hazeSource(haze) else Modifier).then(if (television) Modifier else Modifier.background(MaterialTheme.colorScheme.background))
                         .then(if (television && !cleanView) Modifier.padding(start = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else rail + 8.dp, end = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else 30.dp, top = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else if (barOnTop && !inShorts) com.streamtube.app.ui.screens.tv.TvBarHeight else 12.dp) else Modifier)
                         .padding(bottom = when { cleanView -> 0.dp; tvBar -> BarHeight + BarGap * 2; else -> miniSpace }),
                     enterTransition = { enter(television) },
@@ -720,7 +751,14 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     val news by container.notices.unread.collectAsState(0)
                     // Each entry opens the page it names. Restoring what was last open above it would bring Downloads back for Home.
                     fun go(route: Any) { if (dest?.hasRoute(route::class) == true) enter++ else nav.navigate(route) { popUpTo(nav.graph.findStartDestination().id); launchSingleTop = true } }
-                    val walks = Modifier.onPreviewKeyEvent { if (it.nativeKeyEvent.keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_RIGHT) walking = true; false }
+                    val walks = Modifier.onPreviewKeyEvent {
+                        val key = it.nativeKeyEvent
+                        // Do not treat release/repeat of the original entry
+                        // press as a decision to stay in the menu.
+                        if (key.action == android.view.KeyEvent.ACTION_DOWN && key.repeatCount == 0 &&
+                            key.keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_RIGHT) walking = true
+                        false
+                    }
                     if (barOnTop) {
                         fun place(key: String, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, open: () -> Unit) = com.streamtube.app.ui.screens.tv.TvPlace(key, label, icon, open)
                         com.streamtube.app.ui.screens.tv.TvBar(
@@ -829,18 +867,22 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         // It slides away under the opening player; the shift is read while placing it, not while building it.
                         Modifier.align(Alignment.BottomCenter)
                             .offset { androidx.compose.ui.unit.IntOffset((barShift * (1f - open())).roundToPx(), ((barHeight + 12.dp) * open()).roundToPx()) }
-                            .padding(bottom = if (tvBar) BarGap else navInset + glassGap).width(if (tvBar) minOf(368.dp, barWidth) else barWidth),
+                            .padding(bottom = if (tvBar) BarGap else navInset + glassGap).width((if (tvBar) minOf(368.dp, barWidth) else barWidth).coerceAtLeast(0.dp)),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         val selectedTab = tabs.indexOfFirst { it.route::class.qualifiedName == currentTab }.coerceAtLeast(0)
-                        BottomBar(places, selectedTab, settings.showNavLabels && !compact && !tvBar, haze, sees = sees)
+                        // Keep the single touch target during the width expansion until every tab
+                        // has its own usable hit area. Narrow windows still get the full normal bar.
+                        val single = !tvBar && (compact || barWidth < minOf(place.width, 48.dp * places.size))
+                        BottomBar(places, selectedTab, settings.showNavLabels && !single && !tvBar, haze, sees = sees,
+                            collapsed = single, onExpand = showButtons)
                     }
                     // The small window at the right stands under the button, never behind it.
                     val seekBottom = barHeight + SeekGap
                     val rise by androidx.compose.animation.core.animateDpAsState(miniSpace + if (showPlayer && settings.miniPlayerStyle == "youtube") sheet.clears.dp else 0.dp, androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 380f), label = "rise")
                     // On the bar's own pages only: the others have a search of their own, or buttons in that corner.
                     if (!television && !inShorts && dest != null && tabs.any { dest.hasRoute(it.route::class) }) SeekButtons(
-                        away = false, glass = haze.takeIf { sees }, onSearch = { actions.openSearch() }, onVoice = { actions.listen() },
+                        away = false, onSearch = { actions.openSearch() }, onVoice = { actions.listen() },
                         modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = seekBottom)
                             .offset { androidx.compose.ui.unit.IntOffset(((SeekWidth + 40.dp) * open() - (if (showPlayer) sheet.aside.dp else 0.dp)).roundToPx(), -rise.roundToPx()) },
                     )

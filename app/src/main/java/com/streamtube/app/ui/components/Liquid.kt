@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -21,6 +22,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.streamtube.app.ui.LocalSettings
+import com.streamtube.app.ui.LocalTelevision
 import com.streamtube.app.ui.NavigationStyle
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import dev.chrisbanes.haze.HazeState
@@ -49,6 +51,7 @@ half4 main(float2 at) {
     float2 b = size * 0.5;
     float2 p = at - b;
     float d = box(p, b, radius);
+    if (d <= -rim) return content.eval(at);
     float slope = 1.0 - clamp(-d / rim, 0.0, 1.0);
     float2 e = float2(1.0, 0.0);
     float2 n = float2(box(p + e.xy, b, radius) - box(p - e.xy, b, radius), box(p + e.yx, b, radius) - box(p - e.yx, b, radius));
@@ -69,8 +72,11 @@ half4 main(float2 at) {
 internal fun lensEffect(width: Float, height: Float, radius: Float, density: Float, dark: Boolean, s: RuntimeShader = RuntimeShader(LENS)): RenderEffect {
     s.setFloatUniform("size", width, height)
     s.setFloatUniform("radius", radius.coerceAtMost(minOf(width, height) / 2))
-    s.setFloatUniform("rim", 22f * density)
-    s.setFloatUniform("bend", 34f * density)
+    // Refract a narrow band around a capsule, keeping the center undistorted.
+    // Both values shrink with the capsule during a collapse.
+    val band = minOf(radius * 0.36f, 9f * density, minOf(width, height) * 0.2f).coerceAtLeast(1f)
+    s.setFloatUniform("rim", band)
+    s.setFloatUniform("bend", band * 0.76f)
     s.setFloatUniform("dark", if (dark) 1f else 0f)
     return RenderEffect.createRuntimeShaderEffect(s, "content")
 }
@@ -95,34 +101,77 @@ internal object NavigationChrome {
     val lensTop = Color(NavigationStyle.selectionTopArgb)
     val lensBottom = Color(NavigationStyle.selectionBottomArgb)
     fun tint(writing: Boolean) = NavigationStyle.tint(writing)
-    fun rim(glass: Boolean) = Brush.linearGradient(
-        listOf(Color.White.copy(alpha = if (glass) 0.51f else 0.20f),
-            Color.White.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.25f),
-            Color.White.copy(alpha = if (glass) 0.32f else 0.12f))
+    fun rim(glass: Boolean, light: Boolean = false) = Brush.linearGradient(
+        if (light) listOf(Color.White.copy(alpha = if (glass) 0.96f else 0.65f),
+            Color.White.copy(alpha = 0.40f), Color(0xFF5C6575).copy(alpha = if (glass) 0.28f else 0.16f),
+            Color.White.copy(alpha = if (glass) 0.92f else 0.48f))
+        else listOf(Color.White.copy(alpha = if (glass) 0.54f else 0.28f),
+            Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.035f),
+            Color.Black.copy(alpha = 0.34f), Color.White.copy(alpha = if (glass) 0.38f else 0.17f))
     )
 }
 
-/** Same rounded dark surface when a real backdrop cannot be sampled (top actions, TV,
+/** The same captured scroll content is shared by the top and bottom controls.
+ * Null on playback, old/low-memory hardware and when navigation glass is off. */
+internal val LocalNavigationBackdrop = staticCompositionLocalOf<HazeState?> { null }
+
+@Composable
+internal fun mobileNavigationPalette(): NavigationStyle.MobilePalette =
+    NavigationStyle.dockPalette(MaterialTheme.colorScheme.background.luminance() < 0.5f, LocalSettings.current.amoled)
+
+@Composable
+internal fun adaptiveNavigationInk(): Color =
+    if (LocalTelevision.current) Color.White else Color(mobileNavigationPalette().ink)
+
+@Composable
+internal fun adaptiveNavigationSelection(): Brush {
+    val palette = if (LocalTelevision.current) null else mobileNavigationPalette()
+    return remember(palette) {
+        val top = palette?.let { Color(it.selectionTop) } ?: NavigationChrome.lensTop
+        val foot = palette?.let { Color(it.selectionBottom) } ?: NavigationChrome.lensBottom
+        Brush.verticalGradient(0f to top, 0.64f to foot, 1f to top)
+    }
+}
+
+/** A faint bevel only around the selected lens, with no shadow layer. */
+@Composable
+internal fun adaptiveSelectionRim(): Brush {
+    val light = !LocalTelevision.current && !mobileNavigationPalette().dark
+    return remember(light) {
+        Brush.verticalGradient(if (light) listOf(Color.White.copy(alpha = 0.78f), Color(0xFF495366).copy(alpha = 0.14f))
+            else listOf(Color.White.copy(alpha = 0.21f), Color.White.copy(alpha = 0.035f), Color.White.copy(alpha = 0.10f)))
+    }
+}
+
+/** Matching rounded surface when a real backdrop cannot be sampled (TV,
  * reduced-cost fallback, or explicitly solid navigation). No extra blur layer. */
 @Composable
-internal fun Modifier.navigationSurface(shape: Shape, glass: Boolean): Modifier {
-    val face = remember(glass) {
-        if (glass) Brush.verticalGradient(listOf(
+internal fun Modifier.navigationSurface(shape: Shape, glass: Boolean, adaptivePhone: Boolean = false): Modifier {
+    val mobile = !LocalTelevision.current
+    val palette = if (mobile && adaptivePhone) mobileNavigationPalette() else null
+    val face = remember(glass, mobile, palette) {
+        if (glass) Brush.verticalGradient(if (palette != null) listOf(Color(palette.top), Color(palette.middle), Color(palette.bottom))
+        else if (mobile) listOf(
+            Color(NavigationStyle.mobileSurfaceTopArgb), Color(NavigationStyle.mobileSurfaceMiddleArgb), Color(NavigationStyle.mobileSurfaceBottomArgb)
+        ) else listOf(
             Color(NavigationStyle.surfaceTopArgb), Color(NavigationStyle.surfaceMiddleArgb), Color(NavigationStyle.surfaceBottomArgb)
-        )) else Brush.verticalGradient(listOf(NavigationChrome.solid, NavigationChrome.solid))
+        )) else {
+            val solid = if (palette != null) Color(palette.solid) else if (mobile) Color(NavigationStyle.mobileSolidArgb) else NavigationChrome.solid
+            Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(solid, Color.White, 0.055f), solid, androidx.compose.ui.graphics.lerp(solid, Color.Black, 0.12f)))
+        }
     }
-    val rim = remember(glass) { NavigationChrome.rim(glass) }
+    val rim = remember(glass, mobile, palette) { NavigationChrome.rim(glass, palette?.dark == false) }
     return background(face, shape).border(1.dp, rim, shape)
 }
 
 /** One pane of clear glass over what [state] sees. Only the glass: what stands on it is drawn on top, unbent. */
 @Composable
-fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = Modifier, sees: Boolean = true, writing: Boolean = true, navigation: Boolean = false) {
+fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = Modifier, sees: Boolean = true, writing: Boolean = true, navigation: Boolean = false, adaptivePhone: Boolean = false) {
     // A solid navigation preference must never make the pill itself disappear.
     // Page glass and its look do not change the independent navigation material.
     val settings = LocalSettings.current
     if (navigation && (!settings.glassBar || !sees)) {
-        Box(modifier.navigationSurface(shape, settings.glassBar))
+        Box(modifier.navigationSurface(shape, settings.glassBar, adaptivePhone))
         return
     }
     if (!navigation && !settings.glassTheme) {
@@ -130,13 +179,15 @@ fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = 
         return
     }
     val look = settings.glassLook
-    val dark = navigation || MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = if (navigation && adaptivePhone && !LocalTelevision.current) mobileNavigationPalette() else null
+    val dark = palette?.dark ?: (navigation || MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val accent = StreamTubeTheme.extra.glow.last()
     // Android 13 brought the shaders. A driver that refuses this one gets the plain frosted glass.
     val lens = remember(dark) { if (Build.VERSION.SDK_INT >= 33) Lens(dark) else null }
-    val base = if (navigation) NavigationChrome.base else liquidBase(dark)
-    val rim = remember(dark, accent, lens, navigation) {
-        if (navigation) NavigationChrome.rim(true)
+    val mobileNavigation = navigation && !LocalTelevision.current
+    val base = if (palette != null) Color(palette.base) else if (mobileNavigation) Color(NavigationStyle.mobileBaseArgb) else if (navigation) NavigationChrome.base else liquidBase(dark)
+    val rim = remember(dark, accent, lens, navigation, palette) {
+        if (navigation) NavigationChrome.rim(true, palette?.dark == false)
         else if (dark) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.22f)))
         else Brush.linearGradient(listOf(Color.White, Color.Black.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.06f), Color.White.copy(alpha = 0.9f)))
     }
@@ -148,15 +199,26 @@ fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = 
                     if (lens != null && Build.VERSION.SDK_INT >= 33) renderEffect = lens.at(size.width, size.height, corner.toPx(), density)
                 }
                 .hazeEffect(state) {
-                    blurRadius = if (navigation) 12.dp else if (writing) 7.dp else 5.dp
+                    // Keep the underlying thumbnail colours distinct, especially in
+                    // the icon-only dock. Labelled panes use a deeper frost.
+                    blurRadius = if (navigation && !writing) 4.dp else if (navigation) 8.dp else if (writing) 7.dp else 5.dp
                     noiseFactor = 0f
                     inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(0.5f)
                     backgroundColor = base
-                    tints = listOf(HazeTint(base.copy(alpha = if (navigation) NavigationChrome.tint(writing) else liquidTint(look, writing))))
-                    fallbackTint = HazeTint(if (navigation) Color(NavigationStyle.surfaceMiddleArgb) else base.copy(alpha = 0.95f))
+                    tints = listOf(HazeTint(base.copy(alpha = if (palette != null) palette.tint(writing) else if (mobileNavigation) NavigationStyle.mobileTint(writing) else if (navigation) NavigationChrome.tint(writing) else liquidTint(look, writing))))
+                    fallbackTint = HazeTint(if (palette != null) Color(palette.middle) else if (mobileNavigation) Color(NavigationStyle.mobileSurfaceMiddleArgb) else if (navigation) Color(NavigationStyle.surfaceMiddleArgb) else base.copy(alpha = 0.95f))
                 },
         )
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.White.copy(alpha = if (dark) 0.07f else 0.5f), 0.5f to Color.Transparent)))
+        val polish = remember(navigation, dark) {
+            if (navigation) Brush.verticalGradient(
+                0f to Color.White.copy(alpha = 0.07f),
+                0.34f to Color.White.copy(alpha = 0.015f),
+                0.58f to Color.Transparent,
+                0.92f to Color.Black.copy(alpha = 0.09f),
+                1f to Color.White.copy(alpha = 0.05f),
+            ) else Brush.verticalGradient(0f to Color.White.copy(alpha = if (dark) 0.07f else 0.5f), 0.5f to Color.Transparent)
+        }
+        Box(Modifier.matchParentSize().background(polish))
     }
 }
 

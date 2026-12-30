@@ -22,4 +22,5 @@
     <string name="home_refresh">Pull down to refresh.</string>
     <string name="tv_for_you">For you</string>
     <string name="nav_subs_short">Subs</string>
+    <string name="nav_expand">Expand navigation</string>
 </resources>

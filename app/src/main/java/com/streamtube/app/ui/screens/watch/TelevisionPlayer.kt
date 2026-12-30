@@ -152,6 +152,7 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
     val scope = rememberCoroutineScope()
     val prefs = LocalSettings.current
     val picture = remember { FocusRequester() }
+    val retryFocus = remember { FocusRequester() }
     val timeline = remember { FocusRequester() }
     val mainButton = remember { FocusRequester() }
     val quickFocus = remember { FocusRequester() }
@@ -178,11 +179,22 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
     val scrub = remember { mutableStateOf<Long?>(null) }
     val scrubbing by remember { derivedStateOf { scrub.value != null } }
     val landing = remember { arrayOfNulls<Job>(1) }
+    val scrubVideo = remember { arrayOfNulls<String>(1) }
     val dropped = remember { booleanArrayOf(false) }
-    fun dropScrub() { landing[0]?.cancel(); landing[0] = null; scrub.value = null }
-    fun land() { val to = scrub.value; dropScrub(); if (to != null) manager.seekTo(to) }
+    fun dropScrub() { landing[0]?.cancel(); landing[0] = null; scrub.value = null; scrubVideo[0] = null }
+    fun land() {
+        val current = manager.state.value.current
+        val actual = manager.progress.value
+        val end = if ((actual.live || current?.isLive == true) && !actual.canRewindLive) 0L else actual.railEndMs
+        val to = com.streamtube.app.ui.screens.tv.tvPendingSeek(scrubVideo[0], current?.id, scrub.value, end)
+        dropScrub()
+        if (to != null) manager.seekTo(to)
+    }
     fun landIn(ms: Long) { landing[0]?.cancel(); landing[0] = scope.launch { delay(ms); landing[0] = null; land() } }
     fun scrubBy(delta: Long) {
+        val id = state.current?.id ?: return
+        if (id != manager.state.value.current?.id) { dropScrub(); return }
+        if (scrubVideo[0] != id) { dropScrub(); scrubVideo[0] = id }
         val p = progress.value
         visible = true
         if (p.railEndMs <= 0) { manager.seekBy(delta); return }
@@ -211,12 +223,22 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
         manager.selectCaption(if (state.selectedCaption != null) null else captionToShow(state.captions, lastCaption, language)?.id)
     }
 
-    fun takeRemote() { runCatching { if (!visible) picture.requestFocus() else if (railed && !lower) timeline.requestFocus() else mainButton.requestFocus() } }
+    fun takeRemote() {
+        val order = when {
+            state.error != null -> listOf(retryFocus, mainButton, picture)
+            !visible -> listOf(picture)
+            railed && !lower -> listOf(timeline, mainButton, picture)
+            else -> listOf(mainButton, picture)
+        }
+        for (target in order) if (runCatching { target.requestFocus() }.getOrDefault(false)) break
+    }
     // An open panel beside the picture has the remote to itself.
-    LaunchedEffect(visible, panel) {
-        if (panel != null) return@LaunchedEffect
-        if (!visible) { lower = false; quick = false; toNext = false; picture.requestFocus() }
-        else { withFrameNanos { }; takeRemote() }
+    LaunchedEffect(visible, panel, state.error) {
+        if (panel != null) { dropScrub(); return@LaunchedEffect }
+        if (!visible) { lower = false; quick = false; toNext = false; dropScrub() }
+        // Focus nodes may not be attached until the next composition.
+        withFrameNanos { }
+        takeRemote()
     }
     // A button that goes away under the remote hands it on at once.
     LaunchedEffect(held, panel) { if (!held && panel == null) { withFrameNanos { }; if (!held) takeRemote() } }
@@ -291,9 +313,9 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
             code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_HEADSETHOOK -> { if (once) quietly { manager.togglePlay() }; used() }
             code == KeyEvent.KEYCODE_MEDIA_PLAY -> { if (once) quietly { if (!manager.player.isPlaying && !(manager.player.playWhenReady && manager.player.playbackState == androidx.media3.common.Player.STATE_BUFFERING)) manager.togglePlay() }; used() }
             code == KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (once) quietly { manager.player.pause() }; used() }
-            code == KeyEvent.KEYCODE_MEDIA_STOP -> { if (once) onStop(); used() }
-            code == KeyEvent.KEYCODE_MEDIA_NEXT || code == KeyEvent.KEYCODE_CHANNEL_UP -> { if (once && state.hasNext) manager.next(); used() }
-            code == KeyEvent.KEYCODE_MEDIA_PREVIOUS || code == KeyEvent.KEYCODE_CHANNEL_DOWN -> { if (once) manager.previous(); used() }
+            code == KeyEvent.KEYCODE_MEDIA_STOP -> { if (once) { dropScrub(); onStop() }; used() }
+            code == KeyEvent.KEYCODE_MEDIA_NEXT || code == KeyEvent.KEYCODE_CHANNEL_UP -> { if (once && state.hasNext) { dropScrub(); manager.next() }; used() }
+            code == KeyEvent.KEYCODE_MEDIA_PREVIOUS || code == KeyEvent.KEYCODE_CHANNEL_DOWN -> { if (once) { dropScrub(); manager.previous() }; used() }
             code == KeyEvent.KEYCODE_CAPTIONS -> { if (once) captions(); used() }
             code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_SETTINGS -> { if (once) settings(); used() }
             code == KeyEvent.KEYCODE_INFO -> { if (once) visible = !visible; used() }
@@ -328,7 +350,7 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
         state.error?.let { message ->
             Column(Modifier.align(Alignment.Center).padding(horizontal = gutter), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(message, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                TvRound(Icons.Rounded.Refresh, "Try again", named = true) { manager.retry() }
+                TvRound(Icons.Rounded.Refresh, "Try again", Modifier.focusRequester(retryFocus), named = true) { manager.retry() }
                 if (com.streamtube.app.player.BOT_CHECK in message) {
                     RetryOnNewNetwork(manager)
                 }

@@ -168,9 +168,10 @@ class ScreenSizesTest {
         show("watch_live_phone")
     }
     /** The bar at the foot of the screen: whole on every width, each place wide enough for a thumb and its word uncut. */
-    private fun bar(name: String, light: Boolean = false, glass: Boolean = true, pageGlass: Boolean = true) {
+    private fun bar(name: String, light: Boolean = false, glass: Boolean = true, pageGlass: Boolean = true, amoled: Boolean = false) {
         runBlocking {
             c.settings.set(com.streamtube.app.data.prefs.K.theme, if (light) "light" else "dark")
+            c.settings.set(com.streamtube.app.data.prefs.K.amoled, amoled)
             c.settings.set(com.streamtube.app.data.prefs.K.glassBar, glass)
             c.settings.set(com.streamtube.app.data.prefs.K.glassTheme, pageGlass)
         }
@@ -182,12 +183,14 @@ class ScreenSizesTest {
                 org.junit.Assert.assertTrue("$n is too small: ${b.width / d} x ${b.height / d}", b.width / d >= 46f && b.height / d >= 46f)
             }
         } finally { runBlocking {
+            c.settings.set(com.streamtube.app.data.prefs.K.amoled, true)
             c.settings.set(com.streamtube.app.data.prefs.K.theme, "dark")
             c.settings.set(com.streamtube.app.data.prefs.K.glassBar, true)
             c.settings.set(com.streamtube.app.data.prefs.K.glassTheme, true)
         } }
     }
 
+    @Test @Config(qualifiers = PHONE) fun barAmoled() = bar("bar_amoled", amoled = true)
     @Test @Config(qualifiers = PHONE) fun barPhone() = bar("bar_phone")
     @Test @Config(qualifiers = PHONE) fun barLight() = bar("bar_light", light = true)
     @Test @Config(qualifiers = PHONE) fun barSolid() = bar("bar_solid", glass = false)
@@ -195,6 +198,23 @@ class ScreenSizesTest {
     @Test @Config(qualifiers = PHONE) fun barSolidLight() = bar("bar_solid_light", light = true, glass = false, pageGlass = true)
     @Test @Config(qualifiers = "w360dp-h760dp-420dpi") fun barNarrow() { bar("bar_narrow"); compose.onNodeWithText("Premium").assertIsDisplayed() }
     @Test @Config(qualifiers = TABLET) fun barTablet() = bar("bar_tablet")
+
+    @Test @Config(qualifiers = PHONE) fun collapsedBarShowsOneAccessibleExpandTarget() {
+        val opened = mutableListOf<Int>()
+        val tabs = List(4) { i -> BarPlace("Tab $i", "$i", AppIcons.DockShorts, AppIcons.DockShorts) { opened.add(i) } }
+        var collapsed by androidx.compose.runtime.mutableStateOf(true)
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(com.streamtube.app.ui.LocalSettings provides c.settings.current) {
+                BottomBar(tabs, 0, true, null, collapsed = collapsed, onExpand = { collapsed = false })
+            }
+        }
+        compose.onNodeWithContentDescription("Tab 0").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Tab 3").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Expand navigation").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Tab 0").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Tab 3").performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals(listOf(3), opened) }
+    }
 
     @Test @Config(qualifiers = PHONE) fun barDragCommitsOnlyOnRelease() {
         val opened = mutableListOf<Int>()
@@ -307,7 +327,7 @@ class ScreenSizesTest {
         compose.mainClock.autoAdvance = false
         compose.setContent { com.streamtube.app.ui.theme.StreamTubeTheme(c.settings.current) { androidx.compose.runtime.CompositionLocalProvider(com.streamtube.app.ui.LocalContainer provides c, com.streamtube.app.ui.LocalSettings provides c.settings.current) { com.streamtube.app.ui.LinkSetupPanel {} } } }
         settle(1_500); shotTop("links")
-        compose.onNodeWithText("Give them to BBM-Tube").assertExists()
+        compose.onNodeWithText("Give them to 1-play").assertExists()
     }
     /** A panel lives in a window of its own: the topmost one is the picture. */
     private fun shotTop(name: String) { compose.onAllNodes(androidx.compose.ui.test.isRoot()).let { it[it.fetchSemanticsNodes().size - 1] }.captureRoboImage("screenshots/size_$name.png") }
@@ -327,6 +347,29 @@ class ScreenSizesTest {
         org.junit.Assert.assertFalse(hooks.full)
         compose.onNodeWithContentDescription("Fullscreen").assertIsDisplayed()
         compose.onNodeWithContentDescription("Exit full screen").assertDoesNotExist()
+    }
+
+    /** Opening a regular video after Home is already drawn must attach a video
+     * surface, not just show the seeded audio-only poster. Repeat the handoff
+     * across PiP and a stop so an uncaught layout/surface error fails the test. */
+    @Test @Config(qualifiers = PHONE) fun opensVideoSurfaceFromAlreadyRenderedHome() {
+        show("video_open_home")
+        compose.runOnUiThread { playing(audioOnly = false) }
+        settle(1000)
+        compose.onNodeWithContentDescription("Fullscreen").assertIsDisplayed()
+
+        compose.runOnUiThread { hooks.isInPictureInPicture = true }
+        settle(500)
+        compose.runOnUiThread { hooks.isInPictureInPicture = false }
+        settle(1000)
+        compose.onNodeWithContentDescription("Fullscreen").assertIsDisplayed()
+        org.junit.Assert.assertFalse(hooks.full)
+
+        compose.runOnUiThread { c.player.stop() }
+        settle(500)
+        compose.runOnUiThread { playing(audioOnly = false) }
+        settle(1000)
+        compose.onNodeWithContentDescription("Fullscreen").assertIsDisplayed()
     }
 
     @Test @Config(qualifiers = PHONE) fun watchPhone() { playing(); show("watch_phone") }
@@ -548,7 +591,7 @@ class ScreenSizesTest {
             c.db.notices().clear()
             c.db.notices().upsertAll(listOf(
                 n(0, "video", videos[0].title, "Rick Astley", 0, false), n(1, "video", videos[1].title, "officialpsy", 1, false), n(2, "download", videos[2].title, "Downloaded, 214 MB", 2, false),
-                n(3, "failed", videos[3].title, "This video is private", 26, true), n(4, "video", videos[4].title, "Ed Sheeran", 30, true), n(5, "update", "BBM-Tube 2.0.5 is ready", "Open to install it", 200, true),
+                n(3, "failed", videos[3].title, "This video is private", 26, true), n(4, "video", videos[4].title, "Ed Sheeran", 30, true), n(5, "update", "1-play 2.0.5 is ready", "Open to install it", 200, true),
             ))
         }
         update(com.streamtube.app.data.update.UpdateState.Downloading(release, 0.62f, false))

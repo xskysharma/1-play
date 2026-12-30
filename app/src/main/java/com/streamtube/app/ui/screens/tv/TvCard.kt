@@ -83,25 +83,28 @@ internal class TvPace {
 fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, width: Dp? = 200.dp, fromHistory: Boolean = false, playlistId: Long? = null, menu: Boolean = true, onReach: () -> Unit = {}, onClick: () -> Unit) {
     val actions = LocalActions.current
     val c = LocalContainer.current
+    val lowMemory = remember(c) {
+        c.context.getSystemService(android.app.ActivityManager::class.java)?.let { it.isLowRamDevice || it.memoryClass in 1..128 } == true
+    }
     val rounded = LocalSettings.current.roundedThumbnails
     val corner = if (rounded) 20.dp else 0.dp
     val posterShape = RoundedCornerShape(corner)
     var focused by remember { mutableStateOf(false) }
     // Read only while drawing: a card that rises is never built anew.
-    val rise = animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 1f, stiffness = 570f), label = "tvCard")
+    val rise = animateFloatAsState(if (focused) 1f else 0f, if (lowMemory) androidx.compose.animation.core.snap() else spring(dampingRatio = 1f, stiffness = 570f), label = "tvCard")
     var quality by remember(video.id) { mutableIntStateOf(TvQuality.known(c, video.id)) }
-    LaunchedEffect(focused, video.id) { if (focused && menu) { delay(240); TvQuality.find(c, video).let { if (it > quality) quality = it } } }
+    LaunchedEffect(focused, video.id, lowMemory) { if (focused && menu && !lowMemory) { delay(240); TvQuality.find(c, video).let { if (it > quality) quality = it } } }
     Column(
         modifier.zIndex(if (focused) 1f else 0f).then(if (width == null) Modifier.fillMaxWidth() else Modifier.width(width))
             .onFocusChanged { if (it.isFocused && !focused) onReach(); focused = it.isFocused }
-            .graphicsLayer {
+            .then(if (lowMemory) Modifier else Modifier.graphicsLayer {
                 val r = rise.value
                 scaleX = 1f + 0.028f * r; scaleY = scaleX
-
-            }
-            .lifted(corner, rise::value)
+            })
+            .then(if (lowMemory) Modifier else Modifier.lifted(corner, rise::value))
             .relief(corner)
-            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = if (focused) 0.24f else 0.10f), posterShape)
+            .border(if (focused && lowMemory) 2.dp else 1.dp,
+                MaterialTheme.colorScheme.onSurface.copy(alpha = if (focused && lowMemory) 0.95f else if (focused) 0.24f else 0.10f), posterShape)
             // Menu and Info do what holding OK does.
             .onPreviewKeyEvent {
                 val code = it.nativeKeyEvent.keyCode
@@ -110,7 +113,7 @@ fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, wid
             }
             .pressable(onClick = onClick, onLongClick = if (menu) ({ actions.showVideoMenu(video, playlistId, fromHistory) }) else null, corner = corner, sink = 0.96f, highlight = false, ring = false),
     ) {
-        VideoThumbnail(video, Modifier.fillMaxWidth(), shape = posterShape, progress = progress) { if (focused) Sheen() }
+        VideoThumbnail(video, Modifier.fillMaxWidth(), shape = posterShape, progress = progress) { if (focused && !lowMemory) Sheen() }
         val ink = MaterialTheme.colorScheme.onBackground
         Text(
             video.title.replace('\n', ' '), Modifier.padding(start = 8.dp, end = 8.dp, top = 9.dp), color = if (focused) ink else ink.copy(alpha = 0.92f), fontSize = 16.sp, lineHeight = 20.sp,

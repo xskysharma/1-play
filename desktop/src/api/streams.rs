@@ -34,7 +34,7 @@ fn watch_rating(html: &str, id: &str) -> Option<bool> {
 }
 
 pub(crate) fn check_restriction(id: &str) -> Result<()> {
-    let s = crate::store::settings_snapshot();
+    let s = crate::store::content_settings_snapshot();
     if !s.restricted_mode { return Ok(()); }
     anyhow::ensure!(id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
         "Restricted mode needs a YouTube video ID.");
@@ -414,7 +414,7 @@ fn ios(video_id: &str) -> Result<StreamInfo> {
 static IOS_VISITOR: parking_lot::Mutex<String> = parking_lot::Mutex::new(String::new());
 
 fn hls_client(video_id: &str, c: HlsClient) -> Result<StreamInfo> {
-    let s = crate::store::settings_snapshot();
+    let s = crate::store::content_settings_snapshot();
     let label = c.label;
     let call = |vd: &str| -> Result<Value> {
         let mut client = c.client.clone();
@@ -682,7 +682,7 @@ pub fn hls_audio_choice(info: &StreamInfo, picked: Option<&str>) -> Option<Strin
 }
 
 fn android_vr(video_id: &str) -> Result<StreamInfo> {
-    let s = crate::store::settings_snapshot();
+    let s = crate::store::content_settings_snapshot();
     let vd = visitor_data().unwrap_or_default();
     let body = json!({
         "videoId": video_id,
@@ -719,7 +719,7 @@ const ANDROID_UA: &str = "com.google.android.youtube/20.10.38 (Linux; U; Android
 /// served videos made for kids (iOS and visionOS get no manifest), though only
 /// as a 360p file with sound.
 fn android(video_id: &str) -> Result<StreamInfo> {
-    let s = crate::store::settings_snapshot();
+    let s = crate::store::content_settings_snapshot();
     let vd = visitor_data().unwrap_or_default();
     let body = json!({
         "videoId": video_id,
@@ -788,7 +788,7 @@ fn tv(video_id: &str) -> Result<StreamInfo> {
 /// Besides formats it carries the `playbackTracking` URLs the account's watch
 /// history is reported to.
 pub(crate) fn tv_player_response(video_id: &str, token: Option<&str>, sts: Option<u64>) -> Result<Value> {
-    let s = crate::store::settings_snapshot();
+    let s = crate::store::content_settings_snapshot();
     let body = json!({
         "videoId": video_id,
         "contentCheckOk": true,
@@ -1121,7 +1121,7 @@ fn parse_endscreen(r: &Value) -> Vec<EndScreenElement> {
 /// Fetches end-screen cards from the web player endpoint when the stream client
 /// didn't include them (#334).
 pub fn fetch_endscreen(video_id: &str) -> Vec<EndScreenElement> {
-    let s = crate::store::settings_snapshot();
+    let s = crate::store::content_settings_snapshot();
     let body = json!({
         "videoId": video_id,
         "contentCheckOk": true,
@@ -1459,7 +1459,7 @@ fn with_sign_in_fallback(video_id: &str, res: Result<StreamInfo>) -> Result<Stre
             Some(Ok(info)) => Ok(info),
             Some(Err(e2)) => Err(anyhow!("{e}\nyt-dlp (signed in): {e2}")),
             None if crate::api::auth::signed_in() => Err(anyhow!(
-                "{e}\nYouTube wants a signed-in viewer for this video, and playing it with your account failed. Connect a browser session under “YouTube watch history” in Settings and BBM-Tube will play it with your account through yt-dlp."
+                "{e}\nYouTube wants a signed-in viewer for this video, and playing it with your account failed. Connect a browser session under “YouTube watch history” in Settings and 1-play will play it with your account through yt-dlp."
             )),
             None => Err(e),
         },

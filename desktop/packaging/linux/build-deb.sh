@@ -30,7 +30,7 @@ mkdir -p "$root/usr/share/man/man1"
 gzip -9n < "$here/bbm-tube.1" > "$root/usr/share/man/man1/bbm-tube.1.gz"
 doc="$root/usr/share/doc/bbm-tube"
 install -Dm644 "$top/LICENSE" "$doc/copyright"
-printf 'bbm-tube (%s) stable; urgency=medium\n\n  * See https://github.com/xskysharma/bbm-tube/releases\n\n -- BBM-Tube <noreply@github.com>  %s\n' "$version" "$(date -uR -d "@${SOURCE_DATE_EPOCH:-$(date +%s)}")" | gzip -9n > "$doc/changelog.gz"
+printf 'bbm-tube (%s) stable; urgency=medium\n\n  * See https://github.com/xskysharma/1-play/releases\n\n -- 1-play <noreply@github.com>  %s\n' "$version" "$(date -uR -d "@${SOURCE_DATE_EPOCH:-$(date +%s)}")" | gzip -9n > "$doc/changelog.gz"
 
 engine="libmpv2 | libmpv1"
 if [ -n "$libs" ]; then
@@ -67,16 +67,16 @@ cat > "$root/DEBIAN/control" <<CONTROL
 Package: bbm-tube
 Version: $(echo "$version" | sed 's/-/~/')
 Architecture: amd64
-Maintainer: BBM-Tube <noreply@github.com>
+Maintainer: 1-play <noreply@github.com>
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
 Depends: $depends
 Recommends: pulseaudio-utils | alsa-utils, mesa-vulkan-drivers, pkexec | policykit-1, xdg-utils, xdg-desktop-portal, fonts-noto-color-emoji
 Suggests: ffmpeg, yt-dlp
 Section: video
 Priority: optional
-Homepage: https://github.com/xskysharma/bbm-tube
+Homepage: https://github.com/xskysharma/1-play
 Description: YouTube without ads or an account
- BBM-Tube plays the video streams directly, so there are no ads, and it needs
+ 1-play plays the video streams directly, so there are no ads, and it needs
  no Google account. Live streams can be rewound, sponsor reads are skipped, and
  subscriptions, groups and history stay on this computer.
 CONTROL

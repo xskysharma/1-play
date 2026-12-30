@@ -470,8 +470,11 @@ impl LruImageCache {
                 self.total = self.total.saturating_sub(e.bytes);
                 if let Some(Ok(img)) = e.item.get() {
                     cx.drop_image(img, None);
+                    // A pending/failed slot has no pixels to invalidate. In particular,
+                    // the new entry-count limit must not redraw every page when only
+                    // off-screen, zero-byte requests are being cancelled.
+                    freed = true;
                 }
-                freed = true;
             }
         }
         freed

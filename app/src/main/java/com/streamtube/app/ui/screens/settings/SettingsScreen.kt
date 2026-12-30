@@ -167,7 +167,6 @@ import com.streamtube.app.ui.theme.StreamTubeTheme
 import androidx.compose.ui.platform.LocalResources
 import com.streamtube.app.util.Format
 import com.streamtube.app.util.speed
-import java.util.Locale
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -227,10 +226,7 @@ private val LANGUAGES = listOf(
     listOf("", "en", "hi", "es", "zh-CN", "ar", "bn", "pt", "ru", "ur", "id", "fr", "de", "ja", "ko", "pa", "ta", "te", "tr", "vi", "it")
         .indexOf(code).takeIf { it >= 0 } ?: Int.MAX_VALUE
 }
-private val REGION_CODES = listOf(
-    "", "US", "GB", "IN", "PK", "BD", "NP", "LK", "AE", "CA", "AU", "DE", "FR", "ES", "IT", "NL", "PL", "SE", "BR", "MX",
-    "AR", "JP", "KR", "TW", "RU", "UA", "TR", "ID", "PH", "VN", "TH", "EG", "SA", "ZA", "NG", "MY", "SG", "NZ", "IE", "CH", "AT", "BE", "CO", "CL", "PE", "KE", "MA", "QA", "KW",
-)
+
 
 /** What a settings page needs to change things. */
 class SettingsEnv(
@@ -255,7 +251,7 @@ enum class ExportKind(val fileName: String, val mime: String) {
     NewPipe("newpipe_subscriptions.json", "application/json"),
     Opml("subscriptions.opml", "text/x-opml"),
     Takeout("subscriptions.csv", "text/csv"),
-    Full("bbm_tube_backup.json", "application/json"),
+    Full("1-play_backup.json", "application/json"),
 }
 
 private fun qualityIndex(list: List<Pair<Int, String>>, v: Int) = list.indexOfFirst { it.first == v }.coerceAtLeast(0)
@@ -321,7 +317,6 @@ private fun tvItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
 
 private fun generalItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
     val context = e.context
-    val appLocale = context.resources.configuration.locales[0]
     val themes = listOf("system" to R.string.settings_theme_system, "light" to R.string.settings_theme_light, "dark" to R.string.settings_theme_dark)
     val starts = listOf("home" to R.string.nav_home, "shorts" to R.string.nav_shorts, "subscriptions" to R.string.nav_subs, "library" to R.string.nav_you)
     val columns = listOf(context.getString(R.string.settings_automatic)) + (1..4).map {
@@ -381,54 +376,7 @@ private fun generalItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Toggle("Highest refresh rate", "Asks the screen for its fastest mode (120 Hz on the Find X9 Pro)", "Android picks the refresh rate", s.highRefresh, icon = Icons.Outlined.Speed) { e.set(K.highRefresh, it) },
         PrefItem.Group("Links"),
         PrefItem.Custom("YouTube links", "open links default browser share") { LinksRow(e) },
-        PrefItem.Group(context.getString(R.string.settings_language_group)),
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val manager = context.getSystemService(android.app.LocaleManager::class.java)
-            val choices = listOf("" to context.getString(R.string.settings_device_language), "en" to "English", "ru" to "Русский")
-            val selected = manager?.applicationLocales?.takeUnless { it.isEmpty }?.get(0)?.language.orEmpty()
-            PrefItem.Choice(
-                context.getString(R.string.settings_app_language), choices.map { it.second },
-                idx(choices, selected), description = context.getString(R.string.settings_app_language_picker),
-                icon = Icons.Outlined.Translate, enabled = manager != null,
-            ) { index ->
-                // Android persists the selection and recreates the activity to apply resources.
-                try {
-                    val code = choices[index].first
-                    manager?.applicationLocales = android.os.LocaleList.forLanguageTags(code)
-                } catch (_: Exception) {
-                    e.actions.toast(context.getString(R.string.settings_app_language_unavailable))
-                }
-            }
-        } else PrefItem.Action(
-            context.getString(R.string.settings_app_language), context.getString(R.string.settings_app_language_system),
-            icon = Icons.Outlined.Translate, enabled = false,
-        ) {},
-        PrefItem.Action(
-            context.getString(R.string.settings_reload_interface), context.getString(R.string.settings_reload_interface_summary),
-            icon = Icons.Outlined.PowerSettingsNew,
-        ) {
-            val activity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
-                .filterIsInstance<android.app.Activity>().firstOrNull()
-            activity?.recreate()
-        },
-        PrefItem.Choice(
-            context.getString(R.string.settings_youtube_language),
-            LANGUAGES.map { (code, _) ->
-                if (code.isEmpty()) context.getString(R.string.settings_device_language)
-                else Locale.forLanguageTag(code).getDisplayName(appLocale)
-            },
-            idx(LANGUAGES, s.contentLanguage), description = context.getString(R.string.settings_youtube_language_summary),
-            icon = Icons.Outlined.Translate,
-        ) { e.set(K.contentLanguage, LANGUAGES[it].first) },
-        PrefItem.Choice(
-            context.getString(R.string.settings_region),
-            REGION_CODES.map { code ->
-                if (code.isEmpty()) context.getString(R.string.settings_automatic)
-                else Locale.Builder().setRegion(code).build().getDisplayCountry(appLocale)
-            },
-            REGION_CODES.indexOf(s.region).coerceAtLeast(0), description = context.getString(R.string.settings_region_summary),
-            icon = Icons.Outlined.Public,
-        ) { e.set(K.region, REGION_CODES[it]) },
+
     )
 }
 

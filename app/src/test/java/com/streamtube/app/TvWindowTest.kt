@@ -38,7 +38,7 @@ class TvWindowTest {
             root.draw(android.graphics.Canvas(b))
             java.io.File("screenshots").mkdirs()
             java.io.File("screenshots/tv_window.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-            val back = all(root).filterIsInstance<TextView>().first { it.text == "Back to BBM-Tube" }
+            val back = all(root).filterIsInstance<TextView>().first { it.text == "Back to 1-play" }
             assertTrue("the remote starts on it", back.isFocused)
             assertTrue("all of its name shows", back.layout.getEllipsisCount(0) == 0 && back.width < p.width)
             back.performClick()

@@ -9,7 +9,7 @@ const BASE: &str = "https://www.youtube.com/youtubei/v1";
 pub const WEB_VERSION: &str = "2.20251120.01.00";
 
 fn region() -> (String, String) {
-    let s = crate::store::settings_snapshot();
+    let s = crate::store::content_settings_snapshot();
     (s.language.clone(), s.region.clone())
 }
 
@@ -55,7 +55,7 @@ fn call_with_context(endpoint: &str, mut body: Value, context: Value) -> Result<
 /// Apply the same content preferences to anonymous, browser and TV requests.
 /// Capture both fields together so the HTTP language matches the JSON client.
 pub(super) fn apply_preferences(body: &mut Value) -> String {
-    let s = crate::store::settings_snapshot();
+    let s = crate::store::content_settings_snapshot();
     body["context"]["client"]["hl"] = json!(s.language);
     body["context"]["client"]["gl"] = json!(s.region);
     if s.restricted_mode {
@@ -1052,12 +1052,14 @@ fn parse_sort_chips(content: &Value) -> Vec<SortChip> {
     find_all(content, "chipViewModel", &mut chips);
     for c in chips {
         let title = s(c, "/text").unwrap_or_default();
-        let mut tokens = Vec::new();
+        let selected = c.get("selected").and_then(Value::as_bool).unwrap_or(false);
+        let mut commands = Vec::new();
         if let Some(cmd) = c.get("tapCommand") {
-            find_all(cmd, "token", &mut tokens);
+            find_all(cmd, "continuationCommand", &mut commands);
         }
-        if let (false, Some(token)) = (title.is_empty(), tokens.iter().find_map(|t| t.as_str())) {
-            out.push(SortChip { title, token: token.to_string(), selected: c.get("selected").and_then(Value::as_bool).unwrap_or(false) });
+        let token = commands.iter().find_map(|c| c.get("token").and_then(Value::as_str));
+        if !title.is_empty() && (selected || token.is_some_and(|t| !t.is_empty())) {
+            out.push(SortChip { title, token: token.unwrap_or_default().to_string(), selected });
         }
     }
     if out.is_empty() {
@@ -1067,12 +1069,29 @@ fn parse_sort_chips(content: &Value) -> Vec<SortChip> {
         for c in chips {
             let title = opt_text(c.get("text")).unwrap_or_default();
             let token = c.pointer("/navigationEndpoint/continuationCommand/token").and_then(Value::as_str);
-            if let (false, Some(token)) = (title.is_empty(), token) {
-                out.push(SortChip { title, token: token.to_string(), selected: c.get("isSelected").and_then(Value::as_bool).unwrap_or(false) });
+            let selected = c.get("isSelected").and_then(Value::as_bool).unwrap_or(false);
+            if !title.is_empty() && (selected || token.is_some_and(|t| !t.is_empty())) {
+                out.push(SortChip { title, token: token.unwrap_or_default().to_string(), selected });
             }
         }
     }
+    let mut titles = std::collections::HashSet::new();
+    out.retain(|chip| titles.insert(chip.title.clone()));
+    if !out.iter().any(|chip| chip.selected) { out.clear(); }
     out
+}
+
+#[test]
+fn channel_sorts_only_use_real_continuations() {
+    let content = json!({"chips":[
+        {"chipViewModel":{"text":"Latest","selected":true}},
+        {"chipViewModel":{"text":"Popular","tapCommand":{"innertubeCommand":{"continuationCommand":{"token":"opaque"}}}}},
+        {"chipViewModel":{"text":"Oldest","tapCommand":{"unrelated":{"token":"wrong"}}}}
+    ]});
+    let sorts = parse_sort_chips(&content);
+    assert_eq!(sorts.len(), 2);
+    assert!(sorts[0].selected);
+    assert_eq!(sorts[1].token, "opaque");
 }
 
 /// A channel tab's kind from its URL ("/@name/videos" -> "videos"). Titles follow

@@ -172,17 +172,27 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
     var reached by remember { mutableStateOf<VideoItem?>(null) }
     // The big picture follows once the remote rests, so moving fast stays smooth.
     val context = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(Unit) { snapshotFlow { reached }.collectLatest {
-        if (it == null) return@collectLatest
-        delay(320)
-        // The picture is there before the old one goes, so it never fades to an empty place.
-        val screen = context.resources.displayMetrics
-        kotlinx.coroutines.withTimeoutOrNull(1_200) { runCatching {
-            coil3.SingletonImageLoader.get(context).execute(coil3.request.ImageRequest.Builder(context).data(it.thumbnail).size((screen.widthPixels * 0.72f).toInt(), (screen.heightPixels * 0.68f).toInt()).build())
-        } }
-        kotlinx.coroutines.currentCoroutineContext().ensureActive()
-        shown = it
-    } }
+    val lowMemory = remember(context) {
+        context.getSystemService(android.app.ActivityManager::class.java)?.let { it.isLowRamDevice || it.memoryClass in 1..128 } == true
+    }
+    LaunchedEffect(settings.tvHero, active, lowMemory) {
+        // Don't fetch decorative artwork when disabled, or over a playing video:
+        // the player gets memory, network bandwidth and decoder time first.
+        if (!settings.tvHero || !active) return@LaunchedEffect
+        snapshotFlow { reached }.collectLatest {
+            if (it == null) return@collectLatest
+            delay(if (lowMemory) 500 else 320)
+            if (!lowMemory) {
+                val screen = context.resources.displayMetrics
+                val (w, h) = tvHeroDecodeSize(screen.widthPixels, screen.heightPixels, false)
+                kotlinx.coroutines.withTimeoutOrNull(1_200) { runCatching {
+                    coil3.SingletonImageLoader.get(context).execute(coil3.request.ImageRequest.Builder(context).data(it.thumbnail).size(w, h).build())
+                } }
+            }
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            shown = it
+        }
+    }
     val opening = shelves.firstNotNullOfOrNull { it.videos.firstOrNull() }
     val first = remember { FocusRequester() }
     val firstShelf = shelves.firstOrNull { it.videos.isNotEmpty() }?.key
@@ -196,6 +206,7 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
             if (walking()) { landed = true; return@LaunchedEffect }
             repeat(5) {
                 androidx.compose.runtime.withFrameNanos { }
+                if (walking()) { landed = true; return@LaunchedEffect }
                 if (runCatching { first.requestFocus() }.getOrDefault(false)) {
                     landed = true
                     return@LaunchedEffect
@@ -212,7 +223,7 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val bar = if (barOnTop) TvBarHeight else 0.dp
         val top = if (settings.tvHero) minOf(maxHeight * 0.50f, maxHeight - (tvCardWidth(settings) * 9f / 16f + 106.dp)).coerceAtLeast(bar) else bar + 20.dp
-        if (settings.tvHero) TvHero({ shown ?: opening }, Modifier.fillMaxWidth().height(maxHeight * 0.68f), top)
+        if (settings.tvHero) TvHero({ shown ?: opening }, Modifier.fillMaxWidth().height(maxHeight * 0.68f), top, artwork = active, lowMemory = lowMemory)
         // A row the remote reaches moves up until its title is at the top; within a row Android's own TV rule stays.
         val within = LocalBringIntoViewSpec.current
         val titleRoom = with(androidx.compose.ui.platform.LocalDensity.current) { 34.dp.toPx() }
@@ -248,15 +259,35 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
 }
 
 @Composable
-private fun TvHero(chosen: () -> VideoItem?, modifier: Modifier, textHeight: androidx.compose.ui.unit.Dp) {
+private fun TvHero(chosen: () -> VideoItem?, modifier: Modifier, textHeight: androidx.compose.ui.unit.Dp, artwork: Boolean, lowMemory: Boolean) {
     val video = chosen()
     val page = MaterialTheme.colorScheme.background
     val glow = StreamTubeTheme.extra.glow
     val wall = LocalTvWallpaper.current
     Box(modifier) {
         // Only the picture fades from one to the next; the shades over it are drawn once.
-        Crossfade(video?.thumbnail, Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(0.72f).then(if (wall != null) Modifier.runsOut() else Modifier), animationSpec = tween(420), label = "hero") { t ->
-            if (t != null) Poster(t, Modifier.fillMaxSize())
+        if (artwork) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val screen = context.resources.displayMetrics
+            val (w, h) = tvHeroDecodeSize(screen.widthPixels, screen.heightPixels, lowMemory)
+            val image = Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(0.72f)
+                .then(if (wall != null && !lowMemory) Modifier.runsOut() else Modifier)
+            @Composable fun Picture(url: String?, modifier: Modifier) {
+                if (url != null) {
+                    val request = remember(url, w, h) {
+                        coil3.request.ImageRequest.Builder(context).data(url).size(w, h).build()
+                    }
+                    coil3.compose.AsyncImage(model = request, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        filterQuality = if (lowMemory) androidx.compose.ui.graphics.FilterQuality.Medium else androidx.compose.ui.graphics.FilterQuality.High,
+                        modifier = modifier)
+                }
+            }
+            // Weak TV hardware holds a single bounded bitmap, never two
+            // crossfade frames or an off-screen wallpaper-masking buffer.
+            if (lowMemory) Picture(video?.thumbnail, image)
+            else Crossfade(video?.thumbnail, image, animationSpec = tween(420), label = "hero") { t ->
+                Picture(t, Modifier.fillMaxSize())
+            }
         }
         val shades = remember(page, glow) {
             listOf(
@@ -268,7 +299,7 @@ private fun TvHero(chosen: () -> VideoItem?, modifier: Modifier, textHeight: and
             )
         }
         // On the wallpaper the picture itself runs out instead, so nothing dark lies over the colours.
-        if (wall == null) Box(Modifier.fillMaxSize().drawBehind { shades.forEach { drawRect(it) } })
+        if (wall == null || lowMemory) Box(Modifier.fillMaxSize().drawBehind { shades.forEach { drawRect(it) } })
         video.let { v ->
             // With a large interface there is only room for the name and its line, clear of the bar.
             val tight = textHeight - TvBarHeight < 112.dp

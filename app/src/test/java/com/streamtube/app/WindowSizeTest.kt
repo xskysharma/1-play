@@ -5,6 +5,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WindowSizeTest {
+    @Test fun invalidVideoShapeUsesSafeWindowDimensions() {
+        for (size in WindowSize.entries) {
+            val normal = size.measure(16f / 9f, 1080, 2400, 3f)
+            for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, 0f, -1f))
+                assertEquals(normal, size.measure(bad, 1080, 2400, 3f))
+        }
+    }
+
     @Test fun threeSizesThatGrowAndFitEveryScreen() {
         // Phone upright and on its side, folded-out phone, tablet, 4K tablet.
         for ((w, h, d) in listOf(Triple(1080, 2400, 3f), Triple(2400, 1080, 3f), Triple(1812, 2176, 2.6f), Triple(2560, 1600, 2f), Triple(3840, 2400, 3f)))

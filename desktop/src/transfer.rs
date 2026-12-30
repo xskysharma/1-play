@@ -172,7 +172,7 @@ impl Wire {
             Ok(out)
         };
         let size = u32::from_be_bytes(read(4)?.try_into().unwrap()) as usize;
-        ensure!((29..=MAX_BYTES).contains(&size), "not a BBM-Tube device");
+        ensure!((29..=MAX_BYTES).contains(&size), "not a 1-play device");
         Ok(serde_json::from_slice(&self.unlock(&read(size)?, from)?)?)
     }
 }

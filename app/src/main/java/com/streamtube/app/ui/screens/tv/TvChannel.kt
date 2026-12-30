@@ -74,9 +74,12 @@ fun TvChannelScreen(vm: ChannelViewModel, url: String, name: String?) {
         error?.let { ErrorState(it, onRetry = { vm.load() }) } ?: CircularProgressIndicator()
     }
     val tabs = remember(d) { d.tabs.filter { it.handler != null && it.name != "Home" } }
-    var open by rememberSaveable(url) { mutableIntStateOf(0) }
+    var open by rememberSaveable(url) { mutableIntStateOf(tabs.indexOfFirst { it.name == "Videos" }.coerceAtLeast(0)) }
     val tab = tabs.getOrNull(open)
-    val pager = remember(tab) { tab?.let(vm::pager) }
+    val epoch by vm.epoch.collectAsState()
+    val sorts by vm.sorts.collectAsState()
+    var token by remember(tab, epoch) { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val pager = remember(tab, token, epoch) { tab?.let { vm.pager(it, token) } }
     LaunchedEffect(pager) { pager?.load() }
     val state = pager?.state?.collectAsState()?.value
     val progress by vm.progress.collectAsState()
@@ -87,17 +90,17 @@ fun TvChannelScreen(vm: ChannelViewModel, url: String, name: String?) {
             .filter { filter?.allows(it, allowShorts = true) != false }
     }
     val videos = remember(items) { items.filterIsInstance<VideoItem>() }
-    val grid = rememberLazyGridState()
+    val grid = androidx.compose.runtime.key(token, epoch) { rememberLazyGridState() }
     grid.OnNearEnd { pager?.loadMore() }
     val main = remember { FocusRequester() }
     // Back from a playlist or a Short, the remote is on what it opened.
     var last by rememberSaveable(url) { mutableIntStateOf(-1) }
     val again = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(80); if (last < 0) runCatching { main.requestFocus() } }
-    val returning = remember { last }
+    val returning = remember(tab, token, epoch) { last }
     LaunchedEffect(items.size > returning) { if (returning >= 0 && items.size > returning) { delay(80); runCatching { again.requestFocus() } } }
     fun Modifier.kept(i: Int) = onFocusChanged { if (it.hasFocus) last = i }.then(if (i == returning) Modifier.focusRequester(again) else Modifier)
-    val more = rememberTvMore(tab, items.size, state?.loadingMore == true, state?.moreError, state?.endReached != false, { pager?.loadMore() }, { pager?.retryMore() })
+    val more = rememberTvMore(tab to token, items.size, state?.loadingMore == true, state?.moreError, state?.endReached != false, { pager?.loadMore() }, { pager?.retryMore() })
     TvMoreBox(more, Modifier.fillMaxSize()) { LazyVerticalGrid(if (shorts) GridCells.Adaptive(132.dp) else videoColumns(s), Modifier.fillMaxSize().focusRestorer().focusGroup(), grid, contentPadding = PaddingValues(bottom = 48.dp)) {
         item(key = "head", span = { GridItemSpan(maxLineSpan) }) {
             Column {
@@ -121,7 +124,10 @@ fun TvChannelScreen(vm: ChannelViewModel, url: String, name: String?) {
                     val off = blocked.any { it.url == url }
                     TvPill(if (off) "Unblock" else "Block", icon = Icons.Outlined.Block, chosen = off) { vm.toggleBlock(d.name); actions.toast(if (off) "${d.name} unblocked" else "Videos from ${d.name} won't be shown") }
                 }
-                if (tabs.size > 1) TvPills(tabs.map { it.name }, open) { open = it }
+                if (tabs.size > 1) TvPills(tabs.map { it.name }, open) { last = -1; open = it }
+                if (tab?.name == "Videos" && sorts.isNotEmpty()) {
+                    TvPills(sorts.map { it.title }, sorts.indexOfFirst { it.token == token }.coerceAtLeast(0)) { last = -1; token = sorts[it].token }
+                }
             }
         }
         if (state?.error != null && items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(state.error, onRetry = { pager?.load(refresh = true) }) }

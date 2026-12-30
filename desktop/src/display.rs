@@ -56,7 +56,7 @@ pub fn choose() {
         if DRAWN.load(Ordering::Relaxed) {
             return;
         }
-        eprintln!("BBM-Tube: the Wayland window didn't appear; restarting on X11 (Settings → Backend & network → Display server)");
+        eprintln!("1-play: the Wayland window didn't appear; restarting on X11 (Settings → Backend & network → Display server)");
         crate::store::update_settings(|s| s.display_server = "x11".into());
         // the copy started below reads it
         crate::store::flush();

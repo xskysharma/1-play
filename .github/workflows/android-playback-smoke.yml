@@ -1,0 +1,97 @@
+name: Android playback route smoke
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-playback-smoke-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  smoke:
+    name: Release-mode non-minified APK (${{ matrix.device }}, API ${{ matrix.sdk }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Android 17 (OPPO verifier regression): Google publishes android-37.0,
+          # not android-37. The phone emulator requires at least 4 GiB RAM.
+          - device: phone
+            sdk: 37
+            platform: '37.2'
+            image: '37.0'
+            ram: 4096M
+            target: google_apis
+            profile: pixel_5
+          - device: phone
+            sdk: 34
+            platform: '34'
+            image: '34'
+            ram: 3072M
+            target: google_apis
+            profile: pixel_5
+          # The official x86_64 Android TV catalog currently offers API 36,
+          # not API 34. Legacy API 34 is covered by the phone above.
+          - device: tv
+            sdk: 36
+            platform: '36'
+            image: '36'
+            ram: 3072M
+            target: android-tv
+            profile: tv_1080p
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify hardware acceleration and enable KVM access
+        run: |
+          set -euo pipefail
+          uname -a
+          id
+          if [[ ! -c /dev/kvm ]]; then
+            echo '::error::No KVM character device on this GitHub-hosted runner. Actual emulator tests require a KVM-enabled runner; no software fallback or skipped test counts as a pass.'
+            ls -l /dev/kvm 2>&1 || true
+            exit 1
+          fi
+          ls -l /dev/kvm
+          # This VM is disposable. The udev notification is asynchronous, so
+          # apply permissions directly after the device is confirmed present.
+          sudo chmod 0666 /dev/kvm
+          ls -l /dev/kvm
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            echo '::error::Runner still lacks read/write access to /dev/kvm after permission setup.'
+            exit 1
+          fi
+          # Opening the hardware device is stronger than checking only mode bits.
+          python3 - <<'PY'
+          import fcntl, os
+          with open('/dev/kvm', 'r+b', buffering=0) as kvm:
+              version = fcntl.ioctl(kvm.fileno(), 0xAE00, 0)  # Linux KVM_GET_API_VERSION
+              if version != 12:
+                  raise SystemExit(f'Unexpected KVM API version: {version}')
+              print(f'KVM character device opened successfully, API version {version}')
+          PY
+      - name: Prepare SDK and non-minified release-mode smoke APK
+        env:
+          DEVICE: ${{ matrix.device }}
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"
+          bash .github/scripts/android-playback-smoke.sh prepare "$DEVICE"
+      - name: Exercise installed release-mode APK on emulator
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.platform }}
+          system-image-api-level: ${{ matrix.image }}
+          ram-size: ${{ matrix.ram }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          disable-linux-hw-accel: false
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash .github/scripts/android-playback-smoke.sh exercise ${{ matrix.device }} ${{ matrix.sdk }}

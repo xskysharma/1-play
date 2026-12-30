@@ -3,14 +3,14 @@
   <id>io.github.xskysharma.BBMTube</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
-  <name>BBM-Tube</name>
+  <name>1-play</name>
   <summary>YouTube without ads or an account</summary>
   <developer id="io.github.xskysharma">
     <name>Aakash Sharma</name>
   </developer>
   <description>
     <p>
-      BBM-Tube is a native desktop YouTube client. It plays the video streams directly,
+      1-play is a native desktop YouTube client. It plays the video streams directly,
       so there are no ads, and it works without a Google account.
     </p>
     <ul>
@@ -22,8 +22,8 @@
     </ul>
   </description>
   <launchable type="desktop-id">bbm-tube.desktop</launchable>
-  <url type="homepage">https://github.com/xskysharma/bbm-tube</url>
-  <url type="bugtracker">https://github.com/xskysharma/bbm-tube/issues</url>
+  <url type="homepage">https://github.com/xskysharma/1-play</url>
+  <url type="bugtracker">https://github.com/xskysharma/1-play/issues</url>
   <content_rating type="oars-1.1" />
   <releases>
     <release version="2.0.12" date="2026-12-26" type="stable">

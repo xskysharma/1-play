@@ -105,6 +105,7 @@ import coil3.toBitmap
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.C
+import com.streamtube.app.player.finiteVideoAspect
 import com.streamtube.app.player.PlayerManager
 import com.streamtube.app.ui.Adaptive
 import com.streamtube.app.ui.LocalContainer
@@ -307,7 +308,7 @@ fun PlayerSheet(
         val split = !television && !fs && hinge == null && sheet.panel != null && Adaptive.watchSplits(fullW, fullH)
         val splitW by androidx.compose.animation.core.animateDpAsState(if (split) Adaptive.splitVideoWidth(fullW) else fullW, spring(dampingRatio = 0.9f, stiffness = 420f), label = "split")
         val videoWExpanded = if (wide) Adaptive.watchVideoWidth(fullW, fullH) else if (fs || television) fullW else splitW.coerceAtMost(fullW)
-        val aspect = state.aspectRatio.coerceIn(0.5f, 2.5f)
+        val aspect = finiteVideoAspect(state.aspectRatio).coerceIn(0.5f, 2.5f)
         val videoHExpanded = when {
             fs || television -> fullH
             wide -> videoWExpanded * 9f / 16f
@@ -557,7 +558,7 @@ fun PlayerSheet(
                 Box(Modifier.fillMaxWidth().height(miniH)
                     .graphicsLayer { alpha = (1f - at.value * 4f).coerceIn(0f, 1f) }
                     .padding(horizontal = gutter, vertical = 8.dp)
-                    .relief(30.dp, Color(0xFF282B32))
+                    .relief(30.dp, if (television) Color(0xFF282B32) else Color(0xFF3E4652))
                     .navigationSurface(RoundedCornerShape(30.dp), settings.glassBar))
             }
             if (topPad > 0.dp) Box(Modifier.fillMaxWidth().height(topPad).drawBehind { drawRect(Color.Black, size = androidx.compose.ui.geometry.Size(size.width, size.height * at.value), alpha = if (floating) at.value else 1f) })
@@ -639,11 +640,13 @@ fun PlayerSheet(
                         val placed = m.measure(androidx.compose.ui.unit.Constraints.fixed(videoWAt(q).roundToPx().coerceAtLeast(1), videoHAt(q).roundToPx().coerceAtLeast(1)))
                         layout(placed.width, placed.height) { placed.place(videoXAt(q).roundToPx(), videoYAt(q).roundToPx()) }
                     }
-                    .then(if (p < 1f) Modifier.graphicsLayer {
+                    // Keep the established floating-window layer only. In docked mode the
+                    // separate rounded shell supplies the styling without clipping an AndroidView.
+                    .then(if (floating && p < 1f) Modifier.graphicsLayer {
                         val small = (1f - at.value).coerceIn(0f, 1f)
-                        shape = RoundedCornerShape((if (floating) 22.dp else previewH / 2) * small)
+                        shape = RoundedCornerShape(18.dp * small)
                         clip = small > 0f
-                        shadowElevation = ((if (floating) 10.dp else 3.dp) * small).toPx()
+                        shadowElevation = (10.dp * small).toPx()
                     } else Modifier))
                     .graphicsLayer {
                         val down = sheet.fsPull.coerceIn(0f, 1f)

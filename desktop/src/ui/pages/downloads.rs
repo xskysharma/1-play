@@ -187,8 +187,8 @@ fn hero(jobs: &[Job], graph: &[f64], dir: String, cx: &App) -> Div {
                 .items_center()
                 .gap_3()
                 .flex_wrap()
-                .child(liquid::navigation_chrome(div().flex().flex_none().items_center().justify_center().size(rems(3.25)), store::settings_snapshot().glass_theme)
-                    .rounded(rems(1.125)).child(icon("download").size(rems(1.6)).text_color(white())))
+                .child(liquid::navigation_chrome(div().flex().flex_none().items_center().justify_center().size(rems(3.25)), store::settings_snapshot().glass_theme, p.dark)
+                    .rounded(rems(1.125)).child(icon("download").size(rems(1.6)).text_color(liquid::navigation_ink(p.dark))))
                 .child(
                     div()
                         .flex()
@@ -324,8 +324,8 @@ fn job_card(j: &Job, cx: &App) -> Div {
                 ),
         )
         .when(running, |d| {
-            d.child(tip(download_control(SharedString::from(format!("dlp-{id}")), "pause"), "Pause").on_click(move |_, _, cx| crate::downloads::pause(id, cx)))
-                .child(tip(download_control(SharedString::from(format!("dlc-{id}")), "x"), "Cancel").on_click(move |_, _, cx| crate::downloads::cancel(id, cx)))
+            d.child(tip(download_control(p.dark, SharedString::from(format!("dlp-{id}")), "pause"), "Pause").on_click(move |_, _, cx| crate::downloads::pause(id, cx)))
+                .child(tip(download_control(p.dark, SharedString::from(format!("dlc-{id}")), "x"), "Cancel").on_click(move |_, _, cx| crate::downloads::cancel(id, cx)))
         })
         .when(paused || matches!(j.status, JobStatus::Failed(_) | JobStatus::Cancelled), |d| {
             d.child(
@@ -341,18 +341,24 @@ fn job_card(j: &Job, cx: &App) -> Div {
             d.child(pill(SharedString::from(format!("dlo-{id}")), Some("play"), if here { "Play" } else { "Open" }, cx).on_click(move |_, window, cx| {
                 if here && std::path::Path::new(&file).is_file() { play(&vid, window, cx) } else { crate::downloads::open_file(&file, cx) }
             }))
-                .when(here, |d| d.child(tip(download_control(SharedString::from(format!("dle-{id}")), "external-link"), "Open in another player").on_click(move |_, _, cx| crate::downloads::open_file(&path, cx))))
-                .child(tip(download_control(SharedString::from(format!("dlf-{id}")), "folder-open"), "Show in folder").on_click(move |_, _, cx| crate::ui::app::reveal_in_folder(&p2, cx)))
-                .child(tip(download_control(SharedString::from(format!("dld-{id}")), "trash-2"), "Delete file").on_click(move |_, _, cx| crate::downloads::delete_file(id, cx)))
+                .when(here, |d| d.child(tip(download_control(p.dark, SharedString::from(format!("dle-{id}")), "external-link"), "Open in another player").on_click(move |_, _, cx| crate::downloads::open_file(&path, cx))))
+                .child(tip(download_control(p.dark, SharedString::from(format!("dlf-{id}")), "folder-open"), "Show in folder").on_click(move |_, _, cx| crate::ui::app::reveal_in_folder(&p2, cx)))
+                .child(tip(download_control(p.dark, SharedString::from(format!("dld-{id}")), "trash-2"), "Delete file").on_click(move |_, _, cx| crate::downloads::delete_file(id, cx)))
         })
-        .when(!running, |d| d.child(tip(download_control(SharedString::from(format!("dlr-{id}")), "x"), "Remove from the list").on_click(move |_, _, cx| crate::downloads::remove(id, cx))))
+        .when(!running, |d| d.child(tip(download_control(p.dark, SharedString::from(format!("dlr-{id}")), "x"), "Remove from the list").on_click(move |_, _, cx| crate::downloads::remove(id, cx))))
 }
 
-// A compact graphite face uses the page's glass setting; navigation glass is
+// Adaptive compact controls use the page's glass setting; navigation glass is
 // independent. Existing tooltips and callbacks are attached by the callers.
-fn download_control(id: impl Into<ElementId>, name: &str) -> Stateful<Div> {
-    liquid::navigation_chrome(liquid::navigation_button(id, name), store::settings_snapshot().glass_theme)
-        .hover(|s| s.opacity(0.92)).active(|s| s.opacity(0.82))
+fn download_control(dark: bool, id: impl Into<ElementId>, name: &str) -> Stateful<Div> {
+    let ink = liquid::navigation_ink(dark);
+    // A standalone glass button needs only a border hover state. Do not use
+    // navigation_button's group hover tint here: replacing a gradient would
+    // erase its contrast and setting a second hover panics in GPUI debug builds.
+    liquid::navigation_chrome(div().id(id.into()).flex().flex_none().items_center().justify_center()
+        .size_10().cursor_pointer(), store::settings_snapshot().glass_theme, dark)
+        .hover(move |s| s.border_color(ink.opacity(0.24))).active(move |s| s.border_color(ink.opacity(0.45)))
+        .child(icon(name).text_color(ink))
 }
 
 fn tip(button: Stateful<Div>, text: &'static str) -> Stateful<Div> {

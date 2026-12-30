@@ -785,9 +785,10 @@ impl Player {
                             .update(cx, |p, cx| {
                                 if p.engine_generation != generation { return false; }
                                 for e in batch {
+                                    if p.engine_generation != generation { return false; }
                                     p.handle_event(e, cx);
                                 }
-                                true
+                                p.engine_generation == generation
                             })
                             .unwrap_or(false);
                         if !ok {
@@ -1020,7 +1021,22 @@ impl Player {
                     cx.notify();
                 }
             }
-            MpvEvent::Shutdown => self.mpv = None,
+            MpvEvent::Shutdown => {
+                // A shutdown from the active engine is terminal. Explicit disposal already
+                // invalidates this generation; don't leave a stale spinner or process queued
+                // notifications if the native engine unexpectedly exits.
+                self.engine_generation += 1;
+                self.load_serial += 1; // invalidate stream requests still queued for the dead engine
+                self.opening += 1;
+                self.mpv = None;
+                self.set_playback_ready(false, cx);
+                self.loading = false;
+                self.buffering = false;
+                if self.video.is_some() {
+                    self.error = Some(translate("The video engine stopped. Try playing the video again.").into());
+                }
+                cx.notify();
+            },
         }
         if tracked {
             self.sync_idle(cx);
@@ -1907,13 +1923,13 @@ impl Player {
         streams::invalidate(&id);
         // others may hold lower qualities only: what this video has is asked of them too
         let want = self.streams.as_deref().map_or(self.quality, |i| streams::missing_class(i, self.quality).unwrap_or_else(|| streams::best_class(i, self.quality)));
-        let serial = self.load_serial;
+        let request = (self.load_serial, self.opening);
         let resume = if self.streams.as_ref().is_some_and(|s| s.is_live) { self.live_resume() }
             else { (self.time > 1.0).then_some(self.time) };
         cx.spawn(async move |this, cx| {
             let res = blocking(move || streams::other_streams(&id, &tried, want)).await;
             let _ = this.update(cx, |p, cx| {
-                if p.load_serial != serial {
+                if !opening_is_current(request, (p.load_serial, p.opening)) {
                     return;
                 }
                 match res {
@@ -1922,7 +1938,7 @@ impl Player {
                             p.storyboard = info.storyboard.clone();
                         }
                         p.streams = Some(Arc::new(info));
-                        p.load_current(resume, false, cx);
+                        p.load_current(resume, true, cx);
                     }
                     Err(e) => {
                         p.loading = false;
@@ -2920,7 +2936,7 @@ impl Player {
         } else {
             (self.time > 0.5).then_some(self.time)
         };
-        let serial = self.load_serial;
+        let request = (self.load_serial, self.opening);
         streams::invalidate(&id);
         self.loading = true;
         self.buffering = false;
@@ -2928,14 +2944,14 @@ impl Player {
         cx.spawn(async move |this, cx| {
             let res = blocking(move || streams::get_streams(&id)).await;
             let _ = this.update(cx, |p, cx| {
-                if p.load_serial != serial {
+                if !opening_is_current(request, (p.load_serial, p.opening)) {
                     return;
                 }
                 match res {
                     Ok(info) => {
                         p.streams = Some(Arc::new(info));
                         p.streams_fetched_at = Some(Instant::now());
-                        p.load_current(resume, false, cx);
+                        p.load_current(resume, true, cx);
                     }
                     Err(_) if !p.fallback_tried => {
                         p.fallback_to_ytdlp(cx);
@@ -3775,6 +3791,18 @@ pub fn mpv_color(rgb: u32, opacity: u32) -> String {
 fn mpv_media_title_option(title: &str) -> String {
     // mpv's %length% quoting takes a byte count and keeps punctuation literal.
     format!("force-media-title=%{}%{title}", title.len())
+}
+
+/// A stream renewal is valid only for the exact video and opening that requested it.
+fn opening_is_current(request: (u64, u64), current: (u64, u64)) -> bool {
+    request == current
+}
+
+#[::core::prelude::v1::test]
+fn renewal_cannot_overwrite_a_new_opening_or_video() {
+    assert!(opening_is_current((5, 12), (5, 12)));
+    assert!(!opening_is_current((5, 12), (5, 13)));
+    assert!(!opening_is_current((5, 12), (6, 12)));
 }
 
 fn premature_eof(position: f64, duration: f64) -> bool {

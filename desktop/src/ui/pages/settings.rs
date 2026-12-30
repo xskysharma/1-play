@@ -93,8 +93,6 @@ impl SettingsPage {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let s = store::settings_snapshot();
         let fields: Vec<(&'static str, String, &'static str, Setter)> = vec![
-            ("region", s.region.clone(), "US", |s, v| s.region = v.to_uppercase()),
-            ("language", s.language.clone(), "en", |s, v| s.language = v),
             ("sb_server", s.sponsorblock_server.clone(), "https://sponsor.ajay.app", |s, v| s.sponsorblock_server = v),
             ("ytdlp", s.ytdlp_path.clone(), "yt-dlp (from PATH)", |s, v| s.ytdlp_path = v),
             ("proxy", s.proxy.clone(), "e.g. socks5://127.0.0.1:9050 or http://host:port", |s, v| s.proxy = v),
@@ -849,27 +847,6 @@ impl SettingsPage {
                 row("YouTube watch history", &desc, ctl, cx)
             })
             .child(row(
-                "App language",
-                "Applies immediately",
-                self.app_language(s.app_language, cx),
-                cx,
-            ))
-            .child(row("Region", "Refreshes regional feeds and search; recommendations may also depend on history.", self.dropdown("dd-region", crate::locale::REGIONS, s.region.clone(), |s, v| s.region = v, cx), cx))
-            .child(row("YouTube language", "Titles, dates and YouTube's text", self.dropdown("dd-lang", crate::locale::LANGUAGES, s.language.clone(), |s, v| s.language = v, cx), cx))
-            .child(row(
-                "Restart 1-play (optional)",
-                "Region and language refresh immediately. Restart only if you prefer; playback will stop.",
-                pill("restart-locale", Some("refresh-cw"), "Restart 1-play", cx).on_click(|_, _, cx| {
-                    for player in crate::player::controller::tab_players(cx) {
-                        player.update(cx, |p, _| p.save_progress(true));
-                    }
-                    store::flush_all();
-                    if let Some(path) = crate::updater::appimage() { cx.set_restart_path(path); }
-                    cx.restart();
-                }),
-                cx,
-            ))
-            .child(row(
                 "Original video titles",
                 "Use the creator's title when you open a video",
                 switch("original-video-titles", s.original_video_titles, |s, v| s.original_video_titles = v, cx),
@@ -877,7 +854,7 @@ impl SettingsPage {
             ))
             .child(row("Theme", "", self.choice("theme", &[("dark".to_string(), "Dark"), ("light".to_string(), "Light"), ("system".to_string(), "System")], s.theme.clone(), |s, v| s.theme = v, cx), cx))
             .child(row("Glass theme", "See-through cards over a soft gradient in the accent colour", switch("glass", s.glass_theme, |s, v| s.glass_theme = v, cx), cx))
-            .child(row("Navigation glass", "Independent graphite glass for the floating bar and top-right controls. Off keeps a solid pill.", switch("nav-glass", s.navigation_glass, |s, v| s.navigation_glass = v, cx), cx))
+            .child(row("Navigation glass", "Independent adaptive glass for the floating bar and top-right controls. Off keeps a solid pill.", switch("nav-glass", s.navigation_glass, |s, v| s.navigation_glass = v, cx), cx))
             .when(s.glass_theme, |d| d.child(row(
                 "Glass look",
                 "How much light shows through. Text stays readable with all three",
@@ -1605,11 +1582,11 @@ impl SettingsPage {
                 card(cx)
                     .child(row(
                         "Import",
-                        "A backup from 1-play or BBM-Tube on your phone or PC, Takeout, NewPipe, FreeTube or OPML",
+                        "A backup from 1-play on your phone or PC (including older versions), Takeout, NewPipe, FreeTube or OPML",
                         import_button("imp", cx),
                         cx,
                     ))
-                    .child(row("Export full backup", "", export_button("exp-all", "bbm-tube-backup.json", ExportKind::Backup, cx), cx))
+                    .child(row("Export full backup", "", export_button("exp-all", "1-play-backup.json", ExportKind::Backup, cx), cx))
                     .child({
                         let days = store::settings_snapshot().auto_backup_days;
                         let mut choices = div().flex().gap_2();
@@ -1743,7 +1720,7 @@ impl SettingsPage {
                 pill("about-updates", Some("refresh-cw"), "Open", cx).on_click(cx.listener(|this, _, window, cx| {
                     this.select_section(Section::Updates, window, cx);
                 })), cx))
-            .child(row("A new home for YouTube", "BBM-Tube is now 1-play",
+            .child(row("A new home for YouTube", "1-play",
                 pill("welcome-again", None, "Welcome", cx).on_click(|_, window, cx| {
                     window.defer(cx, |window, cx| crate::ui::app::open_dialog(crate::ui::app::Dialog::Welcome, window, cx));
                 }), cx))
@@ -1855,6 +1832,7 @@ impl Render for SettingsPage {
             self.check_tools(cx);
         }
         let p = pal(cx);
+        let ink = liquid::navigation_ink(p.dark);
         let nav_glass = store::settings_snapshot().navigation_glass;
         let query = settings_search_text(self.search.read(cx).value().trim());
         QUERY.with(|q| *q.borrow_mut() = query.clone());
@@ -1871,8 +1849,8 @@ impl Render for SettingsPage {
             .border_1()
             .border_color(p.rim())
             .map(|d| p.relief(d))
-            .child(liquid::navigation_chrome(div().size(rems(1.75)).flex().items_center().justify_center().flex_none(), nav_glass)
-                .child(icon("search").size(rems(1.0)).text_color(white())))
+            .child(liquid::navigation_chrome(div().size(rems(1.75)).flex().items_center().justify_center().flex_none(), nav_glass, p.dark)
+                .child(icon("search").size(rems(1.0)).text_color(ink)))
             .child(div().flex_1().min_w_0().child(Input::new(&self.search).appearance(false).cleanable(true)));
         let mut pages = div().id("settings-pages").flex().map(|d| if narrow { d.flex_wrap().gap_2() } else { d.flex_col().gap(px(3.)) });
         for (sec, name, ic) in SECTIONS {
@@ -1909,13 +1887,13 @@ impl Render for SettingsPage {
                     .text_color(p.text)
                     .when(narrow && !active, |d| p.cut(d))
                     .when(active, |d| {
-                        let d = liquid::navigation_chrome(d, nav_glass).text_color(white()).font_weight(FontWeight::BOLD);
+                        let d = liquid::navigation_chrome(d, nav_glass, p.dark).text_color(ink).font_weight(FontWeight::BOLD);
                         if narrow { d } else { d.rounded(px(liquid::LENS_RADIUS)) }
                     })
                     .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
                     .child(div().flex().items_center().justify_center().flex_none().size(rems(1.75))
-                        .when(!active, |d| liquid::navigation_chrome(d, nav_glass).rounded(px(8.)))
-                        .child(icon(liquid::line_icon(ic)).size_4().text_color(white())))
+                        .when(!active, |d| liquid::navigation_chrome(d, nav_glass, p.dark).rounded(px(8.)))
+                        .child(icon(liquid::line_icon(ic)).size_4().text_color(ink)))
                     .child(div().min_w_0().truncate().child(t(name).to_string()))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.select_section(sec, window, cx);
@@ -1975,8 +1953,8 @@ impl Render for SettingsPage {
                     .flex_1().max_w(rems(53.75))
                     .min_w_0()
                     .when(narrow, |d| d.w_full())
-                    .child(div().flex().items_center().gap_4().pt_2().pb_1().child(liquid::navigation_chrome(div().flex().flex_none().items_center().justify_center().size(rems(2.75)), nav_glass)
-                        .rounded(px(13.)).child(icon(liquid::line_icon(art)).size(rems(1.35)).text_color(white()))).child(section_title(title, cx).text_3xl()))
+                    .child(div().flex().items_center().gap_4().pt_2().pb_1().child(liquid::navigation_chrome(div().flex().flex_none().items_center().justify_center().size(rems(2.75)), nav_glass, p.dark)
+                        .rounded(px(13.)).child(icon(liquid::line_icon(art)).size(rems(1.35)).text_color(ink))).child(section_title(title, cx).text_3xl()))
                     .child(content),
             ),
         )
