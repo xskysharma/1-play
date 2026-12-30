@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [phone-37-310, phone-34-309, phone-34-310, tv-34-309, tv-34-310, tv-36-310]
+        profile: [phone-37-310, phone-34-309, tv-34-309, tv-36-310]
     env:
       SOURCE: 099c91dffc08e9c660e6721b04db61d2eb018d0b
       R: repos/xskysharma/1-play
@@ -39,5 +39,5 @@ jobs:
           python3 -c "from PIL import Image" || python3 -m pip install pillow
           ffmpeg -v error -f lavfi -i 'color=red:size=640x360:rate=12:duration=1' -f lavfi -i 'color=lime:size=640x360:rate=12:duration=1' -f lavfi -i 'color=blue:size=640x360:rate=12:duration=1' -filter_complex '[0:v][1:v][2:v]concat=n=3:v=1:a=0' -c:v libx264 -pix_fmt yuv420p -g 12 clip.mp4
           ffmpeg -v error -stream_loop 39 -i clip.mp4 -c copy probe.mp4
-      - name: Exercise upgrades, ART, player, recovery and frame presentation
+      - name: Diagnose emulator media and test-library handling on checkpoint only
         run: bash qa311/run

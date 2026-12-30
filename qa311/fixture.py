@@ -58,6 +58,11 @@ if seed:
     pathlib.Path('settings.pb').write_bytes(settings)
     adb('push','settings.pb','/data/local/tmp/settings.pb')
     shell(f'cat /data/local/tmp/settings.pb >> {pref} && chown {uid}:{uid} {pref} && restorecon -R {root}/files/datastore')
+    # Existing install has already completed the one-time welcome screen.
+    welcome=root+'/shared_prefs/oneplay_welcome.xml'
+    pathlib.Path('seen.xml').write_text('<map><boolean name="seen_3" value="true"/></map>')
+    adb('push','seen.xml','/data/local/tmp/seen.xml')
+    shell(f'mkdir -p {root}/shared_prefs && cat /data/local/tmp/seen.xml > {welcome} && chown {uid}:{uid} {root}/shared_prefs {welcome} && restorecon {welcome}')
     start()
     check_data('before')
 else:

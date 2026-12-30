@@ -55,6 +55,7 @@ if [[ $device == tv ]]; then
   sed -i -E '/^(hw.lcd.(width|height|density)|hw.dPad|hw.initialOrientation|skin.name|skin.path) *=/d' "$config"
   printf '%s\n' hw.lcd.width=1920 hw.lcd.height=1080 hw.lcd.density=320 hw.dPad=yes hw.initialOrientation=landscape skin.name=1920x1080 skin.path=_no_skin >> "$config"
 fi
+echo 'vm.heapSize=384' >> "$ANDROID_AVD_HOME/verify309.avd/config.ini"
 phase="booting the emulator"
 adb start-server
 "$ANDROID_HOME/emulator/emulator" -avd verify309 -no-snapshot -no-boot-anim -noaudio -no-window -no-metrics -gpu swiftshader -accel on -memory 4096 -cores 2 -camera-back none -camera-front none -port 5554 >boot.log 2>&1 &
@@ -121,7 +122,7 @@ if [[ $device == tv ]];then
   adb shell wm density 320
   adb shell settings put system accelerometer_rotation 0
 else
-  adb shell wm size 1080x2160
+  adb shell wm size 1080x2250
   adb shell wm density 440
 fi
 adb shell svc wifi disable || true
@@ -140,6 +141,12 @@ adb install -r "$new"
 python3 qa311/fixture.py verify 2>verify.log || { echo "::error::$(tail -1 verify.log)";exit 1; }
 echo "::notice::$profile upgraded $oldver to 3.0.11. UID, history, watch position, settings, playlist and subscription retained."
 fi
+if [[ "$api" == 36 ]]; then
+  # ARM-only native command-line tools cannot execute reliably under x86 binary translation.
+  # Disconnect emulator Ethernet as well as enforcing the package firewall in smoke.
+  adb shell cmd ethernet set-ethernet-enabled false || true
+  sleep 2
+fi
 phase="ART verification and two player opens"
 mkdir -p "$RUNNER_TEMP/oneplay-smoke-$device"
 cp test.apk "$RUNNER_TEMP/oneplay-smoke-$device/test.apk"
@@ -147,7 +154,8 @@ bash qa311/smoke exercise "$device" "$api" >smoke.log 2>&1 || { tail -10 smoke.l
 echo "::notice::$profile signed release passed ART verification and both video-open/recovery transitions without a VerifyError, restart or ANR."
 if [[ "$api" != 36 ]];then
   phase="rendering a locally generated test video in the signed app"
-  python3 qa311/render.py
+  python3 qa311/render.py >draw.log 2>&1 || { tail -14 draw.log|cut -c1-250|while read -r x;do echo "::error::$x";done;exit 1; }
+  cat draw.log
 else
   phase="TV remote navigation and recovery"
   adb shell input keyevent KEYCODE_DPAD_CENTER

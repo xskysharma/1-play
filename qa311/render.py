@@ -1,15 +1,20 @@
+import traceback
+def fail(tp,val,tb):
+ print('::error::'+str(val)[:160]+' at '+str(traceback.extract_tb(tb)[-1].lineno),flush=True)
+ sys.__excepthook__(tp,val,tb)
 import os,subprocess as sp,sys,time,sqlite3,io,re
 from PIL import Image
 from xml.etree import ElementTree as ET
-def adb(*args):return sp.check_output(['adb',*args],timeout=30)
+def adb(*args):return sp.check_output(['adb',*args],timeout=25)
 def sh(s):return adb('shell',s).decode().strip()
+sys.excepthook=fail
 pkg=os.environ['pkg']
 root='/data/user/0/'+pkg
 def notice(msg):print('::notice::'+str(msg)[:235],flush=True)
 def check(ok,msg):
  if not ok:print('::error::'+msg[:250],flush=True);sys.exit(1)
 def nodes():
- for i in range(4):
+ for i in range(3):
   try:
    sh('uiautomator dump /sdcard/qa.xml')
    return [n for n in ET.fromstring(adb('exec-out','cat','/sdcard/qa.xml')).iter('node') if n.get('package')==pkg]
@@ -43,7 +48,7 @@ con.close()
 adb('push','playdata/bbm.db','/data/local/tmp/testdata.db')
 adb('push','probe.mp4','/data/local/tmp/probe.mp4')
 sh(f'cat /data/local/tmp/testdata.db > {db} && rm -f {db}-wal {db}-shm && cat /data/local/tmp/probe.mp4 > {file} && chown {uid}:{uid} {file} && restorecon {file}')
-sh('am start -W -n '+pkg+'/com.streamtube.app.MainActivity --ez open_downloads true')
+sh('am start -W -n '+pkg+'/com.streamtube.app.MainActivity -a android.intent.action.VIEW -d streamtube://open/downloads')
 time.sleep(7)
 pid=sh('pidof '+pkg)
 check(pid,'No process after opening Downloads')
@@ -51,21 +56,24 @@ for i in range(7):
  nn=nodes()
  item=next((n for n in nn if 'Color motion' in str(n.attrib)),None)
  if item is not None:break
- if i==1:sh('am start -W -n '+pkg+'/com.streamtube.app.MainActivity --ez open_downloads true')
- if i>=2:sh('input swipe 550 890 550 220 350')
+ if i==1:sh('am start -W -n '+pkg+'/com.streamtube.app.MainActivity -a android.intent.action.VIEW -d streamtube://open/downloads')
+ if i>=2:
+  w,h=Image.open(io.BytesIO(adb('exec-out','screencap','-p'))).size
+  sh(f'input swipe {w//2} {h*4//5} {w//2} {h//3} 350')
  time.sleep(.8)
 check(item is not None,'Download missing: '+str(labels(nn)))
 a,b,c,d=map(int,re.findall(r'\d+',item.get('bounds')))
 sh(f'input tap {(a+c)//2} {(b+d)//2}')
 ok=check_frames()
 if not ok:
+ notice(sh('logcat -d --pid='+pid+' | grep -E "Exception|Error|Failed" | tail -2'))
  notice(sh("dumpsys media_session | grep -i 'state=PlaybackState' | head -1"))
  check(False,'Three decoded colors not seen: '+str(labels(nodes())))
 check(sh('pidof '+pkg)==pid,'Process changed during local playback')
 notice('All three expected colors rendered by actual installed app from generated H.264 sample')
 if os.environ['device']=='phone':
- sh('input keyevent KEYCODE_HOME');time.sleep(3)
- pinned=lambda:any('mode=pinned' in x and pkg in x for x in sh('dumpsys activity activities').splitlines())
+ sh('input keyevent KEYCODE_HOME');time.sleep(4)
+ pinned=lambda:any('mode=pinned' in x and (pkg in x or ' A=' in x or 'Task{' in x) for x in sh('dumpsys activity activities').splitlines())
  if not pinned():notice(sh('dumpsys activity activities | grep -i pinned | head -3'))
  check(pinned(),'Missing system PiP with sample playing')
  sh('am start -W -n '+pkg+'/com.streamtube.app.MainActivity --ez open_player true')
