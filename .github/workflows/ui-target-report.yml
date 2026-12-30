@@ -1,0 +1,26 @@
+name: Inspect emulator control diagnostics
+on:
+  push:
+    branches: [checks/phone-targets-7458dd4]
+    paths: [.github/workflows/ui-target-report.yml]
+permissions:
+  actions: read
+jobs:
+  bounds:
+    if: github.repository == 'xskysharma/1-play' && github.actor == 'xskysharma'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Read just the offline emulator fixture control bounds
+        run: |
+          gh api repos/xskysharma/1-play/actions/jobs/163314434184/logs > prior
+          python3 - <<'PY'
+          import re
+          for line in open('prior',errors='ignore'):
+            m=re.search(r"'(Home|Search|Search by voice|Subscriptions|Shorts|You)', '(true|false)', '(true|false)', '(\[\d+,\d+\]\[\d+,\d+\])'",line)
+            if m:print('::notice::'+' '.join(m.groups()))
+            if 'phone control check' in line:
+              print('::notice::Found clickable bounds for '+' '.join(re.findall('Search by voice|Home|Search',line)))
+          PY
