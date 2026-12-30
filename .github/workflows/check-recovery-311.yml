@@ -26,10 +26,15 @@ jobs:
         run: |
           set -euo pipefail
           trap 'echo "::error::Assertion line $LINENO for job $j" ' ERR
+          gh api "$R/actions/runs/52708392872/logs" >logs.zip
           for j in 163124316015 163124316408 163124316358; do
             gh api "$R/actions/jobs/$j" |jq -e '.run_id==52708392872 and .conclusion=="success" and .head_sha=="7d24c72d3f7f6577094eda9d2eebc588c7a89684"'
-            gh api "$R/actions/jobs/$j/logs" >verification.log
-            echo "::notice::Log $j ($(wc -c <verification.log) bytes)";grep -Ei "expected colors|UID, history|signed release passed|original PNG|OK, Right|PiP pinned|suppress|reached.*limit" verification.log|cut -c1-198|while read -r l;do echo "::warning::${l//::/ }";done || true
+            case "$j" in
+              163124316015) name=tv-34-309;;
+              163124316408) name=tv-34-310;;
+              163124316358) name=phone-37-310;;
+            esac
+            unzip -p logs.zip "*($name)*txt" >verification.log
             grep -Fq 'All three expected colors rendered by actual installed app' verification.log
             grep -Fq 'UID, history, watch position, settings, playlist and subscription retained' verification.log
             grep -Fq 'signed release passed ART verification and both video-open/recovery transitions without a VerifyError' verification.log
