@@ -119,6 +119,15 @@ impl Scene {
             }
             Primitive::MonochromeSprite(sprite) => {
                 sprite.order = order;
+                if sprite.color.h == 0.71875 && (sprite.color.s == 0.25 || sprite.color.s == 0.75)
+                    && (sprite.color.l == 0. || sprite.color.l == 1.) {
+                    // Associate just marked SVGs with their innermost glass pane.
+                    let centre = sprite.bounds.center();
+                    sprite.pad = self.quads.iter().rev()
+                        .find(|q| q.background.uses_liquid_backdrop() && q.bounds.contains(&centre))
+                        .map(|q| q.backdrop_key() | if sprite.color.s == 0.25 { 1 << 31 } else { 0 })
+                        .unwrap_or(0);
+                }
                 self.monochrome_sprites.push(*sprite);
             }
             Primitive::SubpixelSprite(sprite) => {
@@ -945,5 +954,27 @@ impl PathVertex<Pixels> {
             st_position: self.st_position,
             content_mask: self.content_mask.scale(factor),
         }
+    }
+}
+
+// Clip to the render target before converting coordinates to unsigned pixels.
+// Only visible, control-sized regions can request a copy.
+impl Quad {
+    /// Packed origin shared with the monochrome glyph shader.
+    pub fn backdrop_key(&self) -> u32 {
+        let x = self.bounds.origin.x.0.floor().clamp(0., 65534.) as u32;
+        let y = self.bounds.origin.y.0.floor().clamp(0., 32766.) as u32;
+        (x + 1) | ((y + 1) << 16)
+    }
+
+    /// A device-space crop of the scene immediately behind this control.
+    pub fn backdrop_crop(&self, width: u32, height: u32) -> Option<[u32; 4]> {
+        if !self.background.uses_liquid_backdrop() { return None; }
+        let b = self.bounds;
+        let x = b.origin.x.0.floor().max(0.) as u32;
+        let y = b.origin.y.0.floor().max(0.) as u32;
+        let w = ((b.origin.x.0 + b.size.width.0).ceil() as u32).min(width).saturating_sub(x);
+        let h = ((b.origin.y.0 + b.size.height.0).ceil() as u32).min(height).saturating_sub(y);
+        (w > 0 && h > 0 && w <= 4096 && h <= 512).then_some([x, y, w, h])
     }
 }

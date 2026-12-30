@@ -854,6 +854,7 @@ impl SettingsPage {
             ))
             .child(row("Theme", "", self.choice("theme", &[("dark".to_string(), "Dark"), ("light".to_string(), "Light"), ("white".to_string(), "White"), ("cream".to_string(), "Cream"), ("mist".to_string(), "Mist"), ("off_white".to_string(), "Off-white"), ("off_blue".to_string(), "Off-blue"), ("off_cream".to_string(), "Off-cream"), ("mustard".to_string(), "Light mustard"), ("system".to_string(), "System")], s.theme.clone(), |s, v| s.theme = v, cx), cx))
             .child(row("Glass theme", "See-through cards over a soft gradient in the accent colour", switch("glass", s.glass_theme, |s, v| s.glass_theme = v, cx), cx))
+            .child(row("Search dock", "Use Home, Explore, Library and Search in the bottom bar. Shorts and Subscriptions stay in the menu.", switch("search-dock", s.search_dock, |s, v| s.search_dock = v, cx), cx))
             .child(row("Navigation glass", "Independent adaptive glass for the floating bar and top-right controls. Off keeps a solid pill.", switch("nav-glass", s.navigation_glass, |s, v| s.navigation_glass = v, cx), cx))
             .when(s.glass_theme, |d| d.child(row(
                 "Glass look",

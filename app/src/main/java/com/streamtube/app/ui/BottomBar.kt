@@ -237,7 +237,7 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
                 if (place.picture != null) com.streamtube.app.ui.components.Avatar(place.picture, diameter, name = place.profile)
                 else Text(place.profile.take(1).uppercase(), color = Color.White, fontSize = if (names) 12.sp else 14.sp, lineHeight = 16.sp)
             }
-        } else Icon(if (on) place.iconSelected else place.icon, null, mark.glassInk().size(if (names) 22.dp else if (LocalTelevision.current) 26.dp else 24.dp), tint = ink)
+        } else Icon(if (on) place.iconSelected else place.icon, null, mark.glassInk().size(if (LocalTelevision.current) 26.dp else 22.dp), tint = ink)
         // The whole word where there is room for it.
         if (names) Text(if (room.value >= 98f * density.fontScale) place.label else place.short, Modifier.padding(top = 1.dp).glassInk(), color = ink, fontSize = if (room >= 68.dp) 13.sp else 12.sp, lineHeight = 16.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, letterSpacing = 0.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }

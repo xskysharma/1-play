@@ -41,6 +41,13 @@ uniform float radius;
 uniform float rim;
 uniform float bend;
 uniform float dark;
+uniform float navigation;
+
+half4 lensColor(half4 c) {
+    half grey = dot(c.rgb, half3(0.2126, 0.7152, 0.0722));
+    half3 vivid = clamp(mix(half3(grey), c.rgb, half(1.4)), half3(0.0), half3(c.a));
+    return half4(mix(c.rgb, vivid, half(navigation)), c.a);
+}
 
 float box(float2 p, float2 b, float r) {
     float2 q = abs(p) - b + r;
@@ -51,7 +58,7 @@ half4 main(float2 at) {
     float2 b = size * 0.5;
     float2 p = at - b;
     float d = box(p, b, radius);
-    if (d <= -rim) return content.eval(at);
+    if (d <= -rim) return lensColor(content.eval(at));
     float slope = 1.0 - clamp(-d / rim, 0.0, 1.0);
     float2 e = float2(1.0, 0.0);
     float2 n = float2(box(p + e.xy, b, radius) - box(p - e.xy, b, radius), box(p + e.yx, b, radius) - box(p - e.yx, b, radius));
@@ -64,19 +71,21 @@ half4 main(float2 at) {
     float edge = smoothstep(0.80, 1.0, slope);
     float lit = pow(abs(dot(n, normalize(float2(-0.55, -0.85)))), 2.5);
     c.rgb += half3(edge * (0.05 + 0.26 * lit) * mix(0.6, 1.0, dark));
-    return half4(clamp(c.rgb, half3(0.0), half3(c.a)), c.a);
+    return lensColor(half4(clamp(c.rgb, half3(0.0), half3(c.a)), c.a));
 }
 """
 
 @RequiresApi(33)
-internal fun lensEffect(width: Float, height: Float, radius: Float, density: Float, dark: Boolean, s: RuntimeShader = RuntimeShader(LENS)): RenderEffect {
+internal fun lensEffect(width: Float, height: Float, radius: Float, density: Float, dark: Boolean, s: RuntimeShader = RuntimeShader(LENS), navigation: Boolean = false): RenderEffect {
     s.setFloatUniform("size", width, height)
     s.setFloatUniform("radius", radius.coerceAtMost(minOf(width, height) / 2))
     // Refract a narrow band around a capsule, keeping the center undistorted.
     // Both values shrink with the capsule during a collapse.
-    val band = minOf(radius * 0.36f, 9f * density, minOf(width, height) * 0.2f).coerceAtLeast(1f)
+    val band = if (navigation) minOf(radius * 0.55f, 12f * density, minOf(width, height) * 0.28f).coerceAtLeast(1f)
+        else minOf(radius * 0.36f, 9f * density, minOf(width, height) * 0.2f).coerceAtLeast(1f)
+    s.setFloatUniform("navigation", if (navigation) 1f else 0f)
     s.setFloatUniform("rim", band)
-    s.setFloatUniform("bend", band * 0.76f)
+    s.setFloatUniform("bend", band * (if (navigation) 0.98f else 0.76f))
     s.setFloatUniform("dark", if (dark) 1f else 0f)
     return RenderEffect.createRuntimeShaderEffect(s, "content")
 }
@@ -218,7 +227,7 @@ fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = 
 
 /** Keeps the effect of one pane, made anew only when the pane changes its size. */
 @RequiresApi(33)
-internal class Lens(private val dark: Boolean) {
+internal class Lens(private val dark: Boolean, private val navigation: Boolean = false) {
     // A dock resize changes the uniforms, never the program. Avoid a compilation per animation frame.
     private val shader by lazy { runCatching { RuntimeShader(LENS) }.getOrNull() }
     private var width = -1f
@@ -235,7 +244,7 @@ internal class Lens(private val dark: Boolean) {
             height = h
             radius = r
             scale = density
-            made = runCatching { lensEffect(w, h, r, density, dark, program).asComposeRenderEffect() }.getOrNull()
+            made = runCatching { lensEffect(w, h, r, density, dark, program, navigation).asComposeRenderEffect() }.getOrNull()
         }
         return made
     }

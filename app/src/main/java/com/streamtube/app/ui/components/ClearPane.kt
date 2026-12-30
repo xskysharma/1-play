@@ -65,13 +65,17 @@ internal fun BoxScope.ClearPane(
         val layer = rememberGraphicsLayer()
         remember(layer) { Pane(layer) }
     } else null
-    val optics = remember { if (Build.VERSION.SDK_INT >= 33) Lens(true) else null }
+    val optics = remember { if (Build.VERSION.SDK_INT >= 33) Lens(true, navigation = true) else null }
     Box(face.clip(shape).border(1.dp, edge, shape)) {
         if (pane != null && source != null) {
             Box(Modifier.matchParentSize()
                 .onPlaced { pane.origin = it }
                 .drawWithContent {
-                    pane.layer.record { this@drawWithContent.drawContent() }
+                    pane.layer.record {
+                        this@drawWithContent.drawContent()
+                        // Sample the same smoked picture users see when choosing icon ink.
+                        drawRect(Color.Black.copy(alpha = 0.24f))
+                    }
                     drawLayer(pane.layer)
                 }
                 .graphicsLayer {
@@ -86,6 +90,7 @@ internal fun BoxScope.ClearPane(
                     fallbackTint = HazeTint(Color.Transparent)
                 })
         }
+        if (pane == null) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.20f)))
         Box(Modifier.matchParentSize().background(glint))
         Box(Modifier.matchParentSize().padding(1.5.dp).border(.6.dp, Brush.verticalGradient(listOf(
             Color.White.copy(alpha = .32f), Color.Transparent, Color.Black.copy(alpha = .13f))), shape))

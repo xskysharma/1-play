@@ -556,8 +556,42 @@ QuadVertexOutput quad_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_I
     return output;
 }
 
+// Same capsule SDF, edge displacement and 5x5 kernel as fs_liquid on WGPU.
+Texture2D<float4> t_liquid : register(t2);
+float4 sample_liquid(Bounds b, float2 pos, float2 dim) {
+    float r = min(b.size.x, b.size.y) * 0.5;
+    float2 p = pos - b.origin - b.size * 0.5;
+    float2 axis = max(b.size * 0.5 - r, 0.0);
+    float2 delta = p - clamp(p, -axis, axis);
+    float2 n = delta / max(length(delta), 0.001);
+    float inset = r - length(delta);
+    float edge = 1.0 - smoothstep(0.0, r * 0.55, inset);
+    float2 bend = (pos - max(floor(b.origin), 0.0) - n * (r * 0.54 * edge * edge)) / dim;
+    float2 step_px = (r * 0.125) / dim;
+    float3 c = 0.0;
+    [loop] for (int j = -2; j <= 2; j++) {
+        [loop] for (int i = -2; i <= 2; i++) {
+            float weight = (3 - abs(i)) * (3 - abs(j));
+            c += t_liquid.SampleLevel(s_sprite, clamp(bend + float2(i,j) * step_px, 0.001, 0.999), 0.0).rgb * weight;
+        }
+    }
+    c /= 81.0;
+    float grey = dot(c, float3(0.2126, 0.7152, 0.0722));
+    c = saturate(lerp(grey.xxx, c, 1.4)) * 0.76;
+    float glint = abs(dot(n, float2(0.7071, 0.7071)));
+    float rim = (1.0 - smoothstep(0.45, 1.55, inset)) * (0.16 + 0.62 * glint * glint);
+    c *= 1.0 - 0.23 * edge * max(n.y, 0.0);
+    c = lerp(c, float3(1,1,1), rim + 0.08 * edge * max(-n.y, 0.0));
+    return float4(c, saturate(inset + 0.5));
+}
+
 float4 quad_fragment(QuadFragmentInput input): SV_Target {
     Quad quad = quads[input.quad_id];
+    if (quad.background.pad == 1u) {
+        uint w, h;
+        t_liquid.GetDimensions(w, h);
+        if (w > 0 && h > 0) return sample_liquid(quad.bounds, input.position.xy, float2(w, h));
+    }
     float4 background_color = gradient_color(quad.background, input.position.xy, quad.bounds,
     input.background_solid, input.background_color0, input.background_color1);
 
@@ -1148,6 +1182,7 @@ struct MonochromeSprite {
 };
 
 struct MonochromeSpriteVertexOutput {
+    nointerpolation uint pane: TEXCOORD2;
     float4 position: SV_Position;
     float2 tile_position: POSITION;
     nointerpolation float4 color: COLOR;
@@ -1155,6 +1190,7 @@ struct MonochromeSpriteVertexOutput {
 };
 
 struct MonochromeSpriteFragmentInput {
+    nointerpolation uint pane: TEXCOORD2;
     float4 position: SV_Position;
     float2 tile_position: POSITION;
     nointerpolation float4 color: COLOR;
@@ -1174,6 +1210,7 @@ MonochromeSpriteVertexOutput monochrome_sprite_vertex(uint vertex_id: SV_VertexI
     float4 color = hsla_to_rgba(sprite.color);
 
     MonochromeSpriteVertexOutput output;
+    output.pane = sprite.pad;
     output.position = device_position;
     output.tile_position = tile_position;
     output.color = color;
@@ -1184,6 +1221,26 @@ MonochromeSpriteVertexOutput monochrome_sprite_vertex(uint vertex_id: SV_VertexI
 float4 monochrome_sprite_fragment(MonochromeSpriteFragmentInput input): SV_Target {
     float sample = t_sprite.Sample(s_sprite, input.tile_position).r;
     float alpha_corrected = apply_contrast_and_gamma_correction(sample, input.color.rgb, grayscale_enhanced_contrast, gamma_ratios);
+    if (input.pane != 0u) {
+        uint w, h;
+        t_liquid.GetDimensions(w, h);
+        if (w > 0 && h > 0) {
+            float2 origin = float2(input.pane & 65535u, (input.pane >> 16u) & 32767u) - 1.0;
+            float2 p = input.position.xy - origin;
+            float3 avg = 0.0;
+            [unroll] for (int j = -1; j <= 1; j++) {
+                [unroll] for (int i = -1; i <= 1; i++) {
+                    float2 uv = (p + float2(i,j) * 3.0) / float2(w,h);
+                    avg += t_liquid.SampleLevel(s_sprite, uv, 0.0).rgb;
+                }
+            }
+            float3 rgb = avg * (0.76 / 9.0);
+            float3 linear_rgb = pow((rgb + 0.055) / 1.055, 2.4);
+            bool light = dot(linear_rgb, float3(0.2126, 0.7152, 0.0722)) > 0.179;
+            float ink = (light != ((input.pane >> 31u) != 0u)) ? 0.0 : 1.0;
+            return float4(ink.xxx, input.color.a * sample);
+        }
+    }
     return float4(input.color.rgb, input.color.a * alpha_corrected);
 }
 

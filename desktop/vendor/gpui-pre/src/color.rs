@@ -521,6 +521,16 @@ pub const fn yellow() -> Hsla {
 }
 
 impl Hsla {
+    /// Mark achromatic SVG ink for backdrop contrast. At lightness zero
+    /// or one, changing hue and saturation preserves the fallback RGB.
+    pub fn backdrop_ink(mut self, outline: bool) -> Self {
+        if self.l == 0.0 || self.l == 1.0 {
+            self.h = 0.71875;
+            self.s = if outline { 0.25 } else { 0.75 };
+        }
+        self
+    }
+
     /// Converts this HSLA color to an RGBA color.
     pub fn to_rgb(self) -> Rgba {
         self.into()
@@ -908,6 +918,18 @@ impl LinearColorStop {
 }
 
 impl Background {
+    /// Opt in to a bounded backdrop copy. Other renderers use the supplied
+    /// fallback gradient. The marker occupies the existing alignment word.
+    pub fn with_liquid_backdrop(mut self) -> Self {
+        self.pad = 1;
+        self
+    }
+
+    /// Whether this fill needs a snapshot before drawing its children.
+    pub fn uses_liquid_backdrop(&self) -> bool {
+        self.pad == 1
+    }
+
     /// Returns the solid color if this is a solid background, None otherwise.
     pub fn as_solid(&self) -> Option<Hsla> {
         if self.tag == BackgroundTag::Solid {

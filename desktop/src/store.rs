@@ -209,6 +209,7 @@ pub struct Settings {
     pub glass_theme: bool,
     /// Independent graphite glass for navigation and the top-right controls.
     pub navigation_glass: bool,
+    pub search_dock: bool,
     /// how much shows through the glass: "clear", "balanced" or "solid"
     pub glass_look: String,
     /// hides counts, badges and the dot on the bell
@@ -492,6 +493,7 @@ impl Default for Settings {
             accent: 0xff0033,
             glass_theme: true,
             navigation_glass: true,
+            search_dock: false,
             glass_look: "balanced".into(),
             focus_mode: false,
             reduce_motion: false,

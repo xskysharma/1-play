@@ -1,6 +1,5 @@
 //! The one place for the look of the app's glass: its colours, radii, rims and the marks on it.
-//! GPUI has no blur behind an element, so a pane that lies over a page is denser than one that
-//! stands on the window's own backdrop.
+//! Navigation samples a control-sized crop on compatible Direct3D and WGPU surfaces.
 use super::*;
 
 /// Panes that hold a whole part of the window: the sidebar, dialogs.
@@ -12,7 +11,7 @@ pub const LENS_RADIUS: f32 = 12.;
 /// Free space around a floating pane.
 pub const GAP: f32 = 10.;
 /// Height of the bar at the foot of a narrow window, as on the phone.
-pub const BAR_HEIGHT: f32 = 52.;
+pub const BAR_HEIGHT: f32 = 44.;
 
 /// Contrast of two solid colours, from 1 to 21.
 pub fn contrast(a: Hsla, b: Hsla) -> f32 {
@@ -452,11 +451,10 @@ pub fn smoked<E: Styled>(d: E) -> E {
         .border_1().border_color(white().opacity(0.24))
 }
 
-// GPUI does not expose framebuffer sampling. Keep the actual artwork in the
-// compositor, with specular edges instead of a full-window copy/readback.
+// These are the fallback stops on render targets that disallow copying.
 fn navigation_body(glass: bool, dark: bool) -> [Hsla; 2] {
     if glass {
-        [white().opacity(0.085), white().opacity(0.)]
+        [black().opacity(0.20), black().opacity(0.28)]
     } else if dark {
         [rgb(0x242429).into(), rgb(0x101014).into()]
     } else {
@@ -476,7 +474,7 @@ pub fn navigation_ink(dark: bool) -> Hsla {
 /// contour keeps the path readable when it crosses from dark to bright.
 pub fn search_orbit(size: f32) -> Div {
     div().relative().flex().flex_none().size(px(size)).rounded_full().items_center().justify_center()
-        .border(px(1.)).border_color(rgb(0x78cfff))
+        .border(px(1.)).border_color(rgb(0xa4ecff)).shadow(vec![edge(black().opacity(0.68), 0., 1.)])
         .child(div().size(px(size - 3.)).rounded_full().border(px(3.)).border_color(rgb(0x159ee0)))
         .child(div().absolute().top(px(1.)).left(px(size * 0.30)).w(px(size * 0.4))
             .h(px(1.5)).rounded_full().bg(white().opacity(0.84)))
@@ -484,8 +482,8 @@ pub fn search_orbit(size: f32) -> Div {
 
 /// Use opposing edges for the icon over a moving feed.
 pub fn navigation_mark(name: &str, size: impl Into<Length> + Clone, dark: bool) -> Div {
-    let ink = navigation_ink(dark);
-    let rim = navigation_ink(!dark);
+    let ink = navigation_ink(dark).backdrop_ink(false);
+    let rim = navigation_ink(!dark).backdrop_ink(true);
     let mut d = div().flex().relative().flex_none().size(size);
     for (x,y) in [(0., -1.), (1., 0.), (0., 1.), (-1., 0.)] {
         d = d.child(icon(name).absolute().left(px(x)).top(px(y)).size_full().text_color(rim));
@@ -494,22 +492,21 @@ pub fn navigation_mark(name: &str, size: impl Into<Length> + Clone, dark: bool) 
 }
 
 pub fn navigation_lens(dark: bool) -> Background {
-    let ink = navigation_ink(dark);
-    linear_gradient(180., linear_color_stop(ink.opacity(0.15), 0.), linear_color_stop(ink.opacity(0.085), 1.))
+    let ink = if dark { white() } else { Hsla::from(rgb(0xe3ecff)) };
+    linear_gradient(180., linear_color_stop(ink.opacity(0.25), 0.), linear_color_stop(ink.opacity(0.12), 1.))
 }
 
 /// Independently toggle glass on the dock and top-right controls in any page theme.
 pub fn navigation_chrome<E: Styled>(d: E, glass: bool, dark: bool) -> E {
     let [top, bottom] = navigation_body(glass, dark);
     let rim = navigation_ink(dark).opacity(if glass { 0.25 } else { 0.16 });
+    let fill = linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(bottom, 1.));
     let d = d.rounded_full().border_1()
-        .bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(bottom, 1.)))
+        .bg(if glass { fill.with_liquid_backdrop() } else { fill })
         .border_color(rim).text_color(navigation_ink(dark));
-    // One small zero-radius edge and a bounded shadow, no full-window blur. Compact
-    // systems omit both shadows but retain the frosted stops and contrasting ink.
+    // The renderer adds the rim. Compact systems skip the outer shadow.
     if glass && !crate::memory::compact() {
-        d.shadow(vec![edge(white().opacity(0.55), 0., 1.), edge(black().opacity(0.14), 0., -1.),
-            soft(black().opacity(if dark { 0.22 } else { 0.12 }), 3., 8., -2.)])
+        d.shadow(vec![soft(black().opacity(if dark { 0.26 } else { 0.15 }), 4., 14., -2.)])
     } else { d }
 }
 
@@ -519,7 +516,7 @@ pub fn navigation_button(id: impl Into<ElementId>, name: &str, dark: bool) -> St
         .size_10().rounded_full().cursor_pointer().text_color(ink)
         .hover(move |s| s.bg(ink.opacity(0.11)))
         .active(move |s| s.bg(ink.opacity(0.12)))
-        .child(icon(name).text_color(ink))
+        .child(navigation_mark(name, px(19.), dark))
 }
 
 /// Independent rounded-square control over the page, with a constant-contrast material.
@@ -527,7 +524,7 @@ pub fn navigation_squircle(id: impl Into<ElementId>, name: &str, glass: bool, da
     let ink = navigation_ink(dark);
     navigation_chrome(div().id(id.into()).flex().flex_none().items_center().justify_center()
         .size(rems(3.)).cursor_pointer().text_color(ink), glass, dark)
-        .rounded(rems(1.0))
+        .rounded_full()
         .hover(move |s| s.border_color(ink.opacity(0.24))).active(move |s| s.border_color(ink.opacity(0.45)))
         .child(if name == "search" { search_orbit(23.) } else { navigation_mark(name, rems(1.45), dark) })
 }
