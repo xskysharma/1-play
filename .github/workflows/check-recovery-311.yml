@@ -6,7 +6,7 @@ on:
 permissions:
   actions: read
   contents: write
-concurrency: oneplay-recovery-311
+concurrency: oneplay-glass-311
 jobs:
   verify:
     if: github.repository == 'xskysharma/1-play' && github.actor == 'xskysharma'
