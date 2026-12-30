@@ -12,15 +12,17 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 
 **1-play is an independent YouTube player for Android, Android TV, Windows and Linux.** Follow channels without a Google account, rewind live streams when DVR is available, listen in the background and keep a video above other windows while you work. Your subscriptions can move between devices by QR code over your own Wi-Fi, without a cloud account.
 
-## What’s new in 1-play Premium 3.0.11
+## What’s new in 1-play Premium 3.0.11  
 
-- **Player controls** · Change playback speed directly on recorded videos. Choose Customize controls on Android or Customize player controls on desktop to hide or reorder supported shortcuts. Your choices stay on this device. Restore the defaults at any time. Available buttons depend on screen size and platform.
-- **Navigation** · A graphite bottom bar, a sliding highlight and matching search and voice controls. Turn Navigation glass off to keep the same layout with a solid background. On Android, slide across the tabs and lift your finger to switch.
-- **Settings and downloads** · Find update checks and release notes under Settings → Check for updates. Grouped controls, monochrome icons and clearer selection states make options easier to find.
-- **Android TV** · Stronger focus outlines and more predictable D-pad movement. Turn off Settings → TV screen → Keep playing on Back to stop playback when leaving the player.
-- **Feeds and languages** · Changing country, content language or filters refreshes affected feeds and resets pagination. The interface language is separate. Some labels and creator titles remain in their original language.
-- **Windows and Linux** · Fewer concurrent background requests on lower-memory computers and a fix for a database lock during notification refresh.
-- **Updates** · Stricter checks for package metadata and resumed downloads. You choose when to install.
+**If you installed 3.0.10, update in place.** Choose the same app edition you already have. Keep your library. After updating, confirm **Settings → About** shows **Version 3.0.11**.
+
+- **Android 17 recovery** · This build disables the Android code optimization and resource shrinking that caused the home-screen crash on Android 17, and uses a tested playback-core rebuild. Choose Customize controls on Android or Customize player controls on desktop to hide or reorder supported shortcuts. Your choices stay on this device. Restore the defaults at any time. Available buttons depend on screen size and platform.
+- **Playback** · Invalid video dimensions are checked before layout and picture-in-picture. Late results from an old video no longer take over a newer video, and the player keeps the same playback quality through a video change. Turn Navigation glass off to keep the same layout with a solid background. On Android, slide across the tabs and lift your finger to switch.
+- **Liquid Glass** · The upper controls and dock use a translucent smoked finish with white icons across Android, Android TV, Windows and Linux. under Settings → Check for updates. 
+- **Navigation** · The dock folds down to one icon as you scroll. Tap it or reverse the scroll to expand it. Turn off Settings → TV screen → Keep playing on Back to stop playback when leaving the player.
+- **Android TV** · Reduced artwork memory use, safer remote seeking after a video change and improved playback stability. 
+- **Windows and Linux** · Improvements to window controls, playback shutdown, image caching and navigation. 
+- **Region and language** · Automatic selection uses system language and device or network country. Automatic region selection now keeps working in new installations.
 
 ### 1-play 3.0.9 on Windows and Linux
 
@@ -63,7 +65,7 @@ Connect both devices to the same trusted Wi-Fi. Open the QR button, show the cod
 | [Linux DEB](https://github.com/xskysharma/1-play/releases/download/v3.0.11/1-play_3.0.11_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
 | [Linux AppImage](https://github.com/xskysharma/1-play/releases/download/v3.0.11/1-play-3.0.11-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
 
-Install the matching package over 3.0.9 or 3.0.10 to keep your library. If you already have an Android test build with version code 310 or higher, wait for a newer release. Uninstalling to downgrade can erase your data.
+Install the matching 3.0.11 package directly over 3.0.9 or 3.0.10 to keep your library. If you already have an Android test build with version code 310 or higher, wait for a newer release. Uninstalling to downgrade can erase your data.
 
 ## Find your controls
 
