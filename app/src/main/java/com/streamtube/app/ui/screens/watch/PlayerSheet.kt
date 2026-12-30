@@ -319,8 +319,8 @@ fun PlayerSheet(
         val floating = television || settings.miniPlayerStyle == "youtube"
         val miniH = DockedPlayerHeight
         val gutter = if (fullW < 340.dp) 8.dp else 12.dp
-        val inset = gutter + 6.dp
         val previewH = minOf(48.dp, fullW * 0.14f)
+        val inset = gutter + (miniH - 16.dp - previewH) / 2
         val miniW = previewH * 16f / 9f
         val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
         val previewStart = if (rtl) fullW - inset - miniW else inset
@@ -640,8 +640,8 @@ fun PlayerSheet(
                         val placed = m.measure(androidx.compose.ui.unit.Constraints.fixed(videoWAt(q).roundToPx().coerceAtLeast(1), videoHAt(q).roundToPx().coerceAtLeast(1)))
                         layout(placed.width, placed.height) { placed.place(videoXAt(q).roundToPx(), videoYAt(q).roundToPx()) }
                     }
-                    // Keep the established floating-window layer only. In docked mode the
-                    // separate rounded shell supplies the styling without clipping an AndroidView.
+                    // The floating window retains its own shadow. The dock uses the existing
+                    // transform layer below so the texture, its poster and letterboxing share one outline.
                     .then(if (floating && p < 1f) Modifier.graphicsLayer {
                         val small = (1f - at.value).coerceIn(0f, 1f)
                         shape = RoundedCornerShape(18.dp * small)
@@ -649,6 +649,11 @@ fun PlayerSheet(
                         shadowElevation = (10.dp * small).toPx()
                     } else Modifier))
                     .graphicsLayer {
+                        if (!floating && !fs && at.value < 1f) {
+                            // Concentric with the 30dp shell at rest, then flatten as the sheet opens.
+                            shape = RoundedCornerShape(previewH * (0.5f * (1f - at.value.coerceIn(0f, 1f))))
+                            clip = true
+                        }
                         val down = sheet.fsPull.coerceIn(0f, 1f)
                         val up = sheet.fsPull.coerceIn(-1f, 0f)
                         val k = (1f + 0.06f * sheet.pullUp) * (1f - 0.12f * down)

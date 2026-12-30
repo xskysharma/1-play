@@ -23,11 +23,12 @@ sealed interface VoiceAsk {
         private val skipTurned = Regex("^(?:go|skip|jump|seek|move) (\\d+|[a-z]+) (seconds?|minutes?) (forward|forwards|ahead|back|backward|backwards)$")
 
         /** The controls count only while [playing] something; without a video "next" is a search like any other. */
-        fun of(said: String, playing: Boolean): VoiceAsk? {
+        fun of(said: String, playing: Boolean, television: Boolean = false): VoiceAsk? {
             val words = said.trim().trim('.', ',', '!', '?', '"', '\u201c', '\u201d', '\u0964').trim()
             if (words.isEmpty()) return null
             Regex("""^hey[, ]+sky(?:[, ]+(.+))?$""", RegexOption.IGNORE_CASE).matchEntire(words)?.let {
-                return YouTube(it.groupValues[1].trim())
+                val query = it.groupValues[1].trim()
+                return if (television) Search(query) else YouTube(query)
             }
             val plain = words.lowercase().replace(Regex("\\s+"), " ").replace(polite, "").trim()
             if (playing) {

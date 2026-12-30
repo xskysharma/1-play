@@ -80,6 +80,12 @@ import kotlin.math.sin
 @Composable
 fun VoicePanel(onClose: (said: String?, resume: () -> Unit) -> Unit) {
     val context = LocalContext.current
+    val tv = LocalTelevision.current
+    val fireTv = tv && (android.os.Build.MODEL.startsWith("AFT", ignoreCase = true) ||
+        context.packageManager.hasSystemFeature("amazon.hardware.fire_tv"))
+    val preferSystemWindow = remember(fireTv) {
+        fireTv && Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(context.packageManager) != null
+    }
     val player = LocalContainer.current.player.player
     val answer by rememberUpdatedState(onClose)
     // Otherwise the microphone hears the video.
@@ -88,12 +94,14 @@ fun VoicePanel(onClose: (said: String?, resume: () -> Unit) -> Unit) {
     fun close(said: String?) { if (!answered) { answered = true; answer(said) { if (held) player.play() } } }
     DisposableEffect(Unit) { onDispose { if (held && !answered) player.play() } }
     fun allowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-    var ready by remember { mutableStateOf(allowed() && SpeechRecognizer.isRecognitionAvailable(context)) }
+    var ready by remember { mutableStateOf(!preferSystemWindow && allowed() && SpeechRecognizer.isRecognitionAvailable(context)) }
     var missing by remember { mutableStateOf<String?>(null) }
 
     // The system's own speech window has the microphone already: used when this app may not have it.
     val window = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        close(r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() })
+        val result = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull { it.isNotBlank() }
+        if (tv && result == null && r.resultCode != android.app.Activity.RESULT_CANCELED) missing = "Search with the TV keyboard"
+        else close(result)
     }
     fun other(why: String) {
         val ask = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH).putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
@@ -104,6 +112,11 @@ fun VoicePanel(onClose: (said: String?, resume: () -> Unit) -> Unit) {
     }
     LaunchedEffect(Unit) {
         when {
+            // Fire TV's remote mic belongs to the system. Ask the speech activity
+            // for text first, then use the TV keyboard when no activity exists.
+            preferSystemWindow -> {
+                other("Use voice input on the TV keyboard or type your search")
+            }
             ready -> Unit
             !SpeechRecognizer.isRecognitionAvailable(context) -> other("This device has no speech service. \u201cSpeech Recognition & Synthesis\u201d by Google adds one.")
             else -> runCatching { permission.launch(Manifest.permission.RECORD_AUDIO) }.onFailure { other("The microphone can't be used on this device.") }
@@ -111,7 +124,9 @@ fun VoicePanel(onClose: (said: String?, resume: () -> Unit) -> Unit) {
     }
 
     val message = missing
-    if (message != null) Shell({ close(null) }) { Voice(Hearing.Failed, "", message, { 0f }, { close(null) }) }
+    if (tv && message != null) {
+        com.streamtube.app.ui.screens.tv.TvSystemSearch("", "Use the TV keyboard to speak or type") { close(it) }
+    } else if (message != null) Shell({ close(null) }) { Voice(Hearing.Failed, "", message, { 0f }, { close(null) }) }
     else if (ready) {
         val listener = remember { Listener(context.applicationContext) { close(it) } }
         DisposableEffect(listener) { listener.start(); onDispose { listener.release() } }
@@ -149,7 +164,7 @@ internal fun Voice(hearing: Hearing, words: String, problem: String, level: () -
                 textAlign = TextAlign.Center, maxLines = if (hearing == Hearing.Failed) 3 else 2, overflow = TextOverflow.StartEllipsis)
         }
         Orb(hearing, level, press, Modifier.padding(vertical = if (low) 4.dp else 12.dp))
-        Text("“Hey Sky, New Delhi” opens YouTube search", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp, textAlign = TextAlign.Center, maxLines = 2)
+        Text(if (LocalTelevision.current) "“Hey Sky, New Delhi” searches in 1-play" else "“Hey Sky, New Delhi” opens YouTube search", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp, textAlign = TextAlign.Center, maxLines = 2)
     }
 }
 

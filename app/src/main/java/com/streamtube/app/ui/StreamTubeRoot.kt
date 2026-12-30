@@ -366,6 +366,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     // Opened from the TV's own Home: the first page, unless a video fills the screen.
                     it == "streamtube://open/home" -> if (sheet.progress.value < 0.5f || manager.state.value.current == null) actions.goHome()
                     it == "streamtube://open/search" -> actions.openSearch()
+                    television && it.startsWith("streamtube://open/search?q=") ->
+                        actions.openSearch(android.net.Uri.parse(it).getQueryParameter("q")?.take(512))
                     it == "streamtube://open/voice" -> actions.listen()
                     it == "streamtube://open/transfer" -> actions.moveChannels()
                     it.startsWith(com.streamtube.app.data.transfer.TransferCode.LINK, ignoreCase = true) -> actions.moveChannels(it)
@@ -984,7 +986,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             if (movingChannels) com.streamtube.app.ui.transfer.TransferPanel(movingCode) { movingChannels = false }
             if (listening) VoicePanel { said, resume ->
                 listening = false
-                val ask = said?.let { VoiceAsk.of(it, playing = manager.state.value.current != null) }
+                val ask = said?.let { VoiceAsk.of(it, playing = manager.state.value.current != null, television = television) }
                 val search = searchBySpeech ?: { q: String -> actions.openSearch(q) }
                 // What was paused to listen goes on, unless the words were about it.
                 if (ask !is VoiceAsk.Pause && ask !is VoiceAsk.Stop && ask !is VoiceAsk.Play && ask !is VoiceAsk.YouTube) resume()
@@ -1027,7 +1029,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                             search(ask.query)
                         }
                     }
-                    is VoiceAsk.Search -> search(ask.words)
+                    is VoiceAsk.Search -> if (ask.words.isBlank()) actions.openSearch() else search(ask.words)
                     is VoiceAsk.Play -> scope.launch {
                         val rules = com.streamtube.app.data.ContentFilter(container.settings.current, container.library.blocked.first().map { it.url }.toSet(), emptySet())
                         val first = runCatching { container.youtube.search(ask.words, com.streamtube.app.data.SearchFilter.Videos) }.getOrNull()?.items?.firstOrNull { it is VideoItem && rules.allows(it) } as? VideoItem

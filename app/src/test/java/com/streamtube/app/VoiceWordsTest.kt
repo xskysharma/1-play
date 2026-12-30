@@ -6,6 +6,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class VoiceWordsTest {
+    @Test fun tvVoiceSearchStaysInsideOnePlay() {
+        fun tv(s: String) = VoiceAsk.of(s, playing = true, television = true)
+        assertEquals(VoiceAsk.Search("New Delhi"), tv("Hey Sky, New Delhi"))
+        assertEquals(VoiceAsk.Search("दिल्ली"), tv("Hey Sky, दिल्ली।"))
+        assertEquals(VoiceAsk.Search(""), tv("Hey Sky"))
+        assertEquals(VoiceAsk.Pause, tv("pause"))
+        assertEquals(VoiceAsk.YouTube("New Delhi"), ask("Hey Sky, New Delhi"))
+    }
+
     private fun ask(said: String, playing: Boolean = false) = VoiceAsk.of(said, playing)
 
     @Test fun controlsNeedAVideo() {
