@@ -449,41 +449,38 @@ pub fn smoked<E: Styled>(d: E) -> E {
         .border_1().border_color(white().opacity(0.24))
 }
 
-// The dock floats over arbitrary thumbnails. Choose a neutral frost and pair it with
-// theme-correct ink rather than placing the same dark, nearly opaque plate on every page.
-// GPUI does not provide a live backdrop blur; these translucent stops and a specular rim
-// keep the actual backdrop colours visible without a second per-frame scene render.
+// A neutral smoked lens keeps white symbols stable over light pages, dark
+// pages and artwork. Use a translucent gradient, avoiding a scene readback.
 fn navigation_body(glass: bool, dark: bool) -> [Hsla; 2] {
     let c = |rgb_value, alpha| Hsla::from(rgb(rgb_value)).opacity(alpha);
     match (glass, dark) {
-        (true, true) => [c(0x10141b, 0.76), c(0x080b12, 0.73)],
-        (true, false) => [c(0xffffff, 0.78), c(0xe5e9f1, 0.80)],
-        (false, true) => [c(0x23262d, 1.); 2],
-        (false, false) => [c(0xf1f2f5, 1.); 2],
+        (true, true) => [c(0x101015, 0.76), c(0x030306, 0.72)],
+        (true, false) => [c(0x19191e, 0.78), c(0x07070b, 0.74)],
+        (false, true) => [c(0x242429, 1.), c(0x101014, 1.)],
+        (false, false) => [c(0x393940, 1.), c(0x222229, 1.)],
     }
 }
 
-pub fn navigation_ink(dark: bool) -> Hsla {
-    if dark { white() } else { rgb(0x161923).into() }
+pub fn navigation_ink(_dark: bool) -> Hsla {
+    white()
 }
 
 pub fn navigation_lens(dark: bool) -> Background {
     let ink = navigation_ink(dark);
-    linear_gradient(180., linear_color_stop(ink.opacity(0.12), 0.), linear_color_stop(ink.opacity(0.07), 1.))
+    linear_gradient(180., linear_color_stop(ink.opacity(0.15), 0.), linear_color_stop(ink.opacity(0.085), 1.))
 }
 
 /// Independently toggle glass on the dock and top-right controls in any page theme.
 pub fn navigation_chrome<E: Styled>(d: E, glass: bool, dark: bool) -> E {
     let [top, bottom] = navigation_body(glass, dark);
-    let rim = if dark { white().opacity(if glass { 0.35 } else { 0.16 }) }
-        else { black().opacity(if glass { 0.09 } else { 0.13 }) };
+    let rim = white().opacity(if glass { 0.27 } else { 0.16 });
     let d = d.rounded_full().border_1()
         .bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(bottom, 1.)))
         .border_color(rim).text_color(navigation_ink(dark));
     // One small zero-radius edge and a bounded shadow, no full-window blur. Compact
     // systems omit both shadows but retain the frosted stops and contrasting ink.
     if glass && !crate::memory::compact() {
-        d.shadow(vec![edge(white().opacity(if dark { 0.28 } else { 0.85 }), 0., 1.),
+        d.shadow(vec![edge(white().opacity(0.26), 0., 1.),
             soft(black().opacity(if dark { 0.22 } else { 0.12 }), 3., 8., -2.)])
     } else { d }
 }

@@ -51,6 +51,7 @@ half4 main(float2 at) {
     float2 b = size * 0.5;
     float2 p = at - b;
     float d = box(p, b, radius);
+    if (d <= -rim) return content.eval(at);
     float slope = 1.0 - clamp(-d / rim, 0.0, 1.0);
     float2 e = float2(1.0, 0.0);
     float2 n = float2(box(p + e.xy, b, radius) - box(p - e.xy, b, radius), box(p + e.yx, b, radius) - box(p - e.yx, b, radius));
@@ -71,8 +72,11 @@ half4 main(float2 at) {
 internal fun lensEffect(width: Float, height: Float, radius: Float, density: Float, dark: Boolean, s: RuntimeShader = RuntimeShader(LENS)): RenderEffect {
     s.setFloatUniform("size", width, height)
     s.setFloatUniform("radius", radius.coerceAtMost(minOf(width, height) / 2))
-    s.setFloatUniform("rim", 22f * density)
-    s.setFloatUniform("bend", 34f * density)
+    // Refract a narrow band around a capsule, keeping the center undistorted.
+    // Both values shrink with the capsule during a collapse.
+    val band = minOf(radius * 0.36f, 9f * density, minOf(width, height) * 0.2f).coerceAtLeast(1f)
+    s.setFloatUniform("rim", band)
+    s.setFloatUniform("bend", band * 0.76f)
     s.setFloatUniform("dark", if (dark) 1f else 0f)
     return RenderEffect.createRuntimeShaderEffect(s, "content")
 }
@@ -101,9 +105,9 @@ internal object NavigationChrome {
         if (light) listOf(Color.White.copy(alpha = if (glass) 0.96f else 0.65f),
             Color.White.copy(alpha = 0.40f), Color(0xFF5C6575).copy(alpha = if (glass) 0.28f else 0.16f),
             Color.White.copy(alpha = if (glass) 0.92f else 0.48f))
-        else listOf(Color.White.copy(alpha = if (glass) 0.51f else 0.20f),
-            Color.White.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.25f),
-            Color.White.copy(alpha = if (glass) 0.32f else 0.12f))
+        else listOf(Color.White.copy(alpha = if (glass) 0.54f else 0.28f),
+            Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.035f),
+            Color.Black.copy(alpha = 0.34f), Color.White.copy(alpha = if (glass) 0.38f else 0.17f))
     )
 }
 
@@ -113,7 +117,7 @@ internal val LocalNavigationBackdrop = staticCompositionLocalOf<HazeState?> { nu
 
 @Composable
 internal fun mobileNavigationPalette(): NavigationStyle.MobilePalette =
-    NavigationStyle.mobilePalette(MaterialTheme.colorScheme.background.luminance() < 0.5f, LocalSettings.current.amoled)
+    NavigationStyle.dockPalette(MaterialTheme.colorScheme.background.luminance() < 0.5f, LocalSettings.current.amoled)
 
 @Composable
 internal fun adaptiveNavigationInk(): Color =
@@ -123,10 +127,9 @@ internal fun adaptiveNavigationInk(): Color =
 internal fun adaptiveNavigationSelection(): Brush {
     val palette = if (LocalTelevision.current) null else mobileNavigationPalette()
     return remember(palette) {
-        Brush.verticalGradient(listOf(
-            palette?.let { Color(it.selectionTop) } ?: NavigationChrome.lensTop,
-            palette?.let { Color(it.selectionBottom) } ?: NavigationChrome.lensBottom,
-        ))
+        val top = palette?.let { Color(it.selectionTop) } ?: NavigationChrome.lensTop
+        val foot = palette?.let { Color(it.selectionBottom) } ?: NavigationChrome.lensBottom
+        Brush.verticalGradient(0f to top, 0.64f to foot, 1f to top)
     }
 }
 
@@ -136,7 +139,7 @@ internal fun adaptiveSelectionRim(): Brush {
     val light = !LocalTelevision.current && !mobileNavigationPalette().dark
     return remember(light) {
         Brush.verticalGradient(if (light) listOf(Color.White.copy(alpha = 0.78f), Color(0xFF495366).copy(alpha = 0.14f))
-            else listOf(Color.White.copy(alpha = 0.32f), Color.White.copy(alpha = 0.06f)))
+            else listOf(Color.White.copy(alpha = 0.21f), Color.White.copy(alpha = 0.035f), Color.White.copy(alpha = 0.10f)))
     }
 }
 
@@ -154,7 +157,7 @@ internal fun Modifier.navigationSurface(shape: Shape, glass: Boolean, adaptivePh
             Color(NavigationStyle.surfaceTopArgb), Color(NavigationStyle.surfaceMiddleArgb), Color(NavigationStyle.surfaceBottomArgb)
         )) else {
             val solid = if (palette != null) Color(palette.solid) else if (mobile) Color(NavigationStyle.mobileSolidArgb) else NavigationChrome.solid
-            Brush.verticalGradient(listOf(solid, solid))
+            Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(solid, Color.White, 0.055f), solid, androidx.compose.ui.graphics.lerp(solid, Color.Black, 0.12f)))
         }
     }
     val rim = remember(glass, mobile, palette) { NavigationChrome.rim(glass, palette?.dark == false) }
@@ -196,7 +199,9 @@ fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = 
                     if (lens != null && Build.VERSION.SDK_INT >= 33) renderEffect = lens.at(size.width, size.height, corner.toPx(), density)
                 }
                 .hazeEffect(state) {
-                    blurRadius = if (navigation) 12.dp else if (writing) 7.dp else 5.dp
+                    // Keep the underlying thumbnail colours distinct, especially in
+                    // the icon-only dock. Labelled panes use a deeper frost.
+                    blurRadius = if (navigation && !writing) 4.dp else if (navigation) 8.dp else if (writing) 7.dp else 5.dp
                     noiseFactor = 0f
                     inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(0.5f)
                     backgroundColor = base
@@ -204,7 +209,16 @@ fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = 
                     fallbackTint = HazeTint(if (palette != null) Color(palette.middle) else if (mobileNavigation) Color(NavigationStyle.mobileSurfaceMiddleArgb) else if (navigation) Color(NavigationStyle.surfaceMiddleArgb) else base.copy(alpha = 0.95f))
                 },
         )
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.White.copy(alpha = if (dark) 0.07f else 0.5f), 0.5f to Color.Transparent)))
+        val polish = remember(navigation, dark) {
+            if (navigation) Brush.verticalGradient(
+                0f to Color.White.copy(alpha = 0.07f),
+                0.34f to Color.White.copy(alpha = 0.015f),
+                0.58f to Color.Transparent,
+                0.92f to Color.Black.copy(alpha = 0.09f),
+                1f to Color.White.copy(alpha = 0.05f),
+            ) else Brush.verticalGradient(0f to Color.White.copy(alpha = if (dark) 0.07f else 0.5f), 0.5f to Color.Transparent)
+        }
+        Box(Modifier.matchParentSize().background(polish))
     }
 }
 

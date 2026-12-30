@@ -168,9 +168,10 @@ class ScreenSizesTest {
         show("watch_live_phone")
     }
     /** The bar at the foot of the screen: whole on every width, each place wide enough for a thumb and its word uncut. */
-    private fun bar(name: String, light: Boolean = false, glass: Boolean = true, pageGlass: Boolean = true) {
+    private fun bar(name: String, light: Boolean = false, glass: Boolean = true, pageGlass: Boolean = true, amoled: Boolean = false) {
         runBlocking {
             c.settings.set(com.streamtube.app.data.prefs.K.theme, if (light) "light" else "dark")
+            c.settings.set(com.streamtube.app.data.prefs.K.amoled, amoled)
             c.settings.set(com.streamtube.app.data.prefs.K.glassBar, glass)
             c.settings.set(com.streamtube.app.data.prefs.K.glassTheme, pageGlass)
         }
@@ -182,12 +183,14 @@ class ScreenSizesTest {
                 org.junit.Assert.assertTrue("$n is too small: ${b.width / d} x ${b.height / d}", b.width / d >= 46f && b.height / d >= 46f)
             }
         } finally { runBlocking {
+            c.settings.set(com.streamtube.app.data.prefs.K.amoled, true)
             c.settings.set(com.streamtube.app.data.prefs.K.theme, "dark")
             c.settings.set(com.streamtube.app.data.prefs.K.glassBar, true)
             c.settings.set(com.streamtube.app.data.prefs.K.glassTheme, true)
         } }
     }
 
+    @Test @Config(qualifiers = PHONE) fun barAmoled() = bar("bar_amoled", amoled = true)
     @Test @Config(qualifiers = PHONE) fun barPhone() = bar("bar_phone")
     @Test @Config(qualifiers = PHONE) fun barLight() = bar("bar_light", light = true)
     @Test @Config(qualifiers = PHONE) fun barSolid() = bar("bar_solid", glass = false)

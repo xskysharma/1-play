@@ -3,6 +3,7 @@ package com.streamtube.app.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -91,6 +92,8 @@ internal fun BottomBar(places: List<BarPlace>, chosen: Int, names: Boolean, glas
     val round = RoundedCornerShape(faceHeight / 2)
     Box(modifier.fillMaxWidth().height(BarHeight)) {
         val face = Modifier.align(Alignment.Center).fillMaxWidth().height(faceHeight)
+            .shadow(if (glass != null && sees) 5.dp else 0.dp, round, clip = false,
+                ambientColor = Color.Black.copy(alpha = 0.45f), spotColor = Color.Black.copy(alpha = 0.52f))
         if (glass != null) LiquidPane(glass, round, faceHeight / 2, face, sees, writing = names, navigation = true, adaptivePhone = true)
         else Box(face.navigationSurface(round, LocalSettings.current.glassBar, adaptivePhone = true))
         if (collapsed) {
@@ -145,7 +148,7 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean, faceHeig
                 val touch = finger
                 val position = if (touch.isFinite()) touch else spot.value
                 val stretch = if (touch.isFinite()) 0f else (kotlin.math.abs(spot.velocity) * 0.008f).coerceAtMost(0.14f)
-                val grow = 1f + 0.10f * lift.value
+                val grow = 1f + 0.065f * lift.value
                 val span = track.toPx().coerceAtLeast(size.width)
                 scaleX = ((1f + stretch) * grow).coerceAtMost(span / size.width.coerceAtLeast(1f))
                 scaleY = ((1f - stretch * 0.36f) * grow).coerceAtMost(faceHeight.toPx() / size.height.coerceAtLeast(1f))
@@ -276,7 +279,7 @@ private fun Lens(label: String, icon: ImageVector, silhouette: ImageVector, onCl
     ) {
         // Opposite-contrast halo follows the actual vector stroke, not a rectangular backplate.
         // No Haze, render effect or sampling layer is needed for these two controls.
-        val dark = adaptiveNavigationInk() == Color.White
+        val dark = NavigationStyle.mobilePalette(com.streamtube.app.ui.theme.StreamTubeTheme.extra.isDark, LocalSettings.current.amoled).dark
         val paint = NavigationStyle.mobileSeekInk(dark)
         val mark = Modifier.size(NavigationStyle.mobileSeekGlyphDp.dp)
         Icon(silhouette, null, mark, tint = Color(paint.outline))

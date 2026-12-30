@@ -106,6 +106,29 @@ class NavigationStyleTest {
         }
     }
 
+    @Test fun dockShowsContentWithoutLosingSelectionContrast() {
+        for (palette in listOf(NavigationStyle.dockPalette(false, false),
+            NavigationStyle.dockPalette(true, false), NavigationStyle.dockPalette(true, true))) {
+            assertEquals(white, rgb(palette.ink))
+            assertTrue(palette.tint(false) < 0.66f)
+            assertTrue(palette.tint(true) > palette.tint(false))
+            for (writing in listOf(false, true)) {
+                val frost = over(rgb(palette.base), palette.tint(writing).toDouble(), white)
+                val highlight = over(white, 0.07, frost)
+                for (lens in listOf(palette.selectionTop, palette.selectionBottom)) {
+                    val ground = over(rgb(lens), alpha(lens), highlight)
+                    val ink = if (writing) white else over(white, 0.93, ground)
+                    assertTrue(contrast(ink, ground) >= if (writing) 4.5 else 3.0)
+                }
+            }
+            for (stop in listOf(palette.top, palette.middle, palette.bottom, palette.solid)) {
+                val panel = over(rgb(stop), alpha(stop), white)
+                val selected = over(white, alpha(palette.selectionTop), panel)
+                assertTrue("fallback $palette $stop", contrast(white, selected) >= 4.5)
+            }
+        }
+    }
+
     @Test fun mobileVisibleShellShrinksWithoutShrinkingTouchRegionOrLargeLabels() {
         assertEquals(44, NavigationStyle.mobileBarFaceDp(false))
         assertEquals(48, NavigationStyle.mobileBarFaceDp(true))

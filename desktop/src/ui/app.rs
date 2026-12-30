@@ -5112,7 +5112,8 @@ impl AppView {
         let from = from.min(n - 1);
         // the lens glides to the chosen place once, then nothing moves
         let lens = chosen.filter(|_| !self.nav_swipe.as_ref().is_some_and(|s| s.dock && s.active())).map(|_| {
-            div().absolute().top_0().bottom_0().w(relative(1. / n as f32)).rounded_full().bg(liquid::navigation_lens(dark)).with_animation(
+            div().absolute().top_0().bottom_0().w(relative(1. / n as f32)).rounded_full().bg(liquid::navigation_lens(dark))
+                .border_1().border_color(ink.opacity(0.105)).with_animation(
                 SharedString::from(format!("bar-lens-{from}-{to}")),
                 Animation::new(std::time::Duration::from_millis(if from == to { 1 } else { 195 })).with_easing(ease_out_quint()),
                 move |d, k| d.left(relative((from as f32 + (to as f32 - from as f32) * k) / n as f32)),
