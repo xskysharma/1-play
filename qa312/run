@@ -1,0 +1,205 @@
+#!/bin/bash
+# Disposable CI emulator, no user accounts or personal data.
+set -euo pipefail
+sdk=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+export PATH=$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
+export device=${profile%%-*}
+export api=$(cut -d- -f2 <<<"$profile")
+export oldcode=${profile##*-}
+export oldver=3.0.$((oldcode-300))
+export pkg=app.bbmtube.player
+if [[ "$device" == tv ]];then export pkg=app.bbmtube.tv;fi
+export ANDROID_SERIAL=emulator-5554
+old=baseline.apk
+new=test.apk
+phase="checking release packages"
+diagnose() {
+  rc=$?
+  trap - EXIT
+  set +e
+  if ((rc)); then
+    echo "::error::Emulator status $(adb devices | tail -2|head -1), free disk $(df -h /home |tail -1)"
+    echo "::error::Failed during $phase on $device, image ${image:-none}"
+    if [[ -f boot.log ]]; then
+      timeout 10 adb logcat -d -b crash | grep 'Exception\|Error\|signal ' |tail -4|while read -r line;do echo "::error::crash ${line:0:180}";done
+      timeout 10 adb logcat -d -b crash |grep -E 'FATAL|Exception|Error|Caused by|Process:|signal |com.streamtube' |tail -8|cut -c1-230|while read -r line; do echo "::warning::crash $line";done
+      timeout 10 adb logcat -d -s ActivityTaskManager:I ActivityManager:I | grep -F "$pkg" | tail -6 |cut -c1-230|while read -r line;do echo "::warning::activity $line";done
+      grep -Ei "ERROR|WARN|fatal|panic|abort|not found" boot.log |tail -8|cut -c 1-240 |while read -r line; do echo "::warning::boot $line"; done
+      tail -8 boot.log|cut -c1-160|while read -r line;do echo "::warning::last $line";done
+    fi
+  fi
+  timeout 10 adb emu kill >/dev/null 2>&1
+  exit "$rc"
+}
+trap diagnose EXIT
+verify() {
+  "$sdk/apksigner" verify --print-certs "$1" | grep -F 'certificate SHA-256 digest: ffa386eedfb46e2431ec1b3be727c57a66ee3ecbf636c5b4039051adb5edb5ba'
+  "$sdk/aapt2" dump badging "$1" > badging
+  grep -F "package: name='$pkg' versionCode='$2' versionName='$3'" badging
+}
+verify "$old" "$oldcode" "$oldver"
+verify "$new" 312 3.0.12
+phase="installing emulator"
+sudo chmod 666 /dev/kvm
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+export ANDROID_EMULATOR_HOME="$HOME/.android"
+mkdir -p "$ANDROID_AVD_HOME"
+image='system-images;android-34;google_apis;x86_64'
+
+if [[ "$api" == 36 ]];then image='system-images;android-36;android-tv;x86_64';fi
+if [[ "$api" == 37 ]];then image='system-images;android-37.0;google_apis;x86_64';fi
+echo "Testing $device on $image"
+sdkmanager --install "emulator" "$image" >/dev/null
+echo no | avdmanager create avd -f -n verify309 -k "$image"
+if [[ $device == tv ]]; then
+  config="$ANDROID_AVD_HOME/verify309.avd/config.ini"
+  sed -i -E '/^(hw.lcd.(width|height|density)|hw.dPad|hw.initialOrientation|skin.name|skin.path) *=/d' "$config"
+  printf '%s\n' hw.lcd.width=1280 hw.lcd.height=720 hw.lcd.density=213 hw.dPad=yes hw.initialOrientation=landscape skin.name=1280x720 skin.path=_no_skin >> "$config"
+fi
+echo 'vm.heapSize=384' >> "$ANDROID_AVD_HOME/verify309.avd/config.ini"
+phase="booting the emulator"
+adb start-server
+"$ANDROID_HOME/emulator/emulator" -avd verify309 -no-snapshot -no-boot-anim -noaudio -no-window -no-metrics -gpu swiftshader_indirect -accel on -memory 4096 -cores 2 -camera-back none -camera-front none -port 5554 >boot.log 2>&1 &
+pid=$!
+for i in {1..70};do
+  kill -0 "$pid"
+  if adb devices |grep -qE 'emulator-5554[[:space:]]+device';then break;fi
+  sleep 2
+done
+adb devices|grep -E 'emulator-5554[[:space:]]+device'
+for i in {1..100}; do
+  if [[ "$(adb shell getprop sys.boot_completed|tr -d '\r')" == "1" ]]; then break; fi
+  kill -0 "$pid"
+  sleep 3
+done
+test "$(adb shell getprop sys.boot_completed|tr -d '\r')" = 1
+
+test "$(adb shell getprop ro.build.version.sdk|tr -d '\r')" = "$api"
+adb shell wm dismiss-keyguard
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global animator_duration_scale 0
+if [[ "$api" == 36 ]];then
+phase="checking the native TV emulator"
+adb wait-for-device
+abi=$(adb shell getprop ro.product.cpu.abilist)
+echo "Supported ABIs $abi"
+adb shell pm list features |grep leanback
+adb shell input keyevent 82 || true
+phase="installing the published $oldver TV APK ($abi)"
+adb install -g "$old" 2>&1|tee out || { echo "::error::$(tail -1 out)"; exit 1; }
+get_uid() { adb shell cmd package list packages -U "$pkg" |grep -F "$pkg uid:"; }
+start() {
+  adb shell am start -W -n "$pkg/com.streamtube.app.MainActivity" | grep 'Status: ok'
+  sleep 10
+  adb shell pidof "$pkg"
+  adb shell am force-stop "$pkg"
+}
+phase="starting $oldver"
+uid=$(get_uid)
+start
+phase="setting a language for the installed TV app"
+adb shell cmd locale set-app-locales "$pkg" --user 0 --locales ru
+adb shell cmd locale get-app-locales "$pkg" --user 0 |grep -i ru
+phase="upgrading in place on native TV image"
+adb install -r "$new"
+phase="starting 3.0.12 and checking settings"
+start
+test "$uid" = "$(get_uid)"
+adb shell dumpsys package "$pkg" |grep -F 'versionName=3.0.12'
+adb shell cmd locale get-app-locales "$pkg" --user 0|grep -i ru
+echo "::notice::TV $oldver to 3.0.12. UID and selected language preserved."
+adb shell cmd locale set-app-locales "$pkg" --user 0 --locales en
+else
+phase="starting emulator fixture"
+adb root || true
+adb wait-for-device
+for i in {1..12};do if adb shell id |grep uid=0;then break;fi;adb root || true;sleep 3;adb wait-for-device;done
+adb shell id |grep uid=0
+adb shell settings put global device_provisioned 1
+adb shell settings put secure user_setup_complete 1
+adb shell input keyevent 82 || true
+if [[ $device == tv ]];then
+  adb shell wm size
+  adb shell wm density
+  adb shell settings put system accelerometer_rotation 0
+else
+  if [[ "$api" == 34 ]]; then adb shell wm size 720x1440; adb shell wm density 300; else
+  adb shell wm size 1080x2250
+  adb shell wm density 440
+  fi
+fi
+adb shell svc wifi disable || true
+adb shell svc data disable || true
+sleep 18
+echo "$(adb shell wm size|tr '\n' ' ')"
+abi=$(adb shell getprop ro.product.cpu.abilist)
+echo "Supported ABIs $abi"
+export pkg
+
+phase="installing $oldver and seeding sample library"
+adb install -g "$old" |tee output || { echo "::error::$(tail -1 output)"; exit 1; }
+python3 qa312/fixture.py seed 2>seed.log || { echo "::error::$(tail -1 seed.log)";exit 1; }
+phase="updating to 3.0.12 with data retained"
+adb install -r "$new"
+phase="Android Auto host discovery after upgrade"
+if [[ "$device" == phone ]];then
+  adb shell cmd package query-services --components -a android.media.browse.MediaBrowserService -p "$pkg" |tr -d '\r' |grep -F "$pkg/com.streamtube.app.player.PlaybackService"
+  echo "::notice::Android Auto media browser service resolves on the signed phone build"
+fi
+phase="checking retained library after upgrade"
+python3 qa312/fixture.py verify 2>verify.log || { echo "::error::$(tail -1 verify.log)";exit 1; }
+echo "::notice::$profile upgraded $oldver to 3.0.12. UID, history, watch position, settings, playlist and subscription retained."
+fi
+if [[ "$api" != 36 ]]; then phase="capture of the signed Android app"; bash qa312/shots; fi
+if [[ "$api" == 36 ]]; then
+  # The real TV system image can load the APK but cannot exec an ARM ELF subprocess.
+  # Verify native TV upgrade and remote interaction here. Signed player and decoded
+  # frame probes run on API 34 and the separate x86 TV production smoke covers 36.
+  phase="verifying the TV DEX and remote navigation after upgrade"
+  adb shell cmd connectivity set-package-networking-enabled false "$pkg"
+  adb shell cmd connectivity set-chain3-enabled true
+  adb shell cmd connectivity get-chain3-enabled|tr -d '\r'|grep -Fx 'chain:enabled'
+  adb shell cmd connectivity get-package-networking-enabled "$pkg"|tr -d '\r'|grep -Fx "$pkg:deny"
+  adb shell cmd package compile -m verify -f "$pkg"|grep -i success
+  adb shell am start -W -n "$pkg/com.streamtube.app.MainActivity" -a android.intent.action.VIEW -d streamtube://open/downloads | grep 'Status: ok'
+  sleep 9
+  player_pid=$(adb shell pidof "$pkg")
+  test -n "$player_pid"
+  remote_focus(){
+    adb shell uiautomator dump /sdcard/remote.xml >/dev/null
+    adb exec-out cat /sdcard/remote.xml >tv.xml
+    python3 - <<'PY'
+import xml.etree.ElementTree as E,os
+items=[x for x in E.parse("tv.xml").iter("node") if x.get("package")==os.environ["pkg"]]
+focus=[x.get("bounds") for x in items if x.get("focused")=="true"]
+if not focus:
+ print("::error::No TV focus "+str([x.get("text") or x.get("content-desc") for x in items])[:160])
+assert focus
+print(focus[0])
+PY
+  }
+  adb shell input keyevent KEYCODE_DPAD_DOWN
+  sleep 2
+  remote_focus
+  adb shell input keyevent KEYCODE_BACK
+  sleep 3
+  adb shell input keyevent KEYCODE_DPAD_RIGHT
+  adb shell input keyevent KEYCODE_DPAD_DOWN
+  sleep 2
+  remote_focus
+  test "$(adb shell pidof "$pkg")" = "$player_pid"
+  echo "::notice::Android TV system image retained app focus and process during remote navigation and Back"
+else
+phase="ART verification and two player opens"
+mkdir -p "$RUNNER_TEMP/oneplay-smoke-$device"
+cp test.apk "$RUNNER_TEMP/oneplay-smoke-$device/test.apk"
+bash qa312/smoke exercise "$device" "$api" >smoke.log 2>&1 || { tail -10 smoke.log|cut -c1-265|while read -r a;do echo "::error::$a";done;exit 1; }
+echo "::notice::$profile signed release passed ART verification and both video-open/recovery transitions without a VerifyError, restart or ANR."
+  phase="rendering a locally generated test video in the signed app"
+  python3 qa312/render.py >draw.log 2>&1 || { grep -E "::(error|notice)::" draw.log|cut -c1-250|while read -r x;do echo "::error::$x";done;exit 1; }
+  cat draw.log
+  if [[ $device == phone ]];then bash qa312/shots dock;fi
+fi
+if adb logcat -d -b crash | grep -F "$pkg";then exit 1;fi
+if adb logcat -d --pid="$(adb shell pidof "$pkg"|tr -d '\r')" | grep -E 'java.lang.VerifyError|Verifier rejected class';then exit 1;fi
