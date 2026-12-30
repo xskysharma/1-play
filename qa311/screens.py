@@ -1,0 +1,71 @@
+"""Capture unedited Android display PNGs. Only the offline sample feed is synthetic."""
+import os,subprocess as sp,sys,time,sqlite3,io,hashlib,traceback
+from pathlib import Path as P
+from xml.etree import ElementTree as ET
+def fail(tp,val,tb):
+ print('::error::capture '+str(val)[:160]+' at '+str(traceback.extract_tb(tb)[-1].lineno),flush=True)
+ sys.__excepthook__(tp,val,tb)
+sys.excepthook=fail
+pkg=os.environ['pkg']
+assert pkg=='app.bbmtube.player'
+root='/data/user/0/'+pkg
+def adb(*args):return sp.check_output(['adb',*args],timeout=28)
+def sh(s):return adb('shell',s).decode().strip()
+uid=sh('stat -c %u '+root)
+db=root+'/databases/bbm.db'
+pref=root+'/files/datastore/settings.preferences_pb'
+def put(path,content):
+ P('input.dat').write_bytes(content)
+ adb('push','input.dat','/data/local/tmp/test-input')
+ sh(f'cat /data/local/tmp/test-input > {path} && chown {uid}:{uid} {path} && restorecon {path}')
+def field(n,s): return bytes([n*8+2,len(s)])+s
+def entry(k,v):
+ value=field(5,v.encode()) if isinstance(v,str) else bytes([8,int(v)])
+ return field(1,field(1,k.encode())+field(2,value))
+sh('am force-stop '+pkg)
+print('::notice::Android heap '+sh('getprop dalvik.vm.heapgrowthlimit'))
+adb('pull',root+'/databases','shotdata')
+base=adb('exec-out','cat',pref)
+con=sqlite3.connect('shotdata/bbm.db')
+# Media from FFmpeg's built-in test sources. No controls are drawn into these thumbnails.
+samples=[('Coastal light','Ocean Studies','gradients=s=768x432:c0=0x003e72:c1=0x19ccc3:c2=0xfadc8e:c3=0x071b32:n=4:x0=50:y0=20:x1=720:y1=510'),
+ ('The colour spectrum','Studio Tests','smptebars=s=768x432'),
+ ('Northern lights','Sky Journal','gradients=s=768x432:c0=0x0a0b22:c1=0x79278c:c2=0x20de9b:c3=0x020916:n=4:x0=50:y0=400:x1=740:y1=14'),
+ ('After sunset','Evening Studio','gradients=s=768x432:c0=0x2d1429:c1=0xf65835:c2=0xefa83c:c3=0x153767:n=4:x0=40:y0=360:x1=710:y1=5')]
+for i,(title,ch,source) in enumerate(samples):
+ thumb=root+'/files/sample%d.png'%i
+ put(thumb,P('qa311/fixture%d.png'%i).read_bytes())
+ url='https://www.youtube.com/channel/Fixture'+str(i)
+ t=int(time.time()*1000)
+ con.execute('insert into subscriptions(channelUrl,channelId,name,avatar,subscribedAt,lastRefreshed) values(?,?,?,?,?,?)',(url,'Fixture'+str(i),ch,'file://'+thumb,t,t))
+ for j in range(3):
+  con.execute('insert into feed(videoId,channelUrl,channelName,title,thumbnail,durationSec,viewCount,uploadedAt,isShort) values(?,?,?,?,?,?,?,?,?)',('clip%07d'%(i+4*j),url,ch,title,'file://'+thumb,467+137*i,17600+i*23600,t-3600000*(1+i+4*j),0))
+con.commit()
+con.execute('pragma wal_checkpoint(truncate)')
+con.close()
+put(db,P('shotdata/bbm.db').read_bytes())
+sh(f'rm -f {db}-wal {db}-shm')
+P('captures').mkdir(exist_ok=True)
+for mode in ['light','dark','amoled']:
+ sh('am force-stop '+pkg)
+ time.sleep(1)
+ put(pref,base+entry('theme','light' if mode=='light' else 'dark')+entry('amoled',mode=='amoled')+entry('glass_theme',True)+entry('glass_bar',True)+entry('show_nav_labels',False)+entry('home_feed','subscriptions'))
+ assert 'Status: ok' in sh('am start -W -n '+pkg+'/com.streamtube.app.MainActivity -a android.intent.action.VIEW -d streamtube://open/home')
+ time.sleep(9)
+ labels=[]
+ for retry in range(4):
+  try:
+   sh('uiautomator dump /sdcard/screens.xml')
+   nodes=list(ET.fromstring(adb('exec-out','cat','/sdcard/screens.xml')).iter('node'))
+   labels=[str(x.get('text') or x.get('content-desc')) for x in nodes if x.get('package')==pkg]
+   if 'Home' in labels and any('Coastal light' in l for l in labels):break
+  except Exception:pass
+  time.sleep(2)
+ print('::notice::'+mode+' '+str(labels)[:155])
+ assert sh('pidof '+pkg)
+ png=adb('exec-out','screencap','-p')
+ assert png.startswith(b'\x89PNG')
+ P('captures/'+mode+'.png').write_bytes(png)
+ print('::notice::'+mode+' original PNG '+hashlib.sha256(png).hexdigest())
+ sh('am force-stop '+pkg)
+put(pref,base)
