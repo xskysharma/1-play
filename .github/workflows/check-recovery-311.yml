@@ -5,7 +5,7 @@ on:
     paths: [.github/workflows/check-recovery-311.yml]
 permissions:
   actions: read
-  contents: write
+  contents: read
 concurrency: oneplay-stage-glass-311
 jobs:
   verify:
@@ -20,72 +20,31 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          sparse-checkout: qa311
           persist-credentials: false
-      - name: Authenticate signed packages and stage exact verified digests on unpublished draft
+          sparse-checkout: qa311/distmeta
+      - name: Confirm all anonymous GitHub release downloads match the signed manifest
         run: |
           set -euo pipefail
-          test "$(gh api "$R/releases/latest" --jq .tag_name)" = v3.0.9
-          test "$(gh api "$R/commits/release/recovery-311" --jq .sha)" = "$SOURCE"
-          validate_draft() {
-            gh api "$R/releases/503238219" | jq -e --arg sha "$SOURCE" '
-              .draft and .tag_name=="v3.0.11" and .target_commitish==$sha and .id==503238219 and (.assets|length)==0'
-          }
-          validate_draft
-          fetch() {
-            local run="$1" id="$2" name="$3" archive="$4" hash="$5"
-            gh api "$R/actions/runs/$run" | jq -e --arg sha "$SOURCE" '
-              .head_sha==$sha and .head_branch=="release/recovery-311" and .conclusion=="success"'
-            gh api "$R/actions/artifacts/$id" | jq -e --argjson run "$run" --arg name "$name" --arg sha "sha256:$hash" '
-              .workflow_run.id==$run and .name==$name and .digest==$sha and (.expired|not)'
-            gh api "$R/actions/artifacts/$id/zip" > "$archive.zip"
-            echo "$hash  $archive.zip" | sha256sum -c -
-          }
-          fetch 52649336138 18197324794 unsigned android 14658fd8e772f74af9b69d16be000f35145daf17749d874c2381263963ec94c3
-          fetch 52649342427 18199199592 BBM-Tube-windows windows 8a49965352fd3aeab8830f6c1e7ca0d4bcdb1a982a1a2f59b662f095a56e4f36
-          fetch 52649342362 18199507811 BBM-Tube-linux linux 28fa45f2b4c1d69934f581cda1459bbea5d0a9ee5d7a8bf00ba15843814d0e3e
-          unzip -q android.zip 'unsigned-*.apk'
-          mkdir phone tv
-          (cd phone && profile=phone-0-311 python3 ../qa311/transport.py) & p=$!
-          (cd tv && profile=tv-0-311 python3 ../qa311/transport.py) & q=$!
-          wait "$p"
-          wait "$q"
-          mkdir dist
-          for cpu in ARM64 x64; do
-            file="3.0.11-Windows-$cpu-portable.zip"
-            unzip -p windows.zip "BBM-Tube-$file" > "dist/1-play-$file"
-            unzip -tq "dist/1-play-$file"
-            unzip -Z1 "dist/1-play-$file" | grep -Fx 'BBM-Tube/1-play.exe'
+          base=https://github.com/xskysharma/1-play/releases/download/v3.0.11
+          mkdir actual && cd actual
+          for n in 1 2 3 4 5; do
+            if curl --retry 3 --proto '=https' --proto-redir '=https' -fsSL https://api.github.com/repos/xskysharma/1-play/releases/latest > anon.json && jq -e '.tag_name=="v3.0.11" and .id==503238219 and .draft==false and .prerelease==false and (.assets|length)==10' anon.json; then break; fi
+            sleep 10
           done
-          unzip -p windows.zip BBM-Tube-Setup-3.0.11.exe > dist/1-play-Setup-3.0.11.exe
-          unzip -p linux.zip BBM-Tube-3.0.11-x86_64.AppImage > dist/1-play-3.0.11-x86_64.AppImage
-          unzip -p linux.zip bbm-tube_3.0.11_amd64.deb > dist/1-play_3.0.11_amd64.deb
-          test "$(dpkg-deb -f dist/*.deb Version)" = 3.0.11
-          file dist/*.exe | grep -F 'PE32'
-          file dist/*.AppImage | grep -F 'ELF'
-          zstd -d --long=28 --patch-from=unsigned-phone.apk phone/android.zst -o dist/1-play-3.0.11.apk
-          zstd -d --long=28 --patch-from=unsigned-tv.apk tv/android.zst -o dist/1-play-Android-TV-3.0.11.apk
-          cp qa311/distmeta/{1-play-release.pem,SHA256SUMS.txt,SHA256SUMS.txt.sig} dist/
-          openssl x509 -in dist/1-play-release.pem -outform DER | sha256sum | grep -F ffa386eedfb46e2431ec1b3be727c57a66ee3ecbf636c5b4039051adb5edb5ba
-          openssl x509 -in dist/1-play-release.pem -pubkey -noout > pub.pem
-          openssl dgst -sha256 -verify pub.pem -signature dist/SHA256SUMS.txt.sig dist/SHA256SUMS.txt
-          (cd dist && test "$(wc -l <SHA256SUMS.txt)" = 7 && sha256sum -c SHA256SUMS.txt)
-          sdk=$(ls -d "$ANDROID_HOME"/build-tools/*|sort -V|tail -1)
-          for apk in dist/*.apk;do
-            pkg=app.bbmtube.player
-            if [[ "$apk" == *Android-TV* ]];then pkg=app.bbmtube.tv; fi
-            "$sdk/apksigner" verify --print-certs "$apk" |grep -F 'certificate SHA-256 digest: ffa386eedfb46e2431ec1b3be727c57a66ee3ecbf636c5b4039051adb5edb5ba'
-            "$sdk/zipalign" -c -P 16 4 "$apk"
-            "$sdk/aapt2" dump badging "$apk" >badging
-            grep -F "package: name='$pkg' versionCode='311' versionName='3.0.11'" badging
-            grep -E "^application-label:'1-play( Android TV)?'" badging
+          jq -e '.tag_name=="v3.0.11" and .id==503238219' anon.json
+          curl --retry 4 --proto '=https' --proto-redir '=https' -fsSL https://github.com/xskysharma/1-play/releases/tag/v3.0.11 -o release.html
+          grep -Fi '1-play Premium 3.0.11' release.html >/dev/null
+
+          for a in 1-play-release.pem SHA256SUMS.txt SHA256SUMS.txt.sig; do
+            curl --proto '=https' --proto-redir '=https' --retry 5 -fsSL "$base/$a" -o "$a"
+            cmp "$a" "../qa311/distmeta/$a"
           done
-          validate_draft
-          gh release upload v3.0.11 dist/*
-          gh api "$R/releases/503238219" > verified.json
-          python3 - <<'PY'
-          import json,hashlib,pathlib
-          r=json.load(open('verified.json'))
-          assert r['draft'] and len(r['assets'])==10
-          assert {f.name:'sha256:'+hashlib.file_digest(f.open('rb'),'sha256').hexdigest() for f in pathlib.Path('dist').iterdir()}=={a['name']:a['digest'] for a in r['assets'] if a['state']=='uploaded'}
-          PY
+          openssl x509 -in 1-play-release.pem -outform DER |sha256sum|grep -F ffa386eedfb46e2431ec1b3be727c57a66ee3ecbf636c5b4039051adb5edb5ba
+          openssl x509 -in 1-play-release.pem -pubkey -noout >public.pem
+          openssl dgst -sha256 -verify public.pem -signature SHA256SUMS.txt.sig SHA256SUMS.txt
+          while read -r sum file; do
+            curl --proto '=https' --proto-redir '=https' --retry 5 -fsSL "$base/$file" -o "$file"
+            echo "$sum  $file"|sha256sum -c -
+          done <SHA256SUMS.txt
+          test "$(wc -l <SHA256SUMS.txt)" = 7
+          echo "::notice::All seven anonymous binary downloads match the signed SHA-256 manifest. The public certificate and signature also match."
