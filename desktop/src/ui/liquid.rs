@@ -474,6 +474,15 @@ pub fn navigation_ink(dark: bool) -> Hsla {
 
 /// Moving imagery has no stable background colour. A one-pixel opposing
 /// contour keeps the path readable when it crosses from dark to bright.
+pub fn search_orbit(size: f32) -> Div {
+    div().relative().flex().flex_none().size(px(size)).rounded_full().items_center().justify_center()
+        .border(px(1.)).border_color(rgb(0x78cfff))
+        .child(div().size(px(size - 3.)).rounded_full().border(px(3.)).border_color(rgb(0x159ee0)))
+        .child(div().absolute().top(px(1.)).left(px(size * 0.30)).w(px(size * 0.4))
+            .h(px(1.5)).rounded_full().bg(white().opacity(0.84)))
+}
+
+/// Use opposing edges for the icon over a moving feed.
 pub fn navigation_mark(name: &str, size: impl Into<Length> + Clone, dark: bool) -> Div {
     let ink = navigation_ink(dark);
     let rim = navigation_ink(!dark);
@@ -520,7 +529,7 @@ pub fn navigation_squircle(id: impl Into<ElementId>, name: &str, glass: bool, da
         .size(rems(3.)).cursor_pointer().text_color(ink), glass, dark)
         .rounded(rems(1.0))
         .hover(move |s| s.border_color(ink.opacity(0.24))).active(move |s| s.border_color(ink.opacity(0.45)))
-        .child(navigation_mark(name, rems(1.45), dark))
+        .child(if name == "search" { search_orbit(23.) } else { navigation_mark(name, rems(1.45), dark) })
 }
 
 pub fn glass_tile(name: &str, size: f32, _cx: &App) -> Div {

@@ -257,33 +257,24 @@ internal fun SeekButtons(
     else Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
 }
 
-/** Continuous-corner approximation of a superellipse: no circular backplate and no abrupt corner join. */
-private val SeekSquircle = GenericShape { size, _ ->
-    val w = size.width
-    val h = size.height
-    moveTo(w * 0.5f, 0f)
-    cubicTo(w * 0.94f, 0f, w, h * 0.06f, w, h * 0.5f)
-    cubicTo(w, h * 0.94f, w * 0.94f, h, w * 0.5f, h)
-    cubicTo(w * 0.06f, h, 0f, h * 0.94f, 0f, h * 0.5f)
-    cubicTo(0f, h * 0.06f, w * 0.06f, 0f, w * 0.5f, 0f)
-    close()
-}
-
 @Composable
 private fun Lens(label: String, icon: ImageVector, silhouette: ImageVector, backdrop: HazeState?, onClick: () -> Unit, onHold: (() -> Unit)? = null) {
     val source = remember { MutableInteractionSource() }
     Box(
         Modifier.size(SeekSize).pressScale(source, 0.93f)
-            .focusRing(SeekSquircle)
+            .focusRing(CircleShape)
             .combinedClickable(interactionSource = source, indication = null, role = Role.Button, onLongClick = onHold, onLongClickLabel = if (onHold != null) "Search by voice" else null, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        ClearPane(Modifier.align(Alignment.Center).size(46.dp), SeekSquircle, 16.dp, backdrop) {
+        ClearPane(Modifier.align(Alignment.Center).size(46.dp), CircleShape, 23.dp, backdrop) {
             val ink = adaptiveNavigationInk()
             val mark = Modifier.size(NavigationStyle.mobileSeekGlyphDp.dp)
-            Icon(silhouette, null, mark, tint = if (ink == Color.White) Color.Black else Color.White)
-            Icon(icon, null, mark.glassInk(), tint = ink)
+            if (onHold != null) com.streamtube.app.ui.components.SearchOrbit(mark)
+            else {
+                Icon(silhouette, null, mark, tint = if (ink == Color.White) Color.Black else Color.White)
+                Icon(icon, null, mark.glassInk(), tint = ink)
+            }
         }
     }
 }

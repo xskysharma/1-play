@@ -98,7 +98,7 @@ fun TvDock(manager: PlayerManager, state: PlayerState, picture: Dp, focus: Focus
     val quiet = if (lowMemory) Modifier else Modifier.graphicsLayer { alpha = 0.78f + 0.22f * near.value }
     val live by remember(progress, isLive) { derivedStateOf { progress.value.live || isLive } }
     Row(
-        modifier.then(if (lowMemory) Modifier else Modifier.relief(32.dp)).tvGlass(RoundedCornerShape(32.dp))
+        modifier.tvGlass(RoundedCornerShape(32.dp))
             .background(Brush.horizontalGradient(light.map { it.copy(alpha = 0.06f) }))
             .drawBehind { if (near.value > 0f) drawRect(wash, alpha = near.value) }
             .drawWithContent {

@@ -71,6 +71,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
@@ -241,7 +242,7 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
         // Search and the microphone are in the bar at the foot of the screen.
         val television = com.streamtube.app.ui.LocalTelevision.current
         val actionFace = if (television) 50.dp else NavigationStyle.mobileActionFaceDp.dp
-        val shape = RoundedCornerShape(actionFace / 2)
+        val shape = androidx.compose.foundation.shape.CircleShape
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val current by rememberUpdatedState(actions)
         var over by remember { mutableIntStateOf(-1) }
@@ -286,6 +287,8 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
         Box(Modifier.height(if (television) 50.dp else NavigationStyle.mobileActionTouchDp.dp)) {
             // Exact same four 48dp action cells and sweep track; only the visible shell is slimmer.
             val face = Modifier.align(Alignment.Center).width((48 * 4 + 6).dp).height(actionFace)
+                .shadow(3.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = .25f),
+                    spotColor = Color.Black.copy(alpha = .28f))
             ClearPane(face, shape, actionFace / 2, backdrop) {
                 Row(Modifier.height(if (television) 50.dp else NavigationStyle.mobileActionTouchDp.dp).then(island).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { actions.openDownloads() }, Modifier.size(48.dp)) { Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Downloads", Modifier.glassInk().size(if (television) 23.dp else 21.dp), tint = navInk) }

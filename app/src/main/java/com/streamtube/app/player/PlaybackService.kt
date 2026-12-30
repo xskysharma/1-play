@@ -6,16 +6,20 @@ import com.streamtube.app.ui.isTelevision
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.common.MediaItem
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
 import com.streamtube.app.MainActivity
 import com.streamtube.app.StreamTubeApp
 
 /**
  * Publishes the shared player as a media session: notification controls, lock screen,
- * Bluetooth buttons and Android Auto-style controllers, and background playback.
+ * Bluetooth buttons and Android Auto browsing, and background playback.
  */
-class PlaybackService : MediaSessionService() {
-    private var session: MediaSession? = null
+class PlaybackService : MediaLibraryService() {
+    private val serviceScope = MainScope()
+    private var session: MediaLibrarySession? = null
 
     // PiP can outlive the activity. TV standby belongs to the playback session.
     private var standby: android.content.BroadcastReceiver? = null
@@ -29,16 +33,8 @@ class PlaybackService : MediaSessionService() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(MainActivity.EXTRA_OPEN_PLAYER, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, forwarding).setSessionActivity(open).setCallback(object : MediaSession.Callback {
-            // The system (lock screen, Bluetooth, notifications) and this app may see and steer
-            // playback. Other installed apps may not.
-            @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-            override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
-                if (controller.isTrusted || controller.uid == android.os.Process.myUid() ||
-                    // Android 8 doesn't say who sends a headset's buttons.
-                    (android.os.Build.VERSION.SDK_INT < 28 && controller.packageName == MediaSession.ControllerInfo.LEGACY_CONTROLLER_PACKAGE_NAME)) super.onConnect(session, controller)
-                else MediaSession.ConnectionResult.reject()
-        }).build()
+        val library = CarLibrary((application as StreamTubeApp).container, serviceScope, !isTelevision())
+        session = MediaLibrarySession.Builder(this, forwarding, library).setSessionActivity(open).build()
         if (isTelevision()) {
             val receiver = object : android.content.BroadcastReceiver() {
                 override fun onReceive(context: android.content.Context, intent: Intent) {
@@ -56,7 +52,7 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         // Swiping the task away is an explicit close, even during buffering or autoplay.
@@ -67,6 +63,7 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         standby?.let { unregisterReceiver(it) }
         standby = null
+        serviceScope.cancel()
         session?.run { release() }
         session = null
         super.onDestroy()
@@ -75,6 +72,28 @@ class PlaybackService : MediaSessionService() {
 
 /** Routes next / previous from the notification to the app's own queue. */
 private class QueuePlayer(player: Player, private val manager: PlayerManager) : ForwardingPlayer(player) {
+    private fun carItem(items: List<MediaItem>): Boolean {
+        val queue = items.singleOrNull()?.localConfiguration?.tag as? CarQueue ?: return false
+        manager.playFromCar(queue)
+        return true
+    }
+
+    override fun setMediaItems(mediaItems: List<MediaItem>) {
+        if (!carItem(mediaItems)) super.setMediaItems(mediaItems)
+    }
+
+    override fun setMediaItem(mediaItem: MediaItem) {
+        if (!carItem(listOf(mediaItem))) super.setMediaItem(mediaItem)
+    }
+
+    override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) {
+        if (!carItem(mediaItems)) super.setMediaItems(mediaItems, startIndex, startPositionMs)
+    }
+
+    override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) {
+        if (!carItem(mediaItems)) super.setMediaItems(mediaItems, resetPosition)
+    }
+
     override fun getAvailableCommands(): Player.Commands = super.getAvailableCommands().buildUpon()
         .add(Player.COMMAND_SEEK_TO_NEXT).add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
         .add(Player.COMMAND_SEEK_TO_PREVIOUS).add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)

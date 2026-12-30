@@ -5,7 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,7 +42,19 @@ private val edge = Brush.linearGradient(listOf(
     Color.White.copy(alpha = .12f), Color.Black.copy(alpha = .25f), Color.White.copy(alpha = .62f)
 ))
 
-internal fun Modifier.clearEdge(shape: Shape) = background(glint, shape).border(.85.dp, edge, shape)
+internal fun Modifier.clearEdge(shape: Shape) = background(glint, shape).border(1.dp, edge, shape)
+
+@Composable
+internal fun SearchOrbit(modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val unit = size.minDimension / 24f
+        val pen = androidx.compose.ui.graphics.drawscope.Stroke(5f * unit)
+        drawCircle(Color(0xAF0C2B42), 9.2f * unit, style = pen)
+        drawCircle(Color(0xFF9BDFFF), 9f * unit, style = androidx.compose.ui.graphics.drawscope.Stroke(4f * unit))
+        drawCircle(Brush.linearGradient(listOf(Color(0xFF087ECC), Color(0xFF00C3F7), Color(0xFF006DCE))),
+            8f * unit, style = androidx.compose.ui.graphics.drawscope.Stroke(2.8f * unit))
+    }
+}
 
 @Composable
 internal fun BoxScope.ClearPane(
@@ -54,9 +66,8 @@ internal fun BoxScope.ClearPane(
         remember(layer) { Pane(layer) }
     } else null
     val optics = remember { if (Build.VERSION.SDK_INT >= 33) Lens(true) else null }
-    Box(face.clip(shape).border(.85.dp, edge, shape)) {
+    Box(face.clip(shape).border(1.dp, edge, shape)) {
         if (pane != null && source != null) {
-            val paper = MaterialTheme.colorScheme.background
             Box(Modifier.matchParentSize()
                 .onPlaced { pane.origin = it }
                 .drawWithContent {
@@ -67,7 +78,7 @@ internal fun BoxScope.ClearPane(
                     if (Build.VERSION.SDK_INT >= 33) renderEffect = optics?.at(size.width, size.height, radius.toPx(), density)
                 }
                 .hazeEffect(source) {
-                    backgroundColor = paper
+                    backgroundColor = Color.Transparent
                     inputScale = HazeInputScale.Fixed(.5f)
                     blurRadius = 5.dp
                     noiseFactor = 0f
@@ -76,6 +87,8 @@ internal fun BoxScope.ClearPane(
                 })
         }
         Box(Modifier.matchParentSize().background(glint))
+        Box(Modifier.matchParentSize().padding(1.5.dp).border(.6.dp, Brush.verticalGradient(listOf(
+            Color.White.copy(alpha = .32f), Color.Transparent, Color.Black.copy(alpha = .13f))), shape))
     }
     CompositionLocalProvider(LocalPane provides pane) { controls() }
 }

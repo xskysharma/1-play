@@ -376,7 +376,7 @@ class PlayerManager(
             override fun onStop(owner: LifecycleOwner) {
                 savePosition()
                 // A TV keeps playing only in its small window: nothing on it would show the sound's controls.
-                val background = !television && !muted && (settings.current.backgroundPlay || keepInBackground)
+                val background = !television && !muted && (settings.current.backgroundPlay || keepInBackground || carAudio)
                 if (!inPictureInPicture && !background) {
                     // What is still loading must not start once nobody is there.
                     heldAway = true
@@ -458,8 +458,18 @@ class PlayerManager(
 
     // ------------------------------------------------------------------ loading
 
+    private var carAudio = false
+
+    internal fun playFromCar(queue: CarQueue) {
+        if (muted || settings.current.incognito) return
+        carAudio = true
+        _state.update { it.copy(queue = queue.videos, queueIndex = queue.videos.indexOf(queue.selected), queueTitle = queue.title) }
+        load(queue.selected, null)
+    }
+
     /** Plays [video]. With [queue], plays through it; otherwise the related videos follow. */
     fun play(video: VideoItem, queue: List<VideoItem>? = null, queueTitle: String? = null, startMs: Long? = null) {
+        carAudio = false
         val q = queue?.takeIf { it.isNotEmpty() } ?: listOf(video)
         val index = q.indexOfFirst { it.id == video.id }.coerceAtLeast(0)
         _state.update { it.copy(queue = q, queueIndex = index, queueTitle = if (queue != null) queueTitle else null) }
@@ -498,6 +508,7 @@ class PlayerManager(
 
     /** Plays a downloaded file. Details (comments, related) still load from YouTube when online. */
     fun playOffline(video: VideoItem, uri: android.net.Uri) {
+        carAudio = false
         cancelAutoplay()
         stopCatchingUp()
         heldByShorts = false
@@ -581,7 +592,7 @@ class PlayerManager(
                 current = video, details = null, loading = true, error = null, ended = false, offline = false,
                 note = null, heatmap = emptyList(), segments = emptyList(), skipPrompt = null, qualities = emptyList(), captions = emptyList(),
                 audioTracks = emptyList(), aspectRatio = 16f / 9f, playingQuality = 0, renderedSize = null,
-                audioOnly = s.audioOnly && !muted, loop = it.loop || (s.loop && it.current == null),
+                audioOnly = carAudio || (s.audioOnly && !muted), loop = it.loop || (s.loop && it.current == null),
                 selectedQuality = if (video.id == pickedFor) it.selectedQuality else defaultQuality(), tooLarge = emptyList(),
             )
         }
@@ -1096,6 +1107,7 @@ class PlayerManager(
     }
 
     fun stop() {
+        carAudio = false
         cancelAutoplay()
         savePosition()
         finishReport()

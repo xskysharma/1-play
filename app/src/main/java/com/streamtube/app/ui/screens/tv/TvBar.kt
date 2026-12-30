@@ -2,6 +2,7 @@ package com.streamtube.app.ui.screens.tv
 
 import com.streamtube.app.ui.LocalSettings
 import com.streamtube.app.ui.components.clearEdge
+import com.streamtube.app.ui.components.glassInk
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -153,11 +154,9 @@ internal fun Modifier.fits() = layout { inner, limits ->
 /** One pane of glass under a few icons. */
 @Composable
 private fun BarPane(glass: Boolean, content: @Composable RowScope.() -> Unit) {
-    val rim = androidx.compose.ui.graphics.Color.White
-    val dark = StreamTubeTheme.extra.isDark
     Row(
         Modifier.height(44.dp).then(
-            Modifier.background(rim.copy(alpha = if (glass) 0.09f else if (dark) 0.07f else 0.05f), CircleShape).border(1.dp, rim.copy(alpha = 0.12f), CircleShape)
+            Modifier.clearEdge(CircleShape)
         ).padding(horizontal = 3.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp), content = content,
     )
@@ -201,7 +200,10 @@ private fun TvBarIcon(lens: TvLens, place: TvPlace, chosen: Boolean, modifier: M
                 .border(1.5.dp, ink.copy(alpha = if (focused) 0.90f else 0f), CircleShape)
                 .pressable(onClick = place.open, corner = 19.dp, highlight = false, ring = false).semantics { contentDescription = place.label; selected = chosen },
             contentAlignment = Alignment.Center,
-        ) { Icon(place.icon, null, Modifier.size(22.dp), tint = lensInk(focused, rest)) }
+        ) {
+            if (place.key == "search") com.streamtube.app.ui.components.SearchOrbit(Modifier.size(23.dp))
+            else Icon(place.icon, null, Modifier.glassInk().size(22.dp), tint = lensInk(focused, rest))
+        }
         if (focused) Tip(place.label)
     }
 }

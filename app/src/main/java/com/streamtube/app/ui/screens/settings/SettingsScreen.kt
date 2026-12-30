@@ -317,7 +317,14 @@ private fun tvItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
 
 private fun generalItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
     val context = e.context
-    val themes = listOf("system" to R.string.settings_theme_system, "light" to R.string.settings_theme_light, "dark" to R.string.settings_theme_dark)
+    val themes = listOf("system" to R.string.settings_theme_system, "light" to R.string.settings_theme_light, "dark" to R.string.settings_theme_dark,
+        "white" to R.string.paper_white,
+        "cream" to R.string.paper_cream,
+        "mist" to R.string.paper_mist,
+        "off_white" to R.string.paper_off_white,
+        "off_blue" to R.string.paper_off_blue,
+        "off_cream" to R.string.paper_off_cream,
+        "mustard" to R.string.paper_mustard)
     val starts = listOf("home" to R.string.nav_home, "shorts" to R.string.nav_shorts, "subscriptions" to R.string.nav_subs, "library" to R.string.nav_you)
     val columns = listOf(context.getString(R.string.settings_automatic)) + (1..4).map {
         context.resources.getQuantityString(R.plurals.settings_column_count, it, it)

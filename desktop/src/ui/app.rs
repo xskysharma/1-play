@@ -1973,7 +1973,7 @@ impl AppView {
         cx.set_global(OpenMenu::default());
         crate::downloads::load_history(cx);
         cx.set_global(crate::ui::cards::Watched(store::progress_map()));
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Find a video or channel, or paste a link")));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Hey, I am Cortana")));
         let dialog_input = cx.new(|cx| InputState::new(window, cx));
         let mut subs = Vec::new();
         subs.push(cx.subscribe_in(&search, window, |this: &mut Self, state, ev: &InputEvent, window, cx| match ev {
@@ -4649,9 +4649,12 @@ impl AppView {
             .child(p.float(div().relative().occlude().flex().flex_col().overflow_hidden()
                 .w((vp.width - px(24.)).max(px(1.)).min(px(760.)))
                 .max_h((vp.height - top - px(16.)).max(px(64.))).rounded(px(26.)))
+                .when(vp.height >= px(350.), |d| d.child(div().flex().flex_none().flex_col()
+                    .items_center().pt_3().pb_2().gap_1().child(liquid::search_orbit(40.))
+                    .child(div().text_size(px(18.)).text_color(p.text).child("Hey, I am Cortana"))))
                 .child(div().flex().flex_none().items_center().px_4().gap_3().h(px(50.))
-                    .mx_3().my_1p5().rounded(px(17.)).map(|d| p.relief(d))
-                    .child(icon("search").size_5().text_color(p.text))
+                    .mx_3().my_1p5().map(|d| liquid::navigation_chrome(d, true, liquid::on_backdrop(p.bg)))
+                    .child(liquid::search_orbit(24.))
                     .child(div().flex_1().min_w_0().overflow_hidden().child(Input::new(&self.search).appearance(false).cleanable(true)))
                     .when(!narrow, |d| d.child(liquid::voice_bead("spotlight-mic", 2.375, cx)
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -4670,7 +4673,7 @@ impl AppView {
     }
 
     fn render_topbar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        localize_placeholder(&self.search, "Find a video or channel, or paste a link", window, cx);
+        localize_placeholder(&self.search, "Hey, I am Cortana", window, cx);
         let p = pal(cx);
         let can_back = !self.history.is_empty();
         let can_forward = !self.forward.is_empty();
@@ -4758,10 +4761,10 @@ impl AppView {
                     .child(liquid::navigation_chrome(div().id("search-btn").flex().flex_1().min_w_0().h(rems(CAPSULE))
                         .rounded_full().items_center().px_3().gap_2().cursor_pointer(), nav_glass, p.dark)
                         .on_click(cx.listener(|this, _, window, cx| this.focus_search(window, cx)))
-                        .child(liquid::navigation_mark("search", px(18.), liquid::on_backdrop(p.bg)))
+                        .child(liquid::search_orbit(20.))
                         .child(div().flex_1().min_w_0().truncate().text_sm().text_color(ink)
                             .child(if self.search.read(cx).value().trim().is_empty() {
-                                t("Find a video or channel, or paste a link").to_string()
+                                t("Search").to_string()
                             } else { self.search.read(cx).value().to_string() }))
                         .when(roomy, |d| d.child(div().text_xs().text_color(ink).child("Ctrl K"))))
                     .when(!narrow, |d| d.child(liquid::navigation_squircle("voice-btn", "mic-wave", nav_glass, p.dark)

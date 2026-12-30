@@ -189,6 +189,7 @@ dependencies {
     implementation(libs.okhttp.doh)
     implementation(libs.serialization.json)
     implementation(libs.coroutines.android)
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:${libs.versions.coroutines.get()}")
     implementation(libs.newpipe.extractor)
     implementation(libs.ytdlp.library)
     implementation(libs.ytdlp.ffmpeg)

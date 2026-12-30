@@ -113,4 +113,11 @@
     <string name="settings_navigation_glass">Navigation glass</string>
     <string name="settings_navigation_glass_on">Floating navigation, top tools and search buttons use a separate graphite glass style</string>
     <string name="settings_navigation_glass_off">Floating navigation stays visible in solid graphite</string>
+    <string name="paper_white">White</string>
+    <string name="paper_cream">Cream</string>
+    <string name="paper_mist">Mist</string>
+    <string name="paper_off_white">Off-white</string>
+    <string name="paper_off_blue">Off-blue</string>
+    <string name="paper_off_cream">Off-cream</string>
+    <string name="paper_mustard">Light mustard</string>
 </resources>

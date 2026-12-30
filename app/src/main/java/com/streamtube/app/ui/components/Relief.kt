@@ -1,6 +1,7 @@
 package com.streamtube.app.ui.components
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -36,6 +37,10 @@ internal fun Modifier.relief(
 ): Modifier {
     val dark = StreamTubeTheme.extra.isDark
     val base = reliefFace(surface, MaterialTheme.colorScheme.background)
+    if (com.streamtube.app.ui.LocalTelevision.current) {
+        val shape = RoundedCornerShape(corner)
+        return clip(shape).background(base)
+    }
     return drawWithCache {
         val radius = corner.toPx().coerceIn(0f, size.minDimension / 2f)
         val round = CornerRadius(radius)

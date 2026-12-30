@@ -153,6 +153,7 @@ fun VideoThumbnail(
     progress: Float = 0f,
     showBadges: Boolean = true,
     light: PosterLight? = null,
+    badgeInset: androidx.compose.ui.unit.Dp = 0.dp,
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     val extra = StreamTubeTheme.extra
@@ -186,7 +187,7 @@ fun VideoThumbnail(
             }
             if (badge != null) {
                 Row(
-                    Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = if (progress > 0.01f) 14.dp else 10.dp)
+                    Modifier.align(Alignment.BottomEnd).padding(end = 10.dp + badgeInset, bottom = if (progress > 0.01f) 14.dp else 10.dp)
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(if (video.isLive) extra.live else Color.Black.copy(alpha = 0.82f))
                         .padding(horizontal = 9.dp, vertical = 3.dp),
@@ -280,7 +281,7 @@ fun VideoCard(
                     sink = 0.985f, corner = style.outerRadius.dp, posterLight = light,
                 ).then(surface),
         ) {
-            VideoThumbnail(video, light = light, shape = poster, thumbnailOverride = branding.thumbnail, progress = progress)
+            VideoThumbnail(video, light = light, shape = poster, badgeInset = lane.coerceAtMost((maxWidth - 146.dp).coerceAtLeast(0.dp)), thumbnailOverride = branding.thumbnail, progress = progress)
             Row(
                 Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp, top = 3.dp),
                 verticalAlignment = Alignment.Top,
