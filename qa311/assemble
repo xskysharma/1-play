@@ -1,0 +1,31 @@
+set -euo pipefail
+source qa311/fetch
+device=${profile%%-*}
+oldcode=${profile##*-}
+if test "$device" = phone; then
+  label=1-play
+  before=b016806b12dece9b06a280e8ef6484319b5486a1eff45ac321a460c6e2da842e
+  withdrawn=7b489a98d62a71e8b623fb57e864507a8c9fa9d271027bfd50c0044175cf530e
+else
+  label=1-play-Android-TV
+  before=16dedcc7ca30b96aa555eb1bae23efa5cd76ded1d82fe151656d3802331a8ad9
+  withdrawn=74199aa5078109be08e6b05cd241ad4244da20ec45f1c8f59df2c14dbdcb4afc
+fi
+if [[ "$oldcode" = 309 ]];then
+  gh release download v3.0.9 --pattern "$label-3.0.9.apk"
+  mv "$label-3.0.9.apk" baseline.apk
+  echo "$before  baseline.apk"|sha256sum -c -
+else
+  test "$oldcode" = 310
+  git fetch --no-tags --depth=1 --filter=blob:none origin 85734b1b8b229d9bd3ba99cee388478dbed7ed13
+  git checkout FETCH_HEAD -- "release-files/$device-*"
+  cat release-files/"$device"-* >baseline.apk
+  echo "$withdrawn  baseline.apk"|sha256sum -c -
+fi
+unzip -q android.zip "unsigned-$device.apk"
+python3 qa311/transport.py
+zstd -d --long=28 --patch-from="unsigned-$device.apk" android.zst -o "$label-3.0.11.apk"
+grep -F "  $label-3.0.11.apk" qa311/signed-android.sha|sha256sum -c -
+cp "$label-3.0.11.apk" test.apk
+python3 .github/scripts/check-release-dex.py test.apk
+echo "::notice::Exact signed APK verified for $profile"
