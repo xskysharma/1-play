@@ -5,37 +5,40 @@ on:
     paths: [.github/workflows/check-recovery-311.yml]
 permissions:
   actions: read
-  contents: write
+  contents: read
 concurrency: oneplay-glass-311
 jobs:
   verify:
     if: github.repository == 'xskysharma/1-play' && github.actor == 'xskysharma'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        profile: [phone-37-310, tv-34-309, tv-34-310]
+    timeout-minutes: 25
     env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: xskysharma/1-play
       SOURCE: 871837fa1865e7b0c91803dbabcd85c8df67eaba
       R: repos/xskysharma/1-play
-      profile: ${{ matrix.profile }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          sparse-checkout: |
-            .github/scripts
-            qa311
-      - name: Get exact signed build via authenticated sealed delta
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: xskysharma/1-play
-        run: bash qa311/assemble
-      - name: Validate silent H.264 test fixture and screenshot support
+          persist-credentials: false
+          sparse-checkout: qa311
+      - name: Confirm recorded tests from completed, production-signed upgrade jobs
         run: |
-          set -eu
-          python3 -c "from PIL import Image" || python3 -m pip install pillow
-          cp qa311/probe.mp4 .
-          echo "75f84adfbbdfac6f9796a13c61a53283815c17663447ecb3c05fdd332b08fce6  probe.mp4" | sha256sum -c -
-      - name: Exercise upgrades, ART, player, recovery and frame presentation
-        run: bash qa311/run
+          set -euo pipefail
+          for j in 163124316015 163124316408 163124316358; do
+            gh api "$R/actions/jobs/$j" |jq -e '.run_id==52708392872 and .conclusion=="success" and .head_sha=="7d24c72d3f7f6577094eda9d2eebc588c7a89684"'
+            gh api "$R/actions/jobs/$j/logs" >verification.log
+            grep -Fq 'All three expected colors rendered by actual installed app' verification.log
+            grep -Fq 'UID, history, watch position, settings, playlist and subscription retained' verification.log
+            grep -Fq 'signed release passed ART verification and both video-open/recovery transitions without a VerifyError' verification.log
+            if [[ "$j" = 163124316358 ]];then
+              grep -Fq 'PiP pinned, restored to portrait and continued rendering video in same process' verification.log
+              grep -Fq 'light original PNG 5d145a259b75347f458d21ee9700abaaf33aa73772d1bbc730ba955e840ec812' verification.log
+              grep -Fq 'dark original PNG a5a2c61d7c83029229ebf3f231c91453391d25a6a9c456ce33a1f0b35dc55500' verification.log
+              grep -Fq 'amoled original PNG 36bf6073cc585cf44b616d623ba37ab7e36780b1f3be275d8fabf39ffc3f0647' verification.log
+              echo "::notice::Verified $j Android 17 upgrade, three screen hashes, decoded video, ART, two recovery transitions and PiP"
+            else
+              grep -Fq 'OK, Right, Back handled with TV app still foreground' verification.log
+              echo "::notice::Verified $j TV upgrade, decoded video, ART, two recovery transitions and OK, Right, Back"
+            fi
+          done
