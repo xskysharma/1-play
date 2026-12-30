@@ -16,7 +16,7 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 
 **If you installed 3.0.10, update in place.** Choose the same app edition you already have. Keep your library. After updating, confirm **Settings → About** shows **Version 3.0.11**.
 
-- **Android 17 recovery** · This build disables the Android code optimization and resource shrinking that caused the home-screen crash on Android 17, and uses a tested playback-core rebuild. Choose Customize controls on Android or Customize player controls on desktop to hide or reorder supported shortcuts. Your choices stay on this device. Restore the defaults at any time. Available buttons depend on screen size and platform.
+- **Android 17 recovery** · This build disables the Android code optimization and resource shrinking that caused the home-screen crash on Android 17, and uses a tested playback-core rebuild. Choose Customize controls on Android or Customize player controls on desktop to hide or reorder supported shortcuts. 
 - **Playback** · Invalid video dimensions are checked before layout and picture-in-picture. Late results from an old video no longer take over a newer video, and the player keeps the same playback quality through a video change. Turn Navigation glass off to keep the same layout with a solid background. On Android, slide across the tabs and lift your finger to switch.
 - **Liquid Glass** · The upper controls and dock use a translucent smoked finish with white icons across Android, Android TV, Windows and Linux. under Settings → Check for updates. 
 - **Navigation** · The dock folds down to one icon as you scroll. Tap it or reverse the scroll to expand it. Settings → TV screen → Keep playing on Back to stop playback when leaving the player.
