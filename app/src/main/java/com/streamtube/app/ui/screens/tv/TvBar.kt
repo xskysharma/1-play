@@ -105,7 +105,7 @@ internal fun TvBar(
         val room = maxWidth - edgeX * 2
         // With a large interface the pages are icons too, all but the open one; they say their names to the remote.
         val compact = room < 760.dp
-        com.streamtube.app.ui.theme.DarkOverlay {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
             Row(
                 // One pane of glass across the top, and one light that glides along it.
                 Modifier.padding(start = edgeX + 22.dp, end = edgeX + 22.dp, top = edgeY + 9.dp).fillMaxWidth().height(52.dp).clearEdge(RoundedCornerShape(26.dp))
@@ -118,7 +118,7 @@ internal fun TvBar(
                 )
                 Spacer(Modifier.weight(1f))
                 // The remote goes left from Home to Time to spare, Search and Now playing.
-                BarPane(glass) { before.forEach { TvBarIcon(lens, it, it.key == current, Modifier.at(it.key)) } }
+                BarPane { before.forEach { TvBarIcon(lens, it, it.key == current, Modifier.at(it.key)) } }
                 Spacer(Modifier.width(8.dp))
                 kept.forEach { p ->
                     val chosen = p.key == current
@@ -126,7 +126,7 @@ internal fun TvBar(
                     if (compact && !chosen) TvBarIcon(lens, p, false, m) else TvBarName(lens, p, chosen, m)
                 }
                 Spacer(Modifier.width(8.dp)); Spacer(Modifier.weight(1f))
-                BarPane(glass) {
+                BarPane {
                     after.forEach { TvBarIcon(lens, it, it.key == current, Modifier.at(it.key)) }
                     if (download != null) Box {
                         var reached by remember { mutableStateOf(false) }
@@ -153,7 +153,7 @@ internal fun Modifier.fits() = layout { inner, limits ->
 
 /** One pane of glass under a few icons. */
 @Composable
-private fun BarPane(glass: Boolean, content: @Composable RowScope.() -> Unit) {
+private fun BarPane(content: @Composable RowScope.() -> Unit) {
     Row(
         Modifier.height(44.dp).then(
             Modifier.clearEdge(CircleShape)
@@ -165,7 +165,7 @@ private fun BarPane(glass: Boolean, content: @Composable RowScope.() -> Unit) {
 @Composable
 private fun TvBarName(lens: TvLens, p: TvPlace, chosen: Boolean, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
-    val ink = androidx.compose.ui.graphics.Color.White
+    val ink = MaterialTheme.colorScheme.onSurface
     val glow = StreamTubeTheme.extra.glow
     Box(
         modifier.onFocusChanged { focused = it.isFocused }.lensSpot(lens).height(38.dp).clip(CircleShape)
@@ -191,7 +191,7 @@ private fun TvBarName(lens: TvLens, p: TvPlace, chosen: Boolean, modifier: Modif
 private fun TvBarIcon(lens: TvLens, place: TvPlace, chosen: Boolean, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val grow = animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = 0.92f, stiffness = 520f), label = "barIcon")
-    val ink = androidx.compose.ui.graphics.Color.White
+    val ink = MaterialTheme.colorScheme.onSurface
     val rest = ink.copy(alpha = 0.92f)
     Box(contentAlignment = Alignment.Center) {
         Box(

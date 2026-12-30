@@ -1973,7 +1973,7 @@ impl AppView {
         cx.set_global(OpenMenu::default());
         crate::downloads::load_history(cx);
         cx.set_global(crate::ui::cards::Watched(store::progress_map()));
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Hey, I am Cortana")));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Hi, I'm Sky")));
         let dialog_input = cx.new(|cx| InputState::new(window, cx));
         let mut subs = Vec::new();
         subs.push(cx.subscribe_in(&search, window, |this: &mut Self, state, ev: &InputEvent, window, cx| match ev {
@@ -4651,7 +4651,7 @@ impl AppView {
                 .max_h((vp.height - top - px(16.)).max(px(64.))).rounded(px(26.)))
                 .when(vp.height >= px(350.), |d| d.child(div().flex().flex_none().flex_col()
                     .items_center().pt_3().pb_2().gap_1().child(liquid::search_orbit(40.))
-                    .child(div().text_size(px(18.)).text_color(p.text).child("Hey, I am Cortana"))))
+                    .child(div().text_size(px(18.)).text_color(p.text).child("Hi, I'm Sky"))))
                 .child(div().flex().flex_none().items_center().px_4().gap_3().h(px(50.))
                     .mx_3().my_1p5().map(|d| liquid::navigation_chrome(d, true, liquid::on_backdrop(p.bg)))
                     .child(liquid::search_orbit(24.))
@@ -4673,7 +4673,7 @@ impl AppView {
     }
 
     fn render_topbar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        localize_placeholder(&self.search, "Hey, I am Cortana", window, cx);
+        localize_placeholder(&self.search, "Hi, I'm Sky", window, cx);
         let p = pal(cx);
         let can_back = !self.history.is_empty();
         let can_forward = !self.forward.is_empty();

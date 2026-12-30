@@ -252,6 +252,7 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
         CompositionLocalProvider(LocalBringIntoViewSpec provides byRow) { LazyColumn(
             Modifier.fillMaxSize().padding(top = top).focusRestorer().focusGroup(),
             state = rows,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(bottom = 60.dp),
         ) {
             items(shelves, key = { it.key }) { s ->
@@ -288,7 +289,7 @@ private fun TvHero(chosen: () -> VideoItem?, modifier: Modifier, textHeight: Dp,
             val screen = context.resources.displayMetrics
             val (w, h) = tvHeroDecodeSize(screen.widthPixels, screen.heightPixels, lowMemory)
             val image = Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(0.72f)
-                .then(if (wall != null && !lowMemory) Modifier.runsOut() else Modifier)
+                .then(if (wall != null && !lowMemory) Modifier.runsOut(menuHeight) else Modifier)
             @Composable fun Picture(url: String?, modifier: Modifier) {
                 if (url != null) {
                     val request = remember(url, w, h) {
@@ -310,7 +311,7 @@ private fun TvHero(chosen: () -> VideoItem?, modifier: Modifier, textHeight: Dp,
             listOf(
                 Brush.horizontalGradient(0f to page, 0.28f to page, 0.62f to page.copy(alpha = 0.35f), 1f to page.copy(alpha = 0.05f)),
                 // The menu stays readable over a bright picture.
-                Brush.verticalGradient(0f to page.copy(alpha = 0.86f), 0.2f to page.copy(alpha = 0.5f), 0.36f to Color.Transparent),
+                Brush.verticalGradient(0f to page.copy(alpha = 0.86f), 0.32f to page.copy(alpha = 0.82f), 0.52f to Color.Transparent),
                 Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 0.9f to page),
                 Brush.radialGradient(listOf(glow.first().copy(alpha = 0.16f), Color.Transparent), center = androidx.compose.ui.geometry.Offset.Zero, radius = 900f),
             )

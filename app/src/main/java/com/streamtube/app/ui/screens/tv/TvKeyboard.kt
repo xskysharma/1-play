@@ -239,7 +239,7 @@ internal fun TvTypingLine(typing: Typing, open: () -> Unit) {
         com.streamtube.app.ui.components.SearchOrbit(Modifier.size(23.dp))
         Box(Modifier.weight(1f).padding(start = 12.dp).horizontalScroll(scroll).padding(end = 3.dp)) {
             Text(
-                typing.text.ifEmpty { "Hey, I am Cortana" }, color = if (typing.text.isEmpty()) quiet else ink, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, onTextLayout = { laid = it },
+                typing.text.ifEmpty { "Hi, I'm Sky" }, color = if (typing.text.isEmpty()) quiet else ink, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, onTextLayout = { laid = it },
                 modifier = Modifier.drawWithContent {
                     drawContent()
                     val l = laid ?: return@drawWithContent

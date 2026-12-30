@@ -213,7 +213,7 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
         }
         AlertDialog(
             onDismissRequest = { close() },
-            title = { Text("Hey, I am Cortana") },
+            title = { Text("Hi, I'm Sky") },
             text = {
                 OutlinedTextField(
                     value = query, onValueChange = { query = it },

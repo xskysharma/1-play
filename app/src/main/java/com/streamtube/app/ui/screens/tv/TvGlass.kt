@@ -207,8 +207,17 @@ internal fun lensInk(focused: Boolean, rest: Color): Color {
 }
 
 /** Lets a picture run out into the wallpaper towards its left and its lower edge, and dims it under the bar. */
-internal fun Modifier.runsOut(): Modifier = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+internal fun Modifier.runsOut(menuHeight: Dp): Modifier = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
     drawContent()
     drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.26f to Color.Black.copy(alpha = 0.06f), 0.42f to Color.Black.copy(alpha = 0.32f), 0.68f to Color.Black.copy(alpha = 0.92f), 1f to Color.Black), blendMode = BlendMode.DstIn)
-    drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.85f), 0.5f to Color.Black.copy(alpha = 0.92f), 0.96f to Color.Transparent, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+    // Keep the wallpaper visible under the toolbar even with bright poster art.
+    // Reuse the existing image mask rather than adding a blur pass on the TV.
+    val edge = (menuHeight.toPx() / size.height.coerceAtLeast(1f)).coerceIn(0f, 0.72f)
+    val top = if (edge > 0f) 0.16f else 0.85f
+    drawRect(Brush.verticalGradient(
+        0f to Color.Black.copy(alpha = top),
+        edge.coerceAtLeast(0.01f) to Color.Black.copy(alpha = top),
+        maxOf(0.5f, edge + 0.15f) to Color.Black.copy(alpha = 0.92f),
+        0.96f to Color.Transparent, 1f to Color.Transparent,
+    ), blendMode = BlendMode.DstIn)
 }
