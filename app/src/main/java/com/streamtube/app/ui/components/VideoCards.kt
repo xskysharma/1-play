@@ -239,6 +239,7 @@ fun VideoCard(
         val style = feedCardStyle(maxWidth.value, rounded, edgeToEdge)
         val lane = com.streamtube.app.ui.LocalSeekLane.current.coerceAtMost((maxWidth - 100.dp).coerceAtLeast(0.dp))
         val compactActions = style.compact || maxWidth - lane < 288.dp
+        val posterLane = lane.coerceAtMost((maxWidth - 146.dp).coerceAtLeast(0.dp))
         val poster = if (rounded) RoundedCornerShape(style.posterRadius.dp) else RectangleShape
         val colours = MaterialTheme.colorScheme
         val surface = Modifier.relief(style.outerRadius.dp).padding(style.inset.dp)
@@ -281,7 +282,7 @@ fun VideoCard(
                     sink = 0.985f, corner = style.outerRadius.dp, posterLight = light,
                 ).then(surface),
         ) {
-            VideoThumbnail(video, light = light, shape = poster, badgeInset = lane.coerceAtMost((maxWidth - 146.dp).coerceAtLeast(0.dp)), thumbnailOverride = branding.thumbnail, progress = progress)
+            VideoThumbnail(video, light = light, shape = poster, badgeInset = posterLane, thumbnailOverride = branding.thumbnail, progress = progress)
             Row(
                 Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp, top = 3.dp),
                 verticalAlignment = Alignment.Top,
