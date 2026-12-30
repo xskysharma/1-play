@@ -157,17 +157,18 @@ async fn fetch_in_background(url: String) -> anyhow::Result<Arc<RenderImage>> {
 /// Downloads an image and decodes it (BGRA, like gpui), shrinking oversized ones.
 fn fetch_decode(url: &str) -> anyhow::Result<Arc<RenderImage>> {
     let bytes = crate::api::http::get_bytes_limited(url, &[], if compact() { 8 << 20 } else { 16 << 20 })?;
-    // Animated decoders run before the still-image reader's allocation limits.
-    // Bound the compositing canvas before asking them for even one full frame.
-    if matches!(image::guess_format(&bytes)?, image::ImageFormat::Gif | image::ImageFormat::WebP) {
-        let (w, h) = image::ImageReader::new(std::io::Cursor::new(&bytes)).with_guessed_format()?.into_dimensions()?;
-        anyhow::ensure!(canvas_fits(w, h, compact()), "thumbnail exceeds canvas limit");
-    }
-    if let Some(frames) = animated(&bytes) {
-        return Ok(Arc::new(RenderImage::new(frames)));
+    // Check dimensions before any full decode, including still images. An
+    // RGBA conversion can otherwise exceed the decoder's own allocation limit.
+    let format = image::guess_format(&bytes)?;
+    let (w, h) = image::ImageReader::with_format(std::io::Cursor::new(&bytes), format).into_dimensions()?;
+    anyhow::ensure!(canvas_fits(w, h, compact()), "thumbnail exceeds canvas limit");
+    if matches!(format, image::ImageFormat::Gif | image::ImageFormat::WebP) {
+        if let Some(frames) = animated(&bytes) {
+            return Ok(Arc::new(RenderImage::new(frames)));
+        }
     }
     // Reject oversized source images before allocating the full decoded frame.
-    let mut reader = image::ImageReader::new(std::io::Cursor::new(&bytes)).with_guessed_format()?;
+    let mut reader = image::ImageReader::with_format(std::io::Cursor::new(&bytes), format);
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(8192);
     limits.max_image_height = Some(8192);
@@ -178,7 +179,9 @@ fn fetch_decode(url: &str) -> anyhow::Result<Arc<RenderImage>> {
     let mut rgba = if w as u64 * h as u64 > max_pixels() {
         let k = (max_pixels() as f64 / (w as f64 * h as f64)).sqrt() as f32;
         let (nw, nh) = (((w as f32 * k).round() as u32).max(1), ((h as f32 * k).round() as u32).max(1));
-        image::imageops::resize(&img.into_rgba8(), nw, nh, if compact() { image::imageops::FilterType::Triangle } else { image::imageops::FilterType::CatmullRom })
+        // Resize the original RGB data first, so a large photograph never
+        // needs a second full-resolution RGBA buffer.
+        img.resize_exact(nw, nh, if compact() { image::imageops::FilterType::Triangle } else { image::imageops::FilterType::CatmullRom }).into_rgba8()
     } else {
         img.into_rgba8()
     };
@@ -276,6 +279,10 @@ fn entry_budget(small: bool) -> usize {
 #[::core::prelude::v1::test]
 fn cache_pressure_includes_zero_byte_slots_and_oversized_animation_canvases() {
     assert!(canvas_fits(3840, 2160, true));
+    assert!(canvas_fits(4096, 2160, true));
+    assert!(!canvas_fits(4096, 2161, true));
+    assert!(canvas_fits(4096, 2161, false));
+    assert!(!canvas_fits(0, 1080, false));
     assert!(!canvas_fits(8192, 8192, false));
     assert!(!canvas_fits(u32::MAX, u32::MAX, true));
     assert!(!under_limit(0, 257, true, 100));
@@ -486,11 +493,16 @@ impl LruImageCache {
 /// the pages kept for Back/Forward are told to redraw, so they reload what they need.
 pub fn on_navigate(cx: &mut App) {
     let Some(images) = cx.try_global::<Images>().map(|i| i.0.clone()) else { return };
-    images.update(cx, |c, _| c.gen_ += 1);
+    let generation = images.update(cx, |c, _| {
+        c.gen_ += 1;
+        c.gen_
+    });
     cx.spawn(async move |cx| {
         cx.background_executor().timer(std::time::Duration::from_millis(1500)).await;
         let _ = cx.update(|cx| {
-            let freed = images.update(cx, |c, cx| c.trim(cx));
+            // Rapid Back/Forward or History navigation supersedes the old
+            // timer. Let the latest page finish drawing before its cache trim.
+            let freed = images.update(cx, |c, cx| c.gen_ == generation && c.trim(cx));
             if freed {
                 crate::ui::app::refresh_all_pages(cx);
             }

@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
@@ -103,8 +103,8 @@ fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, wid
             })
             .then(if (lowMemory) Modifier else Modifier.lifted(corner, rise::value))
             .relief(corner)
-            .border(if (focused && lowMemory) 2.dp else 1.dp,
-                MaterialTheme.colorScheme.onSurface.copy(alpha = if (focused && lowMemory) 0.95f else if (focused) 0.24f else 0.10f), posterShape)
+            .border(if (focused) 2.dp else 1.dp,
+                MaterialTheme.colorScheme.onSurface.copy(alpha = if (focused) 0.95f else 0.14f), posterShape)
             // Menu and Info do what holding OK does.
             .onPreviewKeyEvent {
                 val code = it.nativeKeyEvent.keyCode
@@ -114,13 +114,13 @@ fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, wid
             .pressable(onClick = onClick, onLongClick = if (menu) ({ actions.showVideoMenu(video, playlistId, fromHistory) }) else null, corner = corner, sink = 0.96f, highlight = false, ring = false),
     ) {
         VideoThumbnail(video, Modifier.fillMaxWidth(), shape = posterShape, progress = progress) { if (focused && !lowMemory) Sheen() }
-        val ink = MaterialTheme.colorScheme.onBackground
+        val ink = MaterialTheme.colorScheme.onSurface
         Text(
-            video.title.replace('\n', ' '), Modifier.padding(start = 8.dp, end = 8.dp, top = 9.dp), color = if (focused) ink else ink.copy(alpha = 0.92f), fontSize = 16.sp, lineHeight = 20.sp,
+            video.title.replace('\n', ' '), Modifier.padding(start = 8.dp, end = 8.dp, top = 9.dp), color = ink, fontSize = 16.sp, lineHeight = 20.sp,
             // The same weight in either state: a title that grew bold would break its lines anew.
             fontWeight = FontWeight.SemiBold, maxLines = if (width == null) 2 else 1, overflow = TextOverflow.Ellipsis,
         )
-        Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 3.dp, bottom = 8.dp).height(18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 3.dp, bottom = 8.dp).heightIn(min = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(video.channelName, Modifier.weight(1f, fill = false), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (quality > 0) QualityTag(quality, Modifier.padding(start = 8.dp))
         }

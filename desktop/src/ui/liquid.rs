@@ -95,27 +95,30 @@ fn soft(color: Hsla, y: f32, blur: f32, spread: f32) -> BoxShadow {
 }
 
 impl Pal {
+    // Resolve translucent theme colours over the page before adding the bevel.
+    // Both gradient stops also participate in the palette's text contrast checks.
+    fn tile_face(&self) -> [Hsla; 2] {
+        let ground = over(self.surface, self.bg);
+        let shadow = if self.dark { black().opacity(0.08) } else { hsla(0.60, 0.28, 0.36, 0.04) };
+        [over(white().opacity(if self.dark { 0.045 } else { 0.48 }), ground), over(shadow, ground)]
+    }
+
     /// Raised matte surface. The light comes from the top left. Shadows
     /// paint outside the card without changing the virtual list's measurements.
     pub(super) fn relief<E: Styled>(&self, d: E) -> E {
         let highlight = white().opacity(if self.dark { 0.12 } else { 0.88 });
         let shade = if self.dark { black().opacity(0.46) } else { hsla(0.60, 0.28, 0.36, 0.23) };
-        let top = over(white().opacity(if self.dark { 0.045 } else { 0.48 }), self.surface);
-        let base = over(shade.opacity(0.18), self.surface);
-        let mut shadows = vec![
+        let [top, base] = self.tile_face();
+        let d = d.bg(linear_gradient(155., linear_color_stop(top, 0.), linear_color_stop(base, 1.)));
+        // Build only the rim on compact PCs. Most feed frames draw many tiles.
+        if crate::memory::compact() {
+            return d.shadow(vec![edge(highlight, 1., 1.)]);
+        }
+        d.shadow(vec![
             BoxShadow { offset: point(px(2.), px(4.)), ..soft(shade, 4., 9., -2.) },
             edge(highlight, 1., 1.),
-        ];
-        if !crate::memory::compact() {
-            shadows.push(BoxShadow { offset: point(px(-2.), px(-3.)), ..soft(highlight, -3., 8., -2.) });
-        }
-        let d = d.bg(linear_gradient(155., linear_color_stop(top, 0.), linear_color_stop(base, 1.)));
-        // Compact mode avoids blurred shadows on every virtualized feed card.
-        if crate::memory::compact() {
-            d.shadow(vec![edge(highlight, 1., 1.)])
-        } else {
-            d.shadow(shadows)
-        }
+            BoxShadow { offset: point(px(-2.), px(-3.)), ..soft(highlight, -3., 8., -2.) },
+        ])
     }
 
     /// Opaque, rounded floating player with one short shadow. Do not tint the
@@ -325,7 +328,7 @@ impl Pal {
         let lit = |c: Hsla| over(self.accent2.opacity(self.light * 0.85), over(self.accent.opacity(self.light), c));
         let base: Hsla = if self.dark { rgb(0x15161b).into() } else { rgb(0xf7f7fa).into() };
         let pages = if self.light == 0. { vec![self.bg] } else { vec![self.bg, lit(self.bg), lit(self.glow)] };
-        let mut out = Vec::new();
+        let mut out = Vec::from(self.tile_face());
         if self.light > 0. {
             // the sidebar over its picture, at the clearest
             let veil = over(base.opacity(VEIL_CLEAR), glass_limit(self.dark));
@@ -574,6 +577,16 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn titles_and_channel_labels_contrast_with_both_tile_stops() {
+        every_look(|p, name| {
+            for face in p.tile_face() {
+                assert!(contrast(p.text, face) >= 4.5, "title ({name})");
+                assert!(contrast(p.text2, face) >= 4.5, "channel ({name})");
+            }
+        });
     }
 
     #[test]

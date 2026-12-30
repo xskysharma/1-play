@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -64,6 +65,7 @@ import com.streamtube.app.ui.screens.home.HomeTab
 import com.streamtube.app.ui.screens.home.HomeViewModel
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import com.streamtube.app.util.Format
+import kotlin.math.ceil
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
@@ -133,6 +135,14 @@ internal fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier
 /** Compared by what it holds, so that a row which did not change is not drawn anew. */
 @Immutable
 private data class Shelf(val key: String, val title: String, val videos: List<VideoItem>, val loading: Boolean, val tab: HomeTab? = null)
+
+// Reserve the rail and the focus halo, then fit a whole number of posters.
+// Use the same width for skeletons and real cards so focus never jumps on load.
+internal fun tvShelfWidth(usable: Dp, preferred: Dp, gap: Dp = 20.dp): Dp {
+    val available = usable.coerceAtLeast(1.dp)
+    val count = ceil((available + gap) / (preferred + gap)).toInt().coerceAtLeast(1)
+    return minOf(preferred, (available - gap * (count - 1)) / count)
+}
 
 /** The TV's Home: the chosen video fills the top of the screen, and every topic has a row of its own. */
 @Composable
@@ -222,8 +232,15 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val bar = if (barOnTop) TvBarHeight else 0.dp
-        val top = if (settings.tvHero) minOf(maxHeight * 0.50f, maxHeight - (tvCardWidth(settings) * 9f / 16f + 106.dp)).coerceAtLeast(bar) else bar + 20.dp
-        if (settings.tvHero) TvHero({ shown ?: opening }, Modifier.fillMaxWidth().height(maxHeight * 0.68f), top, artwork = active, lowMemory = lowMemory)
+        val available = maxWidth - LocalTvRail.current - 22.dp - 24.dp
+        val textScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val rowSpace = 64.dp + 56.dp * textScale
+        val limit = ((maxHeight - bar - rowSpace) * 16f / 9f).coerceAtLeast(112.dp)
+        val tile = tvShelfWidth(available, minOf(tvCardWidth(settings), limit))
+        val heroRoom = minOf(maxHeight * 0.50f, maxHeight - (tile * 9f / 16f + rowSpace))
+        val showHero = settings.tvHero && heroRoom >= bar + 64.dp * textScale
+        val top = if (showHero) heroRoom else bar + 4.dp
+        if (showHero) TvHero({ shown ?: opening }, Modifier.fillMaxWidth().height(maxHeight * 0.68f), top, bar, artwork = active, lowMemory = lowMemory)
         // A row the remote reaches moves up until its title is at the top; within a row Android's own TV rule stays.
         val within = LocalBringIntoViewSpec.current
         val titleRoom = with(androidx.compose.ui.platform.LocalDensity.current) { 34.dp.toPx() }
@@ -239,7 +256,7 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
         ) {
             items(shelves, key = { it.key }) { s ->
                 CompositionLocalProvider(LocalBringIntoViewSpec provides within) {
-                    TvShelf(s, progress, if (s.key == firstShelf) first else null, more = { s.tab?.let { vm.pager(it).loadMore() } }) { reached = it }
+                    TvShelf(s, tile, progress, if (s.key == firstShelf) first else null, more = { s.tab?.let { vm.pager(it).loadMore() } }) { reached = it }
                 }
             }
             // The videos to go on with come from this TV: that nothing else could be loaded is said below them.
@@ -259,7 +276,7 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
 }
 
 @Composable
-private fun TvHero(chosen: () -> VideoItem?, modifier: Modifier, textHeight: androidx.compose.ui.unit.Dp, artwork: Boolean, lowMemory: Boolean) {
+private fun TvHero(chosen: () -> VideoItem?, modifier: Modifier, textHeight: Dp, menuHeight: Dp, artwork: Boolean, lowMemory: Boolean) {
     val video = chosen()
     val page = MaterialTheme.colorScheme.background
     val glow = StreamTubeTheme.extra.glow
@@ -302,12 +319,13 @@ private fun TvHero(chosen: () -> VideoItem?, modifier: Modifier, textHeight: and
         if (wall == null || lowMemory) Box(Modifier.fillMaxSize().drawBehind { shades.forEach { drawRect(it) } })
         video.let { v ->
             // With a large interface there is only room for the name and its line, clear of the bar.
-            val tight = textHeight - TvBarHeight < 112.dp
+            val room = (textHeight - menuHeight) / androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val tight = room < (if (v?.isLive == true) 148.dp else 120.dp)
             Box(Modifier.fillMaxSize()) {
                 if (v != null) Column(Modifier.height(textHeight).fillMaxWidth(0.56f).padding(start = LocalTvRail.current + 22.dp, bottom = if (tight) 8.dp else 16.dp), verticalArrangement = Arrangement.Bottom) {
                     if (v.isLive && !tight) Text(stringResource(R.string.meta_live_badge), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFFE5173F)).padding(horizontal = 8.dp, vertical = 3.dp))
-                    Text(v.title.replace('\n', ' '), color = MaterialTheme.colorScheme.onBackground, fontSize = if (tight) 22.sp else 27.sp, lineHeight = if (tight) 27.sp else 32.sp, fontWeight = FontWeight.ExtraBold, maxLines = ((textHeight - TvBarHeight - 73.dp) / 32.dp).toInt().coerceIn(1, 3), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (tight) 0.dp else 8.dp))
+                    Text(v.title.replace('\n', ' '), color = MaterialTheme.colorScheme.onBackground, fontSize = if (tight) 22.sp else 27.sp, lineHeight = if (tight) 27.sp else 32.sp, fontWeight = FontWeight.ExtraBold, maxLines = if (tight) 1 else ((room - (if (v.isLive) 110.dp else 82.dp)) / 32.dp).toInt().coerceIn(1, 3), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (tight) 0.dp else 8.dp))
                     val res = androidx.compose.ui.platform.LocalContext.current.resources
                     Row(Modifier.padding(top = if (tight) 4.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TvQuality.known(LocalContainer.current, v.id).let { if (it > 0) QualityTag(it, Modifier.padding(end = 10.dp), large = true) }
@@ -324,21 +342,21 @@ private fun TvHero(chosen: () -> VideoItem?, modifier: Modifier, textHeight: and
 }
 
 @Composable
-private fun TvShelf(shelf: Shelf, progress: Map<String, Float>, first: FocusRequester?, more: () -> Unit, onReach: (VideoItem) -> Unit) = Column(Modifier.padding(bottom = 12.dp)) {
+private fun TvShelf(shelf: Shelf, tile: Dp, progress: Map<String, Float>, first: FocusRequester?, more: () -> Unit, onReach: (VideoItem) -> Unit) = Column(Modifier.padding(bottom = 12.dp)) {
     val actions = LocalActions.current
     Text(shelf.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = LocalTvRail.current + 22.dp, bottom = 2.dp))
     LazyRow(
-        Modifier.focusRestorer().focusGroup(),
-        contentPadding = PaddingValues(start = LocalTvRail.current + 22.dp, end = 48.dp, top = 12.dp, bottom = 12.dp),
+        Modifier.padding(start = LocalTvRail.current + 6.dp, end = 8.dp).focusRestorer().focusGroup(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         if (shelf.videos.isEmpty() && shelf.loading) items(5) {
-            Box(Modifier.width(tvCardWidth(LocalSettings.current)).aspectRatio(16f / 9f).clip(RoundedCornerShape(if (LocalSettings.current.roundedThumbnails) 20.dp else 0.dp)).background(StreamTubeTheme.extra.skeleton))
+            Box(Modifier.width(tile).aspectRatio(16f / 9f).clip(RoundedCornerShape(if (LocalSettings.current.roundedThumbnails) 20.dp else 0.dp)).background(StreamTubeTheme.extra.skeleton))
         }
         items(shelf.videos.size, key = { shelf.videos[it].id }) { i ->
             val v = shelf.videos[i]
             if (i >= shelf.videos.size - 4) LaunchedEffect(shelf.videos.size) { more() }
-            TvCard(v, progress[v.id] ?: 0f, Modifier.then(if (i == 0 && first != null) Modifier.focusRequester(first) else Modifier), width = tvCardWidth(LocalSettings.current), onReach = { onReach(v) }) {
+            TvCard(v, progress[v.id] ?: 0f, Modifier.then(if (i == 0 && first != null) Modifier.focusRequester(first) else Modifier), width = tile, onReach = { onReach(v) }) {
                 actions.playVideo(v, shelf.videos, shelf.title)
             }
         }

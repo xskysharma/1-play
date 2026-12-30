@@ -194,7 +194,7 @@ data class AppSettings(
     val smooth: Boolean = true,
     // Android TV
     /** Room left free along each edge, in percent, for screens that cut the picture off. */
-    val tvEdge: Int = 0,
+    val tvEdge: Int = 4,
     val tvCards: String = "medium",
     val tvHero: Boolean = true,
     /** The TV changes its own rate to the video's, so films move evenly. */
@@ -549,7 +549,8 @@ fun Preferences.toSettings(): AppSettings {
         tvKeepPlayingOnBack = this[K.tvKeepPlayingOnBack] ?: d.tvKeepPlayingOnBack,
         tvMini = this[K.tvMini] ?: d.tvMini,
         tvMenu = this[K.tvMenu] ?: d.tvMenu,
-        tvBack = this[K.tvBack] ?: d.tvBack,
+        // An explicit app theme should also apply on TV unless the viewer picked a TV background.
+        tvBack = this[K.tvBack] ?: if (this[K.theme] != null) "app" else d.tvBack,
         smooth = this[K.smooth] ?: d.smooth,
         pageTint = this[K.pageTint] ?: d.pageTint,
         incognito = this[K.incognito] ?: d.incognito,

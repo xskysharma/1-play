@@ -1702,7 +1702,7 @@ impl SettingsPage {
                     cx.notify();
                 })), cx))
             .when(self.show_changes, |d| d.child(div().p_3().rounded_xl().bg(pal(cx).well()).text_sm()
-                .child("Refined glass navigation, a rounder mini player, raised video and subscription cards, softer settings panels and a redesigned search field. Search keeps recent queries first and removes duplicate suggestions. Image caching now limits stale requests even when thumbnails fail to load.")))
+                .child("Video thumbnails use less temporary memory while resizing. Rapid changes between pages no longer trigger outdated cache cleanup, and compact PCs skip extra shadow work on cards.")))
             .child(row("Releases", "Changelog and downloads on GitHub", pill("upd-page", Some("external-link"), "Open", cx).on_click(|_, _, _| {
                 crate::ui::open_outside(crate::updater::RELEASES_PAGE);
             }), cx))
