@@ -22,6 +22,10 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.windowInsetsPadding
 import com.streamtube.app.ui.components.glass
 import com.streamtube.app.ui.components.pageLight
 import androidx.compose.foundation.focusGroup
@@ -555,6 +559,9 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val headerBackdrop = sees && (dest?.hasRoute<HomeRoute>() == true ||
                 dest?.hasRoute<SubscriptionsRoute>() == true || dest?.hasRoute<LibraryRoute>() == true)
 
+            val seekVisible = !television && !inShorts && dest != null && tabs.any { dest.hasRoute(it.route::class) }
+            val seekRow = LocalConfiguration.current.screenHeightDp.dp < barHeight + miniSpace + 234.dp
+            val seekRoom = if (seekVisible) SeekGap + if (seekRow) SeekSize else SeekSize * 2 + 8.dp else 0.dp
             // On a wide window the mini player rests beside the bar, which makes way for it.
             val docked = if (!television && showPlayer && settings.miniPlayerStyle == "youtube") sheet.docked else 0
             val floatW = if (docked != 0) (screenWidth.dp * sheet.floatScale).coerceAtLeast(150.dp) else 150.dp
@@ -689,7 +696,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 @Composable fun Above(height: androidx.compose.ui.unit.Dp, behindBar: Color = Color.Unspecified, content: @Composable () -> Unit) =
                     Box(Modifier.fillMaxSize().background(behindBar).padding(bottom = if (floating) height else 0.dp)) { content() }
                 CompositionLocalProvider(LocalShowButtons provides showButtons,
-                    LocalBarInset provides if (floating) BarHeight + BarGap + navInset + miniRoom else miniRoom,
+                    LocalBarInset provides if (floating) BarHeight + BarGap + navInset + miniRoom + seekRoom else miniRoom,
+                    LocalSeekLane provides (if (seekVisible) (if (seekRow) SeekSize * 2 + 20.dp else SeekSize + 18.dp) else 0.dp),
                     com.streamtube.app.ui.components.LocalNavigationBackdrop provides haze.takeIf { headerBackdrop }) {
                 val seeThrough = wall?.let {
                     val scheme = MaterialTheme.colorScheme
@@ -875,7 +883,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         Modifier.align(Alignment.BottomCenter)
                             .offset { androidx.compose.ui.unit.IntOffset(if (tvBar) 0 else (barShift * (1f - open())).roundToPx(), ((barHeight + 12.dp) * open()).roundToPx()) }
                             .then(if (tvBar) Modifier
-                                .padding(horizontal = tvX, bottom = tvY + BarGap)
+                                .padding(start = tvX, end = tvX, bottom = tvY + BarGap)
                                 .onFocusChanged { inTabs = it.hasFocus }
                                 .onPreviewKeyEvent {
                                     val key = it.nativeKeyEvent
@@ -885,7 +893,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                                     ) runCatching { pageFocus.requestFocus() }.getOrDefault(false)
                                     else pace.tooSoon(key)
                                 }.focusGroup()
-                                else Modifier.padding(bottom = navInset + glassGap))
+                                else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(bottom = navInset + glassGap))
                             .width((if (tvBar) minOf(368.dp, barWidth) else barWidth).coerceAtLeast(0.dp)),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -900,10 +908,11 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     val seekBottom = barHeight + SeekGap
                     val rise by androidx.compose.animation.core.animateDpAsState(miniSpace + if (showPlayer && settings.miniPlayerStyle == "youtube") sheet.clears.dp else 0.dp, androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 380f), label = "rise")
                     // On the bar's own pages only: the others have a search of their own, or buttons in that corner.
-                    if (!television && !inShorts && dest != null && tabs.any { dest.hasRoute(it.route::class) }) SeekButtons(
+                    if (seekVisible) SeekButtons(
+                        backdrop = haze.takeIf { sees }, horizontal = seekRow,
                         away = false, onSearch = { actions.openSearch() }, onVoice = { actions.listen() },
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = seekBottom)
-                            .offset { androidx.compose.ui.unit.IntOffset(((SeekWidth + 40.dp) * open() - (if (showPlayer) sheet.aside.dp else 0.dp)).roundToPx(), -rise.roundToPx()) },
+                        modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(end = 12.dp, bottom = seekBottom)
+                            .offset { androidx.compose.ui.unit.IntOffset((((if (seekRow) SeekWidth * 2 else SeekWidth) + 40.dp) * open() - (if (showPlayer) sheet.aside.dp else 0.dp)).roundToPx(), -rise.roundToPx()) },
                     )
                     flyout?.let { (which, centre) ->
                         val open = places.getOrNull(tabs.indexOfFirst { it.route == SubscriptionsRoute })?.open

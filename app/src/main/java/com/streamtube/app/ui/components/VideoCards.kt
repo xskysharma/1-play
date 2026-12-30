@@ -236,6 +236,8 @@ fun VideoCard(
     val light = remember { PosterLight() }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val style = feedCardStyle(maxWidth.value, rounded, edgeToEdge)
+        val lane = com.streamtube.app.ui.LocalSeekLane.current.coerceAtMost((maxWidth - 100.dp).coerceAtLeast(0.dp))
+        val compactActions = style.compact || maxWidth - lane < 288.dp
         val poster = if (rounded) RoundedCornerShape(style.posterRadius.dp) else RectangleShape
         val colours = MaterialTheme.colorScheme
         val surface = Modifier.relief(style.outerRadius.dp).padding(style.inset.dp)
@@ -298,16 +300,16 @@ fun VideoCard(
                     if (video.channelName.isNotBlank()) Text(video.channelName, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp), color = colours.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (rest.isNotBlank()) Text(rest, style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp), color = colours.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (!style.compact) controls()
+                if (!compactActions) { controls(); Spacer(Modifier.width(lane)) }
             }
             // On narrow multi-column layouts give the title room, rather than
             // shrinking or overlapping the accessible 48 dp action targets.
-            if (style.stacked) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+            if (style.stacked) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
                 // Very narrow, explicitly selected dense grids need an extra
                 // row per action to retain usable hit targets.
                 avatarTarget()
                 controls()
-            } else if (style.compact) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { controls() }
+            } else if (compactActions) Row(Modifier.fillMaxWidth().padding(end = lane), horizontalArrangement = Arrangement.End) { controls() }
         }
     }
 }

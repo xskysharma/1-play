@@ -121,26 +121,19 @@ internal fun mobileNavigationPalette(): NavigationStyle.MobilePalette =
 
 @Composable
 internal fun adaptiveNavigationInk(): Color =
-    if (LocalTelevision.current) Color.White else Color(mobileNavigationPalette().ink)
+    if (MaterialTheme.colorScheme.background.luminance() > .179f) Color.Black else Color.White
 
 @Composable
 internal fun adaptiveNavigationSelection(): Brush {
-    val palette = if (LocalTelevision.current) null else mobileNavigationPalette()
-    return remember(palette) {
-        val top = palette?.let { Color(it.selectionTop) } ?: NavigationChrome.lensTop
-        val foot = palette?.let { Color(it.selectionBottom) } ?: NavigationChrome.lensBottom
-        Brush.verticalGradient(0f to top, 0.64f to foot, 1f to top)
+    val ink = adaptiveNavigationInk()
+    return remember(ink) {
+        Brush.verticalGradient(0f to ink.copy(alpha = .20f), .62f to ink.copy(alpha = .07f), 1f to ink.copy(alpha = .13f))
     }
 }
 
-/** A faint bevel only around the selected lens, with no shadow layer. */
 @Composable
-internal fun adaptiveSelectionRim(): Brush {
-    val light = !LocalTelevision.current && !mobileNavigationPalette().dark
-    return remember(light) {
-        Brush.verticalGradient(if (light) listOf(Color.White.copy(alpha = 0.78f), Color(0xFF495366).copy(alpha = 0.14f))
-            else listOf(Color.White.copy(alpha = 0.21f), Color.White.copy(alpha = 0.035f), Color.White.copy(alpha = 0.10f)))
-    }
+internal fun adaptiveSelectionRim(): Brush = remember {
+    Brush.verticalGradient(listOf(Color.White.copy(alpha = .58f), Color.Black.copy(alpha = .17f), Color.White.copy(alpha = .22f)))
 }
 
 /** Matching rounded surface when a real backdrop cannot be sampled (TV,
@@ -148,7 +141,8 @@ internal fun adaptiveSelectionRim(): Brush {
 @Composable
 internal fun Modifier.navigationSurface(shape: Shape, glass: Boolean, adaptivePhone: Boolean = false): Modifier {
     val mobile = !LocalTelevision.current
-    val palette = if (mobile && adaptivePhone) mobileNavigationPalette() else null
+    if (adaptivePhone) return clearEdge(shape)
+    val palette: NavigationStyle.MobilePalette? = null
     val face = remember(glass, mobile, palette) {
         if (glass) Brush.verticalGradient(if (palette != null) listOf(Color(palette.top), Color(palette.middle), Color(palette.bottom))
         else if (mobile) listOf(
@@ -224,7 +218,7 @@ fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = 
 
 /** Keeps the effect of one pane, made anew only when the pane changes its size. */
 @RequiresApi(33)
-private class Lens(private val dark: Boolean) {
+internal class Lens(private val dark: Boolean) {
     // A dock resize changes the uniforms, never the program. Avoid a compilation per animation frame.
     private val shader by lazy { runCatching { RuntimeShader(LENS) }.getOrNull() }
     private var width = -1f

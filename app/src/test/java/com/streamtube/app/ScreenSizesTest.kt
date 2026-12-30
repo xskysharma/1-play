@@ -177,6 +177,11 @@ class ScreenSizesTest {
         }
         try {
             show(name)
+            val voice = compose.onNodeWithContentDescription("Search by voice").assertIsDisplayed().assertHasClickAction().fetchSemanticsNode().boundsInRoot
+            val search = compose.onNodeWithContentDescription("Search").assertIsDisplayed().assertHasClickAction().fetchSemanticsNode().boundsInRoot
+            val dock = compose.onNodeWithContentDescription("Home").fetchSemanticsNode().boundsInRoot
+            org.junit.Assert.assertFalse("Actions overlap", voice.overlaps(search))
+            org.junit.Assert.assertTrue("Actions cover the dock", maxOf(voice.bottom, search.bottom) <= dock.top)
             for (n in listOf("Home", "Shorts", "Subscriptions", "You", "Search", "Search by voice")) {
                 val b = compose.onAllNodes(androidx.compose.ui.test.hasContentDescription(n)).fetchSemanticsNodes().maxBy { it.boundsInRoot.top }.boundsInRoot
                 val d = compose.density.density
@@ -191,6 +196,9 @@ class ScreenSizesTest {
     }
 
     @Test @Config(qualifiers = PHONE) fun barAmoled() = bar("bar_amoled", amoled = true)
+    @Test @Config(qualifiers = "w320dp-h480dp-port-hdpi") fun barSmallPhone() = bar("small_phone", light = true)
+    @Test @Config(qualifiers = "w640dp-h280dp-land-xhdpi") fun barShortLandscape() = bar("short_landscape")
+    @Test @Config(qualifiers = COVER) fun barCoverDisplay() = bar("cover_display")
     @Test @Config(qualifiers = PHONE) fun barPhone() = bar("bar_phone")
     @Test @Config(qualifiers = PHONE) fun barLight() = bar("bar_light", light = true)
     @Test @Config(qualifiers = PHONE) fun barSolid() = bar("bar_solid", glass = false)

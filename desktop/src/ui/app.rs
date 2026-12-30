@@ -2693,7 +2693,7 @@ impl AppView {
 
     /// The account's avatar, or the "Sign in" button (just its icon when `compact`).
     fn account_button(&mut self, compact: bool, cx: &mut Context<Self>) -> AnyElement {
-        let dark = pal(cx).dark;
+        let dark = liquid::on_backdrop(pal(cx).bg);
         let ink = liquid::navigation_ink(dark);
         let nav_glass = store::settings_snapshot().navigation_glass;
         if crate::incognito::active() {
@@ -4758,7 +4758,7 @@ impl AppView {
                     .child(liquid::navigation_chrome(div().id("search-btn").flex().flex_1().min_w_0().h(rems(CAPSULE))
                         .rounded_full().items_center().px_3().gap_2().cursor_pointer(), nav_glass, p.dark)
                         .on_click(cx.listener(|this, _, window, cx| this.focus_search(window, cx)))
-                        .child(icon("search").size(px(18.)).text_color(ink))
+                        .child(liquid::navigation_mark("search", px(18.), liquid::on_backdrop(p.bg)))
                         .child(div().flex_1().min_w_0().truncate().text_sm().text_color(ink)
                             .child(if self.search.read(cx).value().trim().is_empty() {
                                 t("Find a video or channel, or paste a link").to_string()
@@ -5052,7 +5052,7 @@ impl AppView {
     }
 
     fn render_nav_swipe(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let dark = pal(cx).dark;
+        let dark = liquid::on_backdrop(pal(cx).bg);
         let s = self.nav_swipe.as_ref().filter(|s| s.active())?;
         // The tiny gaps between unequal toolbar slots must not blink the lens off.
         let index = swipe_index(&s.slots, s.position).or_else(|| {
@@ -5090,7 +5090,7 @@ impl AppView {
 
     /// Four equal hit areas. Labels are available on hover without resizing the icons.
     fn render_bottom_bar(&mut self, narrow: bool, cx: &mut Context<Self>) -> AnyElement {
-        let dark = pal(cx).dark;
+        let dark = liquid::on_backdrop(pal(cx).bg);
         let ink = liquid::navigation_ink(dark);
         let nav_glass = store::settings_snapshot().navigation_glass;
         let small = self.bar_small && !matches!(self.route, Route::Shorts(_));
@@ -5134,7 +5134,7 @@ impl AppView {
                         .text_size(px(14.)).text_color(white()).child(initial.to_uppercase().to_string()).into_any_element()
                 }
             } else {
-                icon(if !on && id == "b-home" { "house" } else { name }).size(size).text_color(ink).into_any_element()
+                liquid::navigation_mark(if !on && id == "b-home" { "house" } else { name }, size, dark).into_any_element()
             };
             let slots = dock_slots.clone();
             let target = SwipeTarget::Destination(route.clone());

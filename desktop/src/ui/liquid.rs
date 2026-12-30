@@ -452,20 +452,36 @@ pub fn smoked<E: Styled>(d: E) -> E {
         .border_1().border_color(white().opacity(0.24))
 }
 
-// A neutral smoked lens keeps white symbols stable over light pages, dark
-// pages and artwork. Use a translucent gradient, avoiding a scene readback.
+// GPUI does not expose framebuffer sampling. Keep the actual artwork in the
+// compositor, with specular edges instead of a full-window copy/readback.
 fn navigation_body(glass: bool, dark: bool) -> [Hsla; 2] {
-    let c = |rgb_value, alpha| Hsla::from(rgb(rgb_value)).opacity(alpha);
-    match (glass, dark) {
-        (true, true) => [c(0x101015, 0.76), c(0x030306, 0.72)],
-        (true, false) => [c(0x19191e, 0.78), c(0x07070b, 0.74)],
-        (false, true) => [c(0x242429, 1.), c(0x101014, 1.)],
-        (false, false) => [c(0x393940, 1.), c(0x222229, 1.)],
+    if glass {
+        [white().opacity(0.085), white().opacity(0.)]
+    } else if dark {
+        [rgb(0x242429).into(), rgb(0x101014).into()]
+    } else {
+        [rgb(0xffffff).into(), rgb(0xf0f1f3).into()]
     }
 }
 
-pub fn navigation_ink(_dark: bool) -> Hsla {
-    white()
+pub fn on_backdrop(ground: Hsla) -> bool {
+    contrast(white(), ground) >= contrast(black(), ground)
+}
+
+pub fn navigation_ink(dark: bool) -> Hsla {
+    if dark { white() } else { black() }
+}
+
+/// Moving imagery has no stable background colour. A one-pixel opposing
+/// contour keeps the path readable when it crosses from dark to bright.
+pub fn navigation_mark(name: &str, size: impl Into<Length> + Clone, dark: bool) -> Div {
+    let ink = navigation_ink(dark);
+    let rim = navigation_ink(!dark);
+    let mut d = div().flex().relative().flex_none().size(size);
+    for (x,y) in [(0., -1.), (1., 0.), (0., 1.), (-1., 0.)] {
+        d = d.child(icon(name).absolute().left(px(x)).top(px(y)).size_full().text_color(rim));
+    }
+    d.child(icon(name).size_full().text_color(ink))
 }
 
 pub fn navigation_lens(dark: bool) -> Background {
@@ -476,14 +492,14 @@ pub fn navigation_lens(dark: bool) -> Background {
 /// Independently toggle glass on the dock and top-right controls in any page theme.
 pub fn navigation_chrome<E: Styled>(d: E, glass: bool, dark: bool) -> E {
     let [top, bottom] = navigation_body(glass, dark);
-    let rim = white().opacity(if glass { 0.27 } else { 0.16 });
+    let rim = navigation_ink(dark).opacity(if glass { 0.25 } else { 0.16 });
     let d = d.rounded_full().border_1()
         .bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(bottom, 1.)))
         .border_color(rim).text_color(navigation_ink(dark));
     // One small zero-radius edge and a bounded shadow, no full-window blur. Compact
     // systems omit both shadows but retain the frosted stops and contrasting ink.
     if glass && !crate::memory::compact() {
-        d.shadow(vec![edge(white().opacity(0.26), 0., 1.),
+        d.shadow(vec![edge(white().opacity(0.55), 0., 1.), edge(black().opacity(0.14), 0., -1.),
             soft(black().opacity(if dark { 0.22 } else { 0.12 }), 3., 8., -2.)])
     } else { d }
 }
@@ -504,7 +520,7 @@ pub fn navigation_squircle(id: impl Into<ElementId>, name: &str, glass: bool, da
         .size(rems(3.)).cursor_pointer().text_color(ink), glass, dark)
         .rounded(rems(1.0))
         .hover(move |s| s.border_color(ink.opacity(0.24))).active(move |s| s.border_color(ink.opacity(0.45)))
-        .child(icon(name).size(rems(1.55)).text_color(ink))
+        .child(navigation_mark(name, rems(1.45), dark))
 }
 
 pub fn glass_tile(name: &str, size: f32, _cx: &App) -> Div {
@@ -594,6 +610,7 @@ mod tests {
         for glass in [true, false] {
             for dark in [true, false] {
                 let ink = navigation_ink(dark);
+                if glass { assert_eq!(navigation_body(true, true), navigation_body(true, false)); }
                 for behind in [white(), black(), rgb(0x808080).into(), rgb(0xff92bc).into(), rgb(0x08bde5).into()] {
                     for stop in navigation_body(glass, dark) {
                         assert_eq!(stop.a < 1., glass);
@@ -601,7 +618,9 @@ mod tests {
                         // Include stacked gesture and hover tints, not just resting controls.
                         for tint in [0., 0.08, 0.11, 0.12, 0.15, 0.22] {
                             let active = over(ink.opacity(tint), ground);
-                            assert!(contrast(ink, active) >= 4.5, "navigation glass={glass}, dark={dark}: {}", contrast(ink, active));
+                            let foreground = if glass { navigation_ink(on_backdrop(active)) } else { ink };
+                            assert!(contrast(foreground, active) >= 4.5, "navigation glass={glass}, dark={dark}: {}", contrast(foreground, active));
+                            assert!(contrast(ink, navigation_ink(!dark)) >= 20.);
                         }
                     }
                 }

@@ -64,3 +64,6 @@ fun OnTabReselect(route: Any, action: suspend () -> Unit) {
     val latest = androidx.compose.runtime.rememberUpdatedState(action)
     androidx.compose.runtime.LaunchedEffect(flow, route) { flow.collect { if (it::class == route::class) latest.value() } }
 }
+
+/** Trailing room for the two floating actions on the three main feed tabs. */
+internal val LocalSeekLane = compositionLocalOf { 0.dp }

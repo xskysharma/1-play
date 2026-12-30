@@ -1,7 +1,7 @@
 package com.streamtube.app.ui.screens.tv
 
 import com.streamtube.app.ui.LocalSettings
-import com.streamtube.app.ui.components.navigationSurface
+import com.streamtube.app.ui.components.clearEdge
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -107,7 +107,7 @@ internal fun TvBar(
         com.streamtube.app.ui.theme.DarkOverlay {
             Row(
                 // One pane of glass across the top, and one light that glides along it.
-                Modifier.padding(start = edgeX + 22.dp, end = edgeX + 22.dp, top = edgeY + 9.dp).fillMaxWidth().height(52.dp).navigationSurface(RoundedCornerShape(26.dp), LocalSettings.current.glassBar)
+                Modifier.padding(start = edgeX + 22.dp, end = edgeX + 22.dp, top = edgeY + 9.dp).fillMaxWidth().height(52.dp).clearEdge(RoundedCornerShape(26.dp))
                     .lensHost(lens).padding(horizontal = 18.dp).fits(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
