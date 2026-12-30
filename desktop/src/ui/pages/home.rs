@@ -81,7 +81,7 @@ fn cached_home() -> Option<Vec<Item>> {
     }
     let v: serde_json::Value = serde_json::from_str(&store::kv_get("home_cache")?).ok()?;
     let locale = store::settings_snapshot();
-    if v.get("language")?.as_str()? != locale.language || v.get("region")?.as_str()? != locale.region
+    if v.get("restricted")?.as_bool()? != locale.restricted_mode || v.get("language")?.as_str()? != locale.language || v.get("region")?.as_str()? != locale.region
         || v.get("version").and_then(serde_json::Value::as_i64) != Some(CACHE_VERSION)
         || v.get("source")?.as_str()? != feed_source()
         || crate::api::json::now() - v.get("at")?.as_i64()? > 3 * 24 * 3600
@@ -97,12 +97,13 @@ pub fn last_home() -> Vec<VideoItem> {
     cached_home().unwrap_or_default().into_iter().filter_map(|i| if let Item::Video(v) = i { Some(v) } else { None }).collect()
 }
 
-fn save_home(items: &[Item], locale: &(String, String)) {
+fn save_home(items: &[Item], locale: &(String, String, bool)) {
     if crate::incognito::active() {
         return;
     }
     let v = serde_json::json!({
         "version": CACHE_VERSION,
+        "restricted": locale.2,
         "language": locale.0,
         "region": locale.1,
         "source": feed_source(),
@@ -190,7 +191,7 @@ pub struct HomePage {
     chip_scroll: ScrollHandle,
     rows: Arc<Vec<FeedRow>>,
     row_size: (Pixels, Pixels),
-    content_locale: (String, String),
+    content_locale: (String, String, bool),
     serial: u64,
     feed_hidden: bool,
     more_failures: u8,
@@ -307,7 +308,7 @@ impl HomePage {
 
     fn load(&mut self, cx: &mut Context<Self>) {
         let locale = store::settings_snapshot();
-        self.content_locale = (locale.language.clone(), locale.region.clone());
+        self.content_locale = (locale.language.clone(), locale.region.clone(), locale.restricted_mode);
         self.items = Load::Loading;
         self.continuation = None;
         self.loading_more = false;
@@ -581,7 +582,7 @@ impl HomePage {
 impl Render for HomePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let locale = store::settings_snapshot();
-        if self.content_locale.0 != locale.language || self.content_locale.1 != locale.region {
+        if self.content_locale.0 != locale.language || self.content_locale.1 != locale.region || self.content_locale.2 != locale.restricted_mode {
             self.load(cx);
         }
         let p = pal(cx);

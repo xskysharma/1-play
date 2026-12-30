@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.components
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.History
@@ -296,12 +297,16 @@ fun RefreshBox(
     content: @androidx.compose.runtime.Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) {
     val state = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+    val settle = androidx.compose.animation.core.animateFloatAsState(
+        if (refreshing) 1f else 0f, androidx.compose.animation.core.spring(0.64f, 380f), label = "refresh"
+    )
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(
         isRefreshing = refreshing, onRefresh = onRefresh, modifier = modifier, state = state,
         indicator = {
             androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
                 state = state, isRefreshing = refreshing,
-                modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = topInset),
+                modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = topInset)
+                    .graphicsLayer { scaleX = 1f + settle.value * 0.13f; scaleY = scaleX; translationY = settle.value * 8.dp.toPx() },
                 containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh,
                 color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
             )

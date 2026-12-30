@@ -81,6 +81,7 @@ object InnerTube {
         val req = Request.Builder()
             .url("https://www.youtube.com/youtubei/v1/$endpoint?prettyPrint=false")
             .post(payload.toString().toRequestBody(JSON_TYPE))
+            .header("Accept-Language", language)
             .header("User-Agent", client.userAgent)
             .header("X-YouTube-Client-Name", client.id)
             .header("X-YouTube-Client-Version", client.version)
@@ -90,7 +91,12 @@ object InnerTube {
                 when (auth) {
                     is InnerTubeAuth.Bearer -> header("Authorization", "Bearer ${auth.token}")
                     is InnerTubeAuth.Cookies -> {
-                        header("Cookie", auth.cookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
+                        val pref = auth.cookies["PREF"].orEmpty().split('&')
+                            .filter { it.isNotEmpty() && !it.startsWith("hl=") && !it.startsWith("gl=") }
+                        val local = pref + listOf("hl=" + java.net.URLEncoder.encode(language, "UTF-8"),
+                            "gl=" + java.net.URLEncoder.encode(region, "UTF-8"))
+                        val cookies = auth.cookies + ("PREF" to local.joinToString("&"))
+                        header("Cookie", cookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
                         sapisidHash(auth.cookies)?.let { header("Authorization", it) }
                         header("X-Origin", ORIGIN)
                         header("Referer", "$ORIGIN/")

@@ -117,7 +117,7 @@ fun TvChannelScreen(vm: ChannelViewModel, url: String, name: String?) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(9.dp)) {
                     TvPill(if (subscribed) "Subscribed" else "Subscribe", Modifier.focusRequester(main), icon = if (subscribed) Icons.Outlined.Check else null, chosen = subscribed) { vm.toggleSubscribe() }
                     if (videos.isNotEmpty() && !shorts) TvPill("Play all", icon = Icons.Outlined.PlayArrow) { actions.playVideo(videos.first(), videos, d.name) }
-                    TvPill("Search", icon = Icons.Outlined.Search) { actions.openSearch(d.name) }
+                    TvPill("Search", icon = com.streamtube.app.ui.icons.AppIcons.SearchBold) { actions.openSearch(d.name) }
                     val off = blocked.any { it.url == url }
                     TvPill(if (off) "Unblock" else "Block", icon = Icons.Outlined.Block, chosen = off) { vm.toggleBlock(d.name); actions.toast(if (off) "${d.name} unblocked" else "Videos from ${d.name} won't be shown") }
                 }

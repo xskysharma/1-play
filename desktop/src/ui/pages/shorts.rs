@@ -990,8 +990,7 @@ impl Render for ShortsPage {
         let rem = window.rem_size();
         let yt_layout = store::settings_snapshot().shorts_yt_layout;
         let available_h = if ui.fullscreen { ui.viewport.height.max(px(240.)) } else {
-            // in a narrow window the bar at its foot takes its part
-            let bar = if ui.viewport.width < px(crate::ui::app::NO_SIDEBAR_BELOW) { crate::ui::app::BAR_ROOM } else { 0. };
+            let bar = crate::ui::app::BAR_ROOM;
             (ui.viewport.height - px(88. + bar)).max(px(320.))
         };
         let video_w = available_h * (9. / 16.);

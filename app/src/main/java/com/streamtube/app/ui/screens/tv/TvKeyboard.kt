@@ -166,7 +166,7 @@ internal fun TvKeyboard(
                 TvKey("Space", Icons.Outlined.SpaceBar, Modifier.weight(3.5f), tall, Kind.Letter) { write(" ") }
                 TvKey("Move left", Icons.AutoMirrored.Rounded.KeyboardArrowLeft, Modifier.weight(1f), tall, Kind.Tool, repeats = true) { step(-1) }
                 TvKey("Move right", Icons.AutoMirrored.Rounded.KeyboardArrowRight, Modifier.weight(1f), tall, Kind.Tool, repeats = true) { step(1) }
-                TvKey("Search", Icons.Outlined.Search, Modifier.weight(2f).end(4, 6, 6), tall, Kind.Go, onClick = search)
+                TvKey("Search", com.streamtube.app.ui.icons.AppIcons.SearchBold, Modifier.weight(2f).end(4, 6, 6), tall, Kind.Go, onClick = search)
             }
         }
     }

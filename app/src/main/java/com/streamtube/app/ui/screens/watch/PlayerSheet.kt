@@ -233,6 +233,7 @@ fun PlayerSheet(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     var showSettings by remember { mutableStateOf(false) }
+    var openSpeed by remember { mutableStateOf(false) }
     var zoom by remember(settings.zoomToFill) { mutableStateOf(settings.zoomToFill) }
     var stretch by remember(settings.stretchFullscreen) { mutableStateOf(settings.stretchFullscreen) }
     val translation by c.translator.state.collectAsState()
@@ -603,7 +604,11 @@ fun PlayerSheet(
             // Video.
             // In fullscreen a side panel (comments, chapters, chat) takes the right of the screen and the
             // picture moves into the space left of it, whole, like YouTube's.
-            val panelW = if (fullW < 560.dp) fullW else (fullW * 0.38f).coerceIn(264.dp, 440.dp)
+            val panelW = when {
+                fullW < 560.dp -> fullW
+                television -> (fullW * 0.43f).coerceIn(300.dp, 560.dp)
+                else -> (fullW * 0.38f).coerceIn(264.dp, 440.dp)
+            }
             val sideW by androidx.compose.animation.core.animateDpAsState(if (fs && sheet.panel != null) panelW else 0.dp, label = "sidePanel")
             var moreVideos by remember { mutableStateOf(false) }
             LaunchedEffect(sheet.fullscreen, current.id) { moreVideos = false }
@@ -663,8 +668,10 @@ fun PlayerSheet(
                         PlayerControls(
                             manager, state, fs,
                             onToggleFullscreen = { sheet.fullscreen = !sheet.fullscreen },
+                            stretched = stretch, onStretch = { stretch = !stretch; zoom = false },
                             onCollapse = { scope.launch { sheet.collapse() } },
-                            onOpenSettings = { showSettings = true },
+                            onOpenSettings = { openSpeed = false; showSettings = true },
+                            onOpenSpeed = { openSpeed = true; showSettings = true },
                             onOpenChapters = { sheet.panel = WatchPanel.Chapters },
                             onPip = onPip.takeIf { !state.audioOnly },
                             panel = sheet.panel, onPanel = { sheet.panel = it }, onStop = { manager.stop(); onClosed() },
@@ -801,7 +808,7 @@ fun PlayerSheet(
     }
 
     if (showSettings) {
-        PlayerSettingsSheet(manager, state, zoom && !stretch, { stretch = false; zoom = it }, stretch, { stretch = it; zoom = false }, stats, { stats = it }) { showSettings = false }
+        PlayerSettingsSheet(manager, state, zoom && !stretch, { stretch = false; zoom = it }, stretch, { stretch = it; zoom = false }, stats, { stats = it }, openSpeed = openSpeed) { showSettings = false }
     }
 }
 

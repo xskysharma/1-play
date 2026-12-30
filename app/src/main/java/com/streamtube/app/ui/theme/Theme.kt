@@ -63,6 +63,14 @@ object StreamTubeTheme {
     val extra: ExtraColors @Composable get() = LocalExtraColors.current
 }
 
+/** TV navigation and player overlays are always dark, even above a light page. */
+@Composable
+internal fun DarkOverlay(content: @Composable () -> Unit) {
+    val accent = MaterialTheme.colorScheme.primary
+    val scheme = androidx.compose.runtime.remember(accent) { darkScheme(accent, amoled = false) }
+    MaterialTheme(colorScheme = scheme, content = content)
+}
+
 internal fun contrast(a: Color, b: Color): Float {
     val (x, y) = a.luminance() to b.luminance()
     return (maxOf(x, y) + 0.05f) / (minOf(x, y) + 0.05f)

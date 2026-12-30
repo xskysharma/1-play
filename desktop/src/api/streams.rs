@@ -11,31 +11,63 @@ use url::Url;
 const VR_VERSION: &str = "1.65.10";
 const VR_UA: &str = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
 
-fn family_safe(r: &Value, id: &str) -> bool {
-    r.pointer("/playabilityStatus/status").and_then(Value::as_str) == Some("OK")
-        && r.pointer("/videoDetails/videoId").and_then(Value::as_str) == Some(id)
-        && r.pointer("/microformat/playerMicroformatRenderer/isFamilySafe").and_then(Value::as_bool) == Some(true)
-        && r.pointer("/videoDetails/isFamilySafe").and_then(Value::as_bool) != Some(false)
+/// A missing rating is different from an explicit refusal. Only an affirmative
+/// response for this exact video can authorise playback.
+fn family_rating(r: &Value, id: &str) -> Option<bool> {
+    let status = r.pointer("/playabilityStatus/status").and_then(Value::as_str);
+    let details = &r["videoDetails"];
+    let page = &r["microformat"]["playerMicroformatRenderer"];
+    let flags = [details["isFamilySafe"].as_bool(), page["isFamilySafe"].as_bool()];
+    if flags.contains(&Some(false)) || details["isAgeRestricted"] == true
+        || details["ageLimit"].as_u64().is_some_and(|n| n >= 18)
+        || matches!(status, Some("AGE_CHECK_REQUIRED" | "AGE_VERIFICATION_REQUIRED" | "CONTENT_CHECK_REQUIRED"))
+        || details["videoId"].as_str().is_some_and(|v| v != id) {
+        return Some(false);
+    }
+    (status == Some("OK") && details["videoId"] == id && flags.contains(&Some(true))).then_some(true)
+}
+
+fn watch_rating(html: &str, id: &str) -> Option<bool> {
+    let (_, json) = html.split_once("ytInitialPlayerResponse = ").or_else(|| html.split_once("ytInitialPlayerResponse="))?;
+    let r = serde_json::Deserializer::from_str(json).into_iter::<Value>().next()?.ok()?;
+    family_rating(&r, id)
 }
 
 pub(crate) fn check_restriction(id: &str) -> Result<()> {
-    if !crate::store::settings_snapshot().restricted_mode { return Ok(()); }
-    if !id.contains("://") {
-        let r = super::innertube::call("player", json!({"videoId": id}))?;
-        if family_safe(&r, id) { return Ok(()); }
+    let s = crate::store::settings_snapshot();
+    if !s.restricted_mode { return Ok(()); }
+    anyhow::ensure!(id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
+        "Restricted mode needs a YouTube video ID.");
+    let rating = super::innertube::call("player", json!({"videoId": id})).ok()
+        .and_then(|r| family_rating(&r, id))
+        .or_else(|| {
+            // Some WEB client responses omit the rating. Read the public watch
+            // page with no account cookies, using only its rating and video ID.
+            let mut url = Url::parse("https://www.youtube.com/watch").ok()?;
+            url.query_pairs_mut().append_pair("v", id).append_pair("hl", &s.language).append_pair("gl", &s.region);
+            let bytes = http::get_bytes(url.as_str(), &[("Accept-Language", &s.language)]).ok()?;
+            watch_rating(std::str::from_utf8(&bytes).ok()?, id)
+        });
+    match rating {
+        Some(true) => Ok(()),
+        Some(false) => Err(anyhow!("Restricted mode blocked this video.")),
+        None => Err(anyhow!("Restricted mode could not verify this video. Please retry.")),
     }
-    Err(anyhow!("Restricted mode could not verify this video."))
 }
 
 #[test]
 fn restricted_player_requires_positive_rating() {
     let mut r = json!({"playabilityStatus":{"status":"OK"},"videoDetails":{"videoId":"a"}});
-    assert!(!family_safe(&r, "a"));
-    r["microformat"] = json!({"playerMicroformatRenderer":{"isFamilySafe":true}});
-    assert!(family_safe(&r, "a"));
-    assert!(!family_safe(&r, "b"));
-    r["playabilityStatus"]["status"] = json!("LOGIN_REQUIRED");
-    assert!(!family_safe(&r, "a"));
+    assert_eq!(family_rating(&r, "a"), None);
+    r["videoDetails"]["isFamilySafe"] = json!(true);
+    assert_eq!(watch_rating(&format!("var ytInitialPlayerResponse = {r};</script>"), "a"), Some(true));
+    assert_eq!(family_rating(&r, "b"), Some(false));
+    r["microformat"] = json!({"playerMicroformatRenderer":{"isFamilySafe":false}});
+    assert_eq!(family_rating(&r, "a"), Some(false));
+    r["microformat"]["playerMicroformatRenderer"]["isFamilySafe"] = json!(true);
+    r["playabilityStatus"]["status"] = json!("AGE_CHECK_REQUIRED");
+    assert_eq!(family_rating(&r, "a"), Some(false));
+    assert_eq!(watch_rating("no response", "a"), None);
 }
 
 /// Resolves playable streams for a video (cached for a few hours).

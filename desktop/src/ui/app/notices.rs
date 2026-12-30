@@ -94,6 +94,10 @@ impl AppView {
         });
     }
 
+    pub(super) fn show_notifications(&mut self) {
+        self.notices = Some(Panel { kind: None, rows: STEP });
+    }
+
     pub(super) fn render_bell(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let p = pal(cx);
         let unread = cx.try_global::<Notices>().map_or(0, |n| n.unread);

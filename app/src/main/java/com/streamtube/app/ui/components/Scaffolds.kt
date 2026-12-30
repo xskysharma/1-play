@@ -1,5 +1,15 @@
 package com.streamtube.app.ui.components
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
+import com.streamtube.app.data.db.DownloadEntity
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.widthIn
@@ -192,7 +202,18 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
         Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(start = 16.dp, end = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppLogo(Modifier.weight(1f), premium = true, under = true)
+        val downloads by com.streamtube.app.ui.LocalContainer.current.downloads.downloads.collectAsState(emptyList())
+        val active = downloads.filter { it.status == DownloadEntity.RUNNING || it.status == DownloadEntity.MERGING }
+        Box(Modifier.weight(1f)) {
+            if (active.isEmpty()) AppLogo(Modifier.fillMaxWidth(), premium = true, under = true)
+            else Row(Modifier.smoked(CircleShape).clickable { actions.openDownloads() }
+                .animateContentSize().padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Active downloads", Modifier.size(18.dp), tint = Color.White)
+                val percent = (100 * active.map { it.progress.coerceIn(0f, 1f) }.average()).toInt()
+                Text("  ${active.size} · $percent%", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
         extraActions()
         if (com.streamtube.app.ui.LocalSettings.current.incognito) {
             val c = com.streamtube.app.ui.LocalContainer.current
@@ -203,10 +224,43 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
         }
         // Search and the microphone are in the bar at the foot of the screen.
         val shape = RoundedCornerShape(25.dp)
-        val island = Modifier.smoked(shape)
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val current by rememberUpdatedState(actions)
+        var over by remember { mutableIntStateOf(-1) }
+        val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+        val highlight = androidx.compose.animation.core.animateFloatAsState(over.coerceAtLeast(0).toFloat(), androidx.compose.animation.core.spring(0.85f, 720f), label = "tool")
+        val island = Modifier.smoked(shape).pointerInput(rtl) {
+            var x = 0f
+            fun follow() {
+                val physical = (x / size.width * 4).toInt().coerceIn(0, 3)
+                val next = if (rtl) 3 - physical else physical
+                if (next != over) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                over = next
+            }
+            detectHorizontalDragGestures(
+                onDragStart = { x = it.x; follow() },
+                onDragCancel = { over = -1 },
+                onDragEnd = {
+                    val target = over
+                    over = -1
+                    if (x in 0f..size.width.toFloat()) when (target) {
+                        0 -> current.openDownloads()
+                        1 -> current.moveChannels()
+                        2 -> current.openNotices()
+                        3 -> current.openSettings()
+                    }
+                }
+            ) { change, delta -> change.consume(); x += delta; follow() }
+        }.drawBehind {
+            if (over >= 0) {
+                val w = size.width / 4
+                val at = if (rtl) 3 - highlight.value else highlight.value
+                drawRoundRect(Color(0x35FFFFFF), Offset(at * w, 2.dp.toPx()), Size(w, size.height - 4.dp.toPx()), CornerRadius(w / 2))
+            }
+        }
         Row(Modifier.height(50.dp).then(island).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { actions.openDownloads() }, Modifier.size(44.dp).background(Color(0xFF465968), androidx.compose.foundation.shape.CircleShape)) { Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Downloads", Modifier.size(23.dp), tint = androidx.compose.ui.graphics.Color.White) }
-            IconButton(onClick = { actions.moveChannels() }, Modifier.size(44.dp)) { Icon(Icons.Outlined.QrCodeScanner, "Move channels by QR code", Modifier.size(22.dp), tint = Color.White) }
+            IconButton(onClick = { actions.openDownloads() }, Modifier.size(48.dp)) { Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Downloads", Modifier.size(23.dp), tint = androidx.compose.ui.graphics.Color.White) }
+            IconButton(onClick = { actions.moveChannels() }, Modifier.size(48.dp)) { Icon(Icons.Outlined.QrCodeScanner, "Move channels by QR code", Modifier.size(22.dp), tint = Color.White) }
             NoticeBell()
             IconButton(onClick = { actions.openSettings() }, Modifier.size(48.dp)) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings), Modifier.size(22.dp), tint = Color.White) }
         }

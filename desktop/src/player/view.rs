@@ -2762,9 +2762,9 @@ impl PlayerView {
                 }))
             })
             .when(!ui.fullscreen && !self.pip && !narrow, |d| {
-                d.child(ctl_btn("c-theater", "rectangle-horizontal").tooltip(control_tip(if st.theater_mode { "Default view" } else { "Theater mode" }, "t")).on_click(|_, _, cx| {
-                    crate::ui::app::toggle_theater_mode(cx);
-                }))
+                d.when(!st.theater_mode, |d| d.child(ctl_btn("c-theater", "rectangle-horizontal")
+                    .tooltip(control_tip("Theater mode", "t"))
+                    .on_click(|_, _, cx| crate::ui::app::toggle_theater_mode(cx))))
                 // The menu item is easy to miss; bring the button back next to Theater (#462).
                 .child(ctl_btn("c-fill", if ui.windowed { "shrink" } else { "expand" }).tooltip(control_tip(if ui.windowed { "Exit full window" } else { "Fill the window" }, "'")).on_click(|_, window, cx| {
                     crate::ui::app::toggle_windowed_fullscreen(window, cx);
@@ -2815,6 +2815,21 @@ impl PlayerView {
                 ),
                 linear_color_stop(hsla(0., 0., 0., 0.), 1.),
             ))
+            // Never hide the way back in the row that collapses in a narrow window.
+            .when(!self.pip && !self.mini && !ui.shorts && (st.theater_mode || ui.windowed), |d| {
+                d.child(div().flex().justify_end().child(
+                    div().id("c-default-view").flex().items_center().gap_1()
+                        .rounded_full().bg(black().opacity(0.72)).h(px(32.)).px_3()
+                        .text_color(white()).text_sm().cursor_pointer()
+                        .hover(|s| s.bg(black().opacity(0.88)))
+                        .child(icon("shrink").size_4().text_color(white()))
+                        .child(translate("Default view"))
+                        .on_click(|_, window, cx| {
+                            cx.stop_propagation();
+                            crate::ui::app::default_player_view(window, cx);
+                        }),
+                ))
+            })
             .children(preview)
             .child(
                 div()

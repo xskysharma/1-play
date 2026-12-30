@@ -420,6 +420,15 @@ pub fn toggle_theater_mode(cx: &mut App) {
     cx.refresh_windows();
 }
 
+/// Leave theater and either fullscreen mode in a single action.
+pub fn default_player_view(window: &mut Window, cx: &mut App) {
+    exit_fullscreen(window, cx);
+    if store::settings_snapshot().theater_mode {
+        store::update_settings(|settings| settings.theater_mode = false);
+        cx.refresh_windows();
+    }
+}
+
 /// The player fills the whole window (no top bar, sidebar or page) without going
 /// to OS fullscreen, like the "Windowed FullScreen" browser extension.
 pub fn toggle_windowed_fullscreen(window: &mut Window, cx: &mut App) {
@@ -1724,6 +1733,7 @@ pub struct AppView {
     drawer_open: bool,
     /// the bar's lens: the place it left and the one it is at
     bar_lens: (usize, usize),
+    tool_scroll: f32,
     bar_scroll: f32,
     bar_small: bool,
     /// what moves in the sidebar
@@ -2161,6 +2171,7 @@ impl AppView {
             rebuild_page: false,
             drawer_open: false,
             bar_lens: (0, 0),
+            tool_scroll: 0.,
             bar_scroll: 0.,
             bar_small: false,
             side: Default::default(),
@@ -3849,9 +3860,11 @@ impl AppView {
             }));
         if active > 0 {
             btn = btn
+                .when(!self.bar_small, |d| d.w(rems(4.5)).gap_1().bg(rgb(0x101114))
+                    .child(div().text_xs().text_color(white()).child(format!("{:.0}%", prog.clamp(0., 1.) * 100.))))
                 // a still icon: one that moves drew the whole window anew on every
                 // frame for as long as something was downloading
-                .child(icon("arrow-down-to-line").size_5().text_color(p.accent))
+                .child(icon("download").size_4().text_color(if self.bar_small { p.text } else { white() }))
                 // progress track under the icon
                 .child(
                     div()
@@ -4479,7 +4492,7 @@ impl AppView {
                                 .when(!narrow, |d| d.child(div().text_xs().text_color(p.text2).child("↑  ↓    Enter    Esc"))))
                              .when(waiting, |d| d.child(div().id("search-now").mx_3().my_2().px_3().py_2().rounded(px(14.))
                                 .flex().items_center().gap_3().bg(p.wash(0.16)).cursor_pointer().hover(move |s| s.bg(p.hover))
-                                .child(icon("search").size_5().text_color(p.link))
+                                .child(icon("search").size_5().text_color(p.text))
                                 .child(div().flex_1().min_w_0().truncate().text_color(p.text).child(self.search.read(cx).value().to_string()))
                                 .child(div().text_sm().text_color(p.text2).child("Enter"))
                                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| {
@@ -4555,7 +4568,7 @@ impl AppView {
                 .max_h((vp.height - top - px(16.)).max(px(64.))).rounded(px(26.)))
                 .child(div().flex().flex_none().items_center().px_4().gap_3().h(px(62.))
                     .border_b_1().border_color(p.border)
-                    .child(icon("search").size_5().text_color(p.link))
+                    .child(icon("search").size_5().text_color(p.text))
                     .child(div().flex_1().min_w_0().overflow_hidden().child(Input::new(&self.search).appearance(false).cleanable(true)))
                     .when(!narrow, |d| d.child(liquid::voice_bead("spotlight-mic", 2.375, cx)
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -4655,13 +4668,13 @@ impl AppView {
                     .child(p.pane(div().id("search-btn").flex().flex_1().min_w_0().h(rems(CAPSULE))
                         .rounded_full().items_center().px_3().gap_2().cursor_pointer(), false)
                         .on_click(cx.listener(|this, _, window, cx| this.focus_search(window, cx)))
-                        .child(icon("search").size_4().text_color(p.text2))
+                        .child(icon("search").size(px(18.)).text_color(p.text))
                         .child(div().flex_1().min_w_0().truncate().text_sm().text_color(p.text2)
                             .child(if self.search.read(cx).value().trim().is_empty() {
                                 t("Find a video or channel, or paste a link").to_string()
                             } else { self.search.read(cx).value().to_string() }))
                         .when(roomy, |d| d.child(div().text_xs().text_color(p.text2).child("Ctrl K"))))
-                    .when(!narrow, |d| d.child(p.pane(icon_button("voice-btn", "mic-wave", cx).size(rems(2.625)).ml_2().rounded_full(), false).on_click(|_, window, cx| window.defer(cx, open_voice)))),
+                    .when(!narrow, |d| d.child(liquid::voice_bead("voice-btn", 2.625, cx).ml_1().on_click(|_, window, cx| window.defer(cx, open_voice)))),
             )
             .child(drag_gap("drag-r").flex_1().min_w(px(8.)))
             .child(
@@ -4672,7 +4685,22 @@ impl AppView {
                     .gap_2()
                     .children(self.render_update_pill(roomy, cx))
                     .child(
-                        group(div())
+                        group(div().on_scroll(cx.listener(|this, ev: &ScrollEvent, _, cx| {
+                            // Horizontal touchpad swipes switch between the two flyouts.
+                            let delta = ev.delta.pixel_delta(px(20.));
+                            if delta.x.abs() <= delta.y.abs() { return; }
+                            let dx = f32::from(delta.x);
+                            if dx * this.tool_scroll < 0. { this.tool_scroll = 0.; }
+                            this.tool_scroll = (this.tool_scroll + dx).clamp(-100., 100.);
+                            if this.tool_scroll.abs() >= 40. {
+                                let downloads = this.tool_scroll > 0.;
+                                this.tool_scroll = 0.;
+                                this.close_panels();
+                                if downloads { this.dl_panel = true; } else { this.show_notifications(); }
+                                cx.notify();
+                            }
+                            cx.stop_propagation();
+                        })))
                             .when(roomy, |d| d.child(tool("transfer-btn", "qr-code", "Move your channels to or from another device", cx).on_click(|_, window, cx| window.defer(cx, open_transfer))))
                             .child(self.render_dl_button(cx))
                             .child(self.render_bell(cx))
@@ -4852,9 +4880,9 @@ impl AppView {
             })
     }
 
-    /// Whether the places are at the foot of the window instead of at its side.
-    fn has_bar(&self, window: &Window, cx: &App) -> bool {
-        !matches!(self.route, Route::Watch { .. }) && (window.viewport_size().width < px(NO_SIDEBAR_BELOW) || !cx.global::<UiState>().sidebar_open)
+    /// Keep the dock on browse pages, including Settings, at every window width.
+    fn has_bar(&self) -> bool {
+        !matches!(self.route, Route::Watch { .. })
     }
 
     /// The menu slides over the page, instead of sitting beside it, on watch pages and
@@ -4870,20 +4898,17 @@ impl AppView {
         cx.notify();
     }
 
-    /// The places at the foot of a narrow window and, on a pane of their own, search and voice:
-    /// the same bar as on the phone.
-    fn render_bottom_bar(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let p = pal(cx);
+    /// Four equal hit areas. Labels are available on hover without resizing the icons.
+    fn render_bottom_bar(&mut self, narrow: bool, cx: &mut Context<Self>) -> AnyElement {
         let small = self.bar_small && !matches!(self.route, Route::Shorts(_));
-        let smoke = Hsla::from(rgb(0x20242b)).opacity(if p.light == 0. { 1. } else { 0.91 });
-        let mut places = vec![("b-home", "nav-home", "Home", Route::Home), ("b-shorts", "nav-shorts", "Shorts", Route::Shorts(None)), ("b-subs", "nav-subs", "Subscriptions", Route::Subscriptions), ("b-you", "circle-user", "You", Route::Library)];
+        let mut places = vec![("b-home", "nav-home", "Home", Route::Home), ("b-shorts", "dock-shorts", "Shorts", Route::Shorts(None)), ("b-subs", "dock-add", "Subscriptions", Route::Subscriptions), ("b-you", "circle-user", "You", Route::Library)];
         if store::settings_snapshot().hide_shorts {
             places.remove(1);
         }
         let n = places.len();
         let chosen = places.iter().position(|(.., r)| match (r, &self.route) {
             (Route::Shorts(_), Route::Shorts(_)) => true,
-            (Route::Library, Route::Library | Route::History | Route::Downloads | Route::LocalPlaylist(_)) => true,
+            (Route::Library, Route::Library | Route::History | Route::Downloads | Route::LocalPlaylist(_) | Route::Settings) => true,
             (Route::Subscriptions, Route::Channels) => true,
             (a, b) => a == b,
         });
@@ -4891,9 +4916,10 @@ impl AppView {
             self.bar_lens = (self.bar_lens.1, to);
         }
         let (from, to) = self.bar_lens;
+        let from = from.min(n - 1);
         // the lens glides to the chosen place once, then nothing moves
         let lens = chosen.map(|_| {
-            div().absolute().top_0().bottom_0().w(relative(1. / n as f32)).rounded_full().border_1().bg(rgb(0x485968)).border_color(white().opacity(0.26)).with_animation(
+            div().absolute().top_0().bottom_0().w(relative(1. / n as f32)).rounded_full().bg(white().opacity(0.20)).with_animation(
                 SharedString::from(format!("bar-lens-{from}-{to}")),
                 Animation::new(std::time::Duration::from_millis(if from == to { 1 } else { 195 })).with_easing(ease_out_quint()),
                 move |d, k| d.left(relative((from as f32 + (to as f32 - from as f32) * k) / n as f32)),
@@ -4902,52 +4928,46 @@ impl AppView {
         let mut row = div().relative().flex().flex_1().h_full().children(lens);
         for (i, (id, name, label, route)) in places.into_iter().enumerate() {
             let on = chosen == Some(i);
+            let size = px(if small { 23. } else { 26. });
+            let mark = if id == "b-you" {
+                let account = crate::api::auth::account();
+                if let Some(acc) = account.as_ref().filter(|a| a.avatar.is_some()) {
+                    crate::ui::avatar(acc.avatar.as_deref(), size, &acc.name, cx)
+                } else {
+                    let initial = account.as_ref().and_then(|a| a.name.chars().next()).or_else(|| t("You").chars().next()).unwrap_or('Y');
+                    div().size(size).rounded_full().bg(rgb(0x788e9c)).flex().items_center().justify_center()
+                        .text_size(px(14.)).text_color(white()).child(initial.to_uppercase().to_string()).into_any_element()
+                }
+            } else {
+                icon(if !on && id == "b-home" { "house" } else { name }).size(size).text_color(white()).into_any_element()
+            };
             row = row.child(Self::bind_sidebar_nav(
-                div()
-                    .id(id)
-                    .relative()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(3.))
-                    .rounded_full()
-                    .cursor_pointer()
-                    .when(!on, |d| d.hover(move |s| s.bg(p.hover)).active(move |s| s.bg(p.pressed())))
-                    .child(icon(name).size(px(if small { 23. } else { 25. })).text_color(white()))
-                    .when(!small, |d| d.child(div().max_w_full().px_1().truncate().text_size(px(12.)).line_height(px(15.)).text_color(white()).font_weight(if on { FontWeight::BOLD } else { FontWeight::SEMIBOLD }).child(t(label)))),
-                route,
-                None,
-                cx,
+                div().id(id).relative().flex().flex_1().min_w_0().h_full()
+                    .items_center().justify_center().rounded_full().cursor_pointer()
+                    .when(!on, |d| d.hover(|s| s.bg(white().opacity(0.10))))
+                    .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(t(label)).build(window, cx))
+                    .child(mark), route, None, cx,
             ));
         }
-        let round = px(liquid::BAR_HEIGHT / 2.);
+        let dock = liquid::smoked(div().id("bottom-bar").occlude().relative().flex().w_full().p(px(3.)))
+            .shadow_lg().child(row)
+            .with_spring("dock-compact", side::spring(if small { 1. } else { 0. }, 0.004), |d, k| {
+                d.max_w(px(368. - 108. * k)).h(px(liquid::BAR_HEIGHT - 6. * k))
+            });
         deferred(
-            div().absolute().left_0().right_0().bottom(px(liquid::GAP)).px_3().flex().justify_center().child(
-                div()
-                    .flex()
-                    .w_full()
-                    .gap_2()
-                    .child(p.float(div().id("bottom-bar").occlude().flex().flex_1().min_w_0().h_full().p(px(5.)).rounded(round)).bg(smoke).border_color(white().opacity(0.32)).child(row))
-                    .child(
-                        p.float(div().id("bottom-tools").occlude().flex().flex_none().items_center().justify_between().w(px(112.)).h_full().px(px(6.)).rounded(round)).bg(smoke).border_color(white().opacity(0.32))
-                            .child(
-                                div().id("b-search").flex().items_center().justify_center().rounded_full().cursor_pointer().hover(|s| s.bg(white().opacity(0.12))).child(icon("search").text_color(white()))
-                                    .size(px(48.))
-                                    .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(t("Search")).build(window, cx))
-                                    .on_click(cx.listener(|this, _, window, cx| this.focus_search(window, cx))),
-                            )
-                            .child(div().id("b-voice").flex().items_center().justify_center().rounded_full().cursor_pointer().hover(|s| s.bg(white().opacity(0.12))).child(icon("mic-wave").text_color(white())).size(px(48.)).rounded_full().on_click(|_, window, cx| window.defer(cx, open_voice))),
-                    )
-                    .with_spring("dock-compact", side::spring(if small { 1. } else { 0. }, 0.004), |d, k| {
-                        d.max_w(px(584. - 170. * k)).h(px(liquid::BAR_HEIGHT - 12. * k))
-                    }),
-            ),
-        )
-        .into_any_element()
+            div().absolute().left_0().right_0().bottom(px(liquid::GAP)).px_3().flex().justify_center()
+                .child(dock)
+                .when(narrow, |d| d.child(
+                    div().absolute().right_3().bottom(px(liquid::BAR_HEIGHT + liquid::GAP))
+                        .flex().flex_col().occlude()
+                        .child(liquid::voice_bead("b-voice", 3., cx).on_click(|_, window, cx| window.defer(cx, open_voice)))
+                        .child(div().id("b-search").flex().items_center().justify_center().cursor_pointer()
+                            .size(rems(3.)).hover(|s| s.opacity(0.8))
+                            .child(icon("search").size(px(25.)).text_color(pal(cx).text))
+                            .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(t("Search")).build(window, cx))
+                            .on_click(cx.listener(|this, _, window, cx| this.focus_search(window, cx)))),
+                )),
+        ).into_any_element()
     }
 
     /// The full menu, or the compact rail of the main destinations.
@@ -5348,7 +5368,7 @@ impl AppView {
         )
     }
 
-    fn render_mini_player(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn render_mini_player(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if crate::ui::pip::owner(cx).as_ref() == Some(&player(cx)) || super::music::on(cx) {
             return None;
         }
@@ -5362,7 +5382,7 @@ impl AppView {
         let is_short = video.is_short;
         let (right, bottom, w) = self.mini_geom;
         let h = w * 9.0 / 16.0;
-        let lift = if self.has_bar(window, cx) { BAR_ROOM } else { 0. };
+        let lift = if self.has_bar() { BAR_ROOM } else { 0. };
         let start = |resize: bool| {
             cx.listener(move |this: &mut Self, ev: &MouseDownEvent, _, cx| {
                 cx.stop_propagation();
@@ -6087,14 +6107,14 @@ impl AppView {
         )
     }
 
-    fn render_toasts(&mut self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_toasts(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let toasts = cx.try_global::<Toasts>().map(|t| t.items.clone()).unwrap_or_default();
         let p = pal(cx);
         div()
             .absolute()
             .left_0()
             .right_0()
-            .bottom(px(if self.has_bar(window, cx) { BAR_ROOM + 6. } else { 24. }))
+            .bottom(px(if self.has_bar() { BAR_ROOM + 6. } else { 24. }))
             .px_4()
             .flex()
             .flex_col()
@@ -6318,8 +6338,8 @@ impl Render for AppView {
         if fullscreen {
             root = root.child(page_area.size_full());
         } else {
-            let has_bar = self.has_bar(window, cx);
-            let sidebar = if is_watch || has_bar {
+            let has_bar = self.has_bar();
+            let sidebar = if is_watch || vp.width < px(NO_SIDEBAR_BELOW) || !ui.sidebar_open {
                 // on watch pages and very narrow windows the menu is only the drawer (like YouTube)
                 None
             } else {
@@ -6395,7 +6415,7 @@ impl Render for AppView {
                             cx.notify();
                         }
                     })))
-                    .when(has_bar, |d| d.child(self.render_bottom_bar(cx)))
+                    .when(has_bar, |d| d.child(self.render_bottom_bar(narrow_bar(window), cx)))
                     .children(fly),
             );
             // Shorts keep their own player
@@ -6407,12 +6427,12 @@ impl Render for AppView {
                 let vp = window.viewport_size();
                 self.mini_geom = clamp_mini(self.mini_geom, vp.width.into(), f32::from(vp.height) - if has_bar { BAR_ROOM } else { 0. });
             }
-            root = root.children(self.render_mini_player(window, cx)).children(self.render_mini_drag(cx));
+            root = root.children(self.render_mini_player(cx)).children(self.render_mini_drag(cx));
             // deferred: drawn above the player, which `Shell` draws over this view
             root = root.children(self.render_drawer(window, cx).map(deferred));
         }
         root = root.children(self.render_dl_panel(cx)).children(self.render_notices(window, cx));
-        root = root.children(self.render_menu(window, cx)).children(self.render_dialog(cx)).child(deferred(self.render_toasts(window, cx)).with_priority(5));
+        root = root.children(self.render_menu(window, cx)).children(self.render_dialog(cx)).child(deferred(self.render_toasts(cx)).with_priority(5));
         if self.show_suggestions {
             root = root.child(deferred(self.spotlight(window, cx)).with_priority(3));
         }
@@ -6531,7 +6551,7 @@ fn window_controls(maximized: bool, narrow: bool, cx: &App) -> impl IntoElement 
             .flex_none()
             .items_center()
             .justify_center()
-            .w(rems(if narrow { 2.25 } else { 2.625 }))
+            .w(rems(if narrow { 1.75 } else { 2.0 }))
             .h(rems(2.625)).rounded_full().cursor_pointer()
             .relative()
             .text_color(p.text)
@@ -6539,10 +6559,10 @@ fn window_controls(maximized: bool, narrow: bool, cx: &App) -> impl IntoElement 
             .child(control_rect(area))
             .hover(move |s| s.bg(p.hover))
             .active(move |s| s.bg(p.pressed()))
-            .child(div().size(px(22.)).rounded_full().flex().items_center().justify_center()
+            .child(div().size(px(15.)).rounded_full().flex().items_center().justify_center()
                 .border_1().border_color(black().opacity(0.14))
                 .bg(if close { rgb(0xff7069) } else if area == WindowControlArea::Min { rgb(0xffca58) } else { rgb(0x54d88a) })
-                .child(icon(icon_name).size_3().text_color(rgb(0x201c25))))
+                .child(icon(icon_name).size(px(10.)).text_color(black().opacity(0.72))))
             // Handle the click ourselves too: Windows only routes it to the caption button
             // when its hit test caught up with the cursor, which isn't always the case.
             // Stopping propagation keeps Windows from acting on it a second time.
@@ -6566,7 +6586,7 @@ fn window_controls(maximized: bool, narrow: bool, cx: &App) -> impl IntoElement 
     div()
         .flex()
         .items_center().flex_none().mr_1().rounded_full()
-        .bg(p.well()).border_1().border_color(p.rim())
+        .px_1()
         .child(btn("win-min", "minus", WindowControlArea::Min, false))
         .child(btn("win-max", if maximized { "copy" } else { "square" }, WindowControlArea::Max, false))
         .child(btn("win-close", "x", WindowControlArea::Close, true))

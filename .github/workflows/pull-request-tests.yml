@@ -40,3 +40,25 @@ jobs:
           args=()
           for test in "${suite[@]}"; do args+=(--tests "*$test"); done
           bash gradlew --no-daemon --max-workers=2 :app:assemble${DEVICE}Debug :app:test${DEVICE}DebugUnitTest "${args[@]}"
+      - name: Annotate Android test failures
+        if: failure()
+        env:
+          DEVICE: ${{ matrix.device }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          reports = Path("app/build/test-results") / f"test{os.environ['DEVICE']}DebugUnitTest"
+          for report in reports.glob("TEST-*.xml"):
+              for case in ElementTree.parse(report).iter("testcase"):
+                  if case.find("failure") is None and case.find("error") is None:
+                      continue
+                  name = f"{case.get('classname')}.{case.get('name')}"
+                  failure = next(child for child in case if child.tag in ("failure", "error"))
+                  line = next((x.strip() for x in (failure.text or "").splitlines() if "Test.kt:" in x), "")
+                  name += " " + line
+                  name = name.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print(f"::error::Failed Android test {name}")
+          PY

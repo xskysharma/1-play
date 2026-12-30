@@ -1,23 +1,19 @@
 package com.streamtube.app.ui
 
-import com.streamtube.app.ui.components.smoked
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.foundation.background
-import androidx.compose.ui.draw.shadow
-import com.streamtube.app.ui.components.faceted
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.pointerInput
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -35,27 +31,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -66,28 +57,23 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.streamtube.app.R
 import com.streamtube.app.ui.icons.AppIcons
 import com.streamtube.app.ui.components.LiquidPane
-import com.streamtube.app.ui.components.beadAccent
-import com.streamtube.app.ui.components.beadInk
 import com.streamtube.app.ui.components.pressScale
-import com.streamtube.app.ui.theme.StreamTubeTheme
 import dev.chrisbanes.haze.HazeState
 
 /** The bar's own height; [BarGap] is what it keeps from the screen's lower edge as glass. */
-internal val BarHeight = 60.dp
+internal val BarHeight = 52.dp
 internal val BarGap = 8.dp
-/** The round button for search and voice, and what it keeps from the bar and the screen's side. */
+/** The tap target for search and voice, and what it keeps from the bar and the screen's side. */
 internal val SeekSize = 50.dp
 internal val SeekWidth = SeekSize
 internal val SeekGap = 12.dp
 
-class BarPlace(val label: String, val short: String, val icon: ImageVector, val iconSelected: ImageVector, val held: ((Dp) -> Unit)? = null, val picture: String? = null, val open: () -> Unit)
+class BarPlace(val label: String, val short: String, val icon: ImageVector, val iconSelected: ImageVector, val held: ((Dp) -> Unit)? = null, val picture: String? = null, val profile: String? = null, val open: () -> Unit)
 
 /**
- * The four places at the foot of the screen, and nothing else. With [glass] they stand on a pane of clear
- * glass over the page; otherwise on one solid row. A finger can also slide along it and let go on a place.
+ * The four places share a floating pane. Slide along the pane and let go to select a place.
  */
 @Composable
 internal fun BottomBar(places: List<BarPlace>, chosen: Int, names: Boolean, glass: HazeState?, sees: Boolean = true, modifier: Modifier = Modifier) {
@@ -101,59 +87,74 @@ private val Round = RoundedCornerShape(BarHeight / 2)
 
 @Composable
 private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    val inset = 4.dp
+    val inset = 3.dp
     val each = (maxWidth - inset * 2) / places.size
-    // The lens glides to the chosen place, stretched a little by its own speed. Both are read while drawing only.
-    val spot = remember(places.size) { Animatable(chosen.toFloat()) }
-    val scope = rememberCoroutineScope()
-    var sliding by remember { mutableStateOf(false) }
-    LaunchedEffect(chosen, sliding) { if (!sliding) spot.animateTo(chosen.toFloat(), spring(dampingRatio = 0.9f, stiffness = 510f)) }
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
+    val spot = remember(places.size, rtl) { Animatable(chosen.toFloat()) }
+    // During a swipe only the drawing layer observes the position. Starting a new spring
+    // for every pointer sample makes the highlight trail a fast finger.
+    var finger by remember(spot) { mutableFloatStateOf(Float.NaN) }
+    var sliding by remember(spot) { mutableStateOf(false) }
+    var releases by remember(spot) { mutableIntStateOf(0) }
+    LaunchedEffect(spot, chosen, sliding, releases) {
+        if (!sliding) {
+            if (finger.isFinite()) {
+                spot.snapTo(finger)
+                finger = Float.NaN
+            }
+            spot.animateTo(chosen.toFloat(), spring(dampingRatio = 0.88f, stiffness = 640f))
+        }
+    }
     // It lifts off the glass while a finger holds it.
     val lift = animateFloatAsState(if (sliding) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "lift")
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
     val now by rememberUpdatedState(places)
     val at by rememberUpdatedState(chosen)
-    val ink = Color.White
-    val tint = remember {
-        Brush.verticalGradient(listOf(Color(0xB34F6576), Color(0x99667883)))
-    }
-    val rim = remember(ink) {
-        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.56f), ink.copy(alpha = 0.10f), ink.copy(alpha = 0.24f)))
-    }
+    val tint = remember { Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x29FFFFFF))) }
+    // Repaint the highlight independently of the icons and the frosted background.
+    Box(Modifier.matchParentSize().padding(horizontal = inset).graphicsLayer().drawBehind {
+        val w = size.width / places.size
+        val touch = finger
+        val position = if (touch.isFinite()) touch else spot.value
+        val stretch = if (touch.isFinite()) 0f else (kotlin.math.abs(spot.velocity) * 0.008f).coerceAtMost(0.14f)
+        val place = if (layoutDirection == LayoutDirection.Rtl) places.size - 1 - position else position
+        val grow = 1f + 0.10f * lift.value
+        val width = (w - 4.dp.toPx()).coerceIn(0f, 104.dp.toPx()) * (1f + stretch) * grow
+        val lens = Size(width.coerceAtMost(size.width), (size.height - 8.dp.toPx()).coerceAtLeast(0f) * (1f - stretch * 0.36f) * grow)
+        val left = (w * (place + 0.5f) - lens.width / 2).coerceIn(0f, size.width - lens.width)
+        val from = Offset(left, (size.height - lens.height) / 2)
+        val r = CornerRadius(lens.height / 2)
+        drawRoundRect(tint, from, lens, r)
+    })
     Row(
         Modifier.fillMaxSize().padding(horizontal = inset).pointerInput(places.size, rtl) {
-            var motion: kotlinx.coroutines.Job? = null
+            val last = places.lastIndex
             var over = -1
-            var x = 0f
-            fun under(): Int {
-                val i = (x / size.width * places.size).toInt().coerceIn(0, places.size - 1)
-                return if (rtl) places.size - 1 - i else i
+            fun follow(x: Float) {
+                val slot = x / size.width.coerceAtLeast(1) * (last + 1)
+                val physical = slot.toInt().coerceIn(0, last)
+                val target = if (rtl) last - physical else physical
+                val position = slot - 0.5f
+                finger = (if (rtl) last - position else position).coerceIn(0f, last.toFloat())
+                if (target != over) {
+                    if (over >= 0) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                    over = target
+                }
             }
-            fun follow() {
-                val raw = x / size.width * places.size - 0.5f
-                val to = (if (rtl) places.size - 1 - raw else raw).coerceIn(0f, places.size - 1f)
-                motion?.cancel()
-                motion = scope.launch { spot.animateTo(to, spring(dampingRatio = 0.9f, stiffness = 1400f)) }
-                if (under() != over) { over = under(); haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick) }
+            fun finish(commit: Boolean) {
+                sliding = false
+                releases++ // A fast swipe can start and finish within one frame.
+                if (commit && over != at && over in now.indices) now[over].open()
+                over = -1
             }
             detectHorizontalDragGestures(
-                onDragStart = { x = it.x; over = under(); sliding = true; follow() },
-                onDragCancel = { motion?.cancel(); sliding = false },
-                onDragEnd = { motion?.cancel(); val to = under(); sliding = false; if (to != at) now[to].open() },
-            ) { change, by -> change.consume(); x += by; follow() }
-        }.drawBehind {
-            val w = size.width / places.size
-            val stretch = (kotlin.math.abs(spot.velocity) * 0.008f).coerceAtMost(0.14f)
-            val place = if (layoutDirection == LayoutDirection.Rtl) places.size - 1 - spot.value else spot.value
-            val grow = 1f + 0.10f * lift.value
-            val width = (w - 2.dp.toPx()).coerceIn(0f, 104.dp.toPx()) * (1f + stretch) * grow
-            val lens = Size(width.coerceAtMost(size.width), (size.height - 8.dp.toPx()).coerceAtLeast(0f) * (1f - stretch * 0.36f) * grow)
-            val left = (w * (place + 0.5f) - lens.width / 2).coerceIn(0f, size.width - lens.width)
-            val from = Offset(left, (size.height - lens.height) / 2)
-            val r = CornerRadius(lens.height / 2)
-            drawRoundRect(tint, from, lens, r)
-            drawRoundRect(rim, from, lens, r, style = Stroke(1.dp.toPx()))
+                onDragStart = { sliding = true; follow(it.x) },
+                onDragCancel = { finish(false) },
+                onDragEnd = { finish(true) },
+            ) { change, _ ->
+                change.consume()
+                follow(change.position.x)
+            }
         },
     ) {
         places.forEachIndexed { i, p -> Place(p, i == chosen, names, each, Modifier.weight(1f)) }
@@ -176,7 +177,7 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
         else pop.snapTo(1f)
     }
     Column(
-        modifier.fillMaxHeight().focusRing().onGloballyPositioned { middle = it.boundsInRoot().center.x }
+        modifier.fillMaxHeight().focusRing(CircleShape).onGloballyPositioned { middle = it.boundsInRoot().center.x }
             .combinedClickable(
                 interactionSource = source, indication = null, role = Role.Tab, onClick = place.open,
                 onLongClickLabel = place.held?.let { "Show more" }, onLongClick = place.held?.let { held -> { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); held(with(density) { middle.toDp() }) } },
@@ -186,9 +187,13 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
     ) {
         val ink = Color.White.copy(alpha = if (on) 1f else 0.93f)
         val mark = Modifier.pressScale(source, 0.90f).graphicsLayer { scaleX = pop.value; scaleY = pop.value }
-        if (place.picture != null) Box(mark.size(if (names) 26.dp else 34.dp).then(if (on) Modifier.border(1.5.dp, ink, CircleShape) else Modifier).padding(if (on) 3.dp else 1.dp)) {
-            com.streamtube.app.ui.components.Avatar(place.picture, if (names) 20.dp else 28.dp, name = place.label)
-        } else Icon(if (on) place.iconSelected else place.icon, null, mark.size(if (names) 24.dp else 29.dp), tint = ink)
+        if (place.profile != null) {
+            val diameter = if (names) 21.dp else 25.dp
+            Box(mark.size(diameter).background(Color(0xFF788E9C), CircleShape), contentAlignment = Alignment.Center) {
+                if (place.picture != null) com.streamtube.app.ui.components.Avatar(place.picture, diameter, name = place.profile)
+                else Text(place.profile.take(1).uppercase(), color = Color.White, fontSize = if (names) 12.sp else 14.sp, lineHeight = 16.sp)
+            }
+        } else Icon(if (on) place.iconSelected else place.icon, null, mark.size(if (names) 23.dp else 26.dp), tint = ink)
         // The whole word where there is room for it.
         if (names) Text(if (room.value >= 98f * density.fontScale) place.label else place.short, Modifier.padding(top = 1.dp), color = ink, fontSize = if (room >= 68.dp) 13.sp else 12.sp, lineHeight = 16.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, letterSpacing = 0.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
@@ -197,24 +202,25 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
 /** Two distinct targets. Moving them together keeps voice directly above search. */
 @Composable
 internal fun SeekButtons(away: Boolean, onSearch: () -> Unit, onVoice: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (!away) Lens("Search by voice", true, onVoice) {
-            Icon(com.streamtube.app.ui.icons.AppIcons.Voice, null, Modifier.size(27.dp), tint = Color.White)
-        }
-        Lens("Search", true, onSearch, onVoice) {
-            Icon(AppIcons.SearchBold, null, Modifier.size(26.dp), tint = Color.White)
-        }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (!away) Lens("Search by voice", AppIcons.Voice, AppIcons.VoiceShadow, onVoice)
+        Lens("Search", AppIcons.SearchBold, AppIcons.SearchShadow, onSearch, onVoice)
     }
 }
 
 @Composable
-private fun Lens(label: String, enabled: Boolean, onClick: () -> Unit, onHold: (() -> Unit)? = null, content: @Composable () -> Unit) {
+private fun Lens(label: String, icon: ImageVector, silhouette: ImageVector, onClick: () -> Unit, onHold: (() -> Unit)? = null) {
     val source = remember { MutableInteractionSource() }
     Box(
-        Modifier.size(SeekSize).pressScale(source, 0.93f).shadow(5.dp, CircleShape)
-            .smoked(CircleShape).focusRing()
-            .combinedClickable(interactionSource = source, indication = androidx.compose.material3.ripple(), role = Role.Button, enabled = enabled, onLongClick = onHold, onLongClickLabel = if (onHold != null) "Search by voice" else null, onClick = onClick)
+        Modifier.size(SeekSize).pressScale(source, 0.93f).focusRing()
+            .combinedClickable(interactionSource = source, indication = null, role = Role.Button, onLongClick = onHold, onLongClickLabel = if (onHold != null) "Search by voice" else null, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { content() }
+    ) {
+        // Only the glyph casts a shadow. The hit area stays clear over the feed.
+        val mark = Modifier.size(26.dp)
+        Icon(silhouette, null, mark.offset(y = 1.dp).blur(3.dp, BlurredEdgeTreatment.Unbounded), tint = Color.Black.copy(alpha = 0.72f))
+        Icon(silhouette, null, mark, tint = Color.Black.copy(alpha = 0.40f))
+        Icon(icon, null, mark, tint = Color.White)
+    }
 }

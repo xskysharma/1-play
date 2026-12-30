@@ -38,20 +38,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.streamtube.app.ui.components.pressScale
 
-private val Rim = Brush.verticalGradient(listOf(Color(0x52FFFFFF), Color(0x1CFFFFFF)))
-private val Sheen = Brush.verticalGradient(listOf(Color(0x0DFFFFFF), Color.Transparent))
+private val Rim = Brush.verticalGradient(listOf(Color(0x65FFFFFF), Color(0x19FFFFFF), Color(0x39FFFFFF)))
+private val Sheen = Brush.verticalGradient(listOf(Color(0x16FFFFFF), Color(0x03FFFFFF), Color(0x08000000)))
 
 /** The dark of the glass: enough for white icons, or for writing, over a white picture. See GlassTest. */
-internal fun videoTint(look: String, writing: Boolean) = when (look) { "clear" -> if (writing) 0.60f else 0.46f; "solid" -> 0.82f; else -> if (writing) 0.64f else 0.52f }
-internal val VideoGlassBase = Color(0xFF0C0C0C)
+internal fun videoTint(look: String, writing: Boolean) = when (look) { "clear" -> if (writing) 0.63f else 0.51f; "solid" -> 0.76f; else -> if (writing) 0.66f else 0.56f }
+internal val VideoGlassBase = Color(0xFF0B0D12)
 
 /** Neutral glass with a fine highlight. Avoid blurring the moving picture on every frame. */
 @Composable
 internal fun Modifier.videoGlass(shape: Shape, writing: Boolean = false): Modifier {
-    if (!com.streamtube.app.ui.LocalSettings.current.glassTheme) return clip(shape).background(VideoGlassBase)
     val look = com.streamtube.app.ui.LocalSettings.current.glassLook
     val body = remember(look, writing) { VideoGlassBase.copy(alpha = videoTint(look, writing)) }
-    return clip(shape).background(body).background(Sheen).border(0.6.dp, Rim, shape)
+    return clip(shape).background(body).background(Sheen).border(0.7.dp, Rim, shape)
 }
 
 /** A round control of clear glass. Without [glass] only the icon shows, for those that share one pane. */

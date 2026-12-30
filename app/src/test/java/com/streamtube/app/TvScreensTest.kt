@@ -10,7 +10,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.NativeKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -60,7 +62,22 @@ private const val TV = "w960dp-h540dp-land-television-night-xhdpi-nokeys-dpad"
 class TvScreensTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val c get() = ApplicationProvider.getApplicationContext<StreamTubeApp>().container
-    @org.junit.Before fun warmUp() = warmUpNativeGraphics()
+    private val systemProxy = java.net.ProxySelector.getDefault()
+
+    @org.junit.Before fun warmUp() {
+        warmUpNativeGraphics()
+        // Keep the fixture feed offline even when the app re-applies its network settings.
+        // This selector belongs to the test JVM and is restored after each case.
+        if (System.getProperty("streamtube.liveScreens") != "true") {
+            java.net.ProxySelector.setDefault(object : java.net.ProxySelector() {
+                private val offline = java.net.Proxy(java.net.Proxy.Type.HTTP, java.net.InetSocketAddress("127.0.0.1", 1))
+                override fun select(uri: java.net.URI?) = listOf(offline)
+                override fun connectFailed(uri: java.net.URI?, address: java.net.SocketAddress?, error: java.io.IOException?) = Unit
+            })
+        }
+    }
+
+    @org.junit.After fun restoreNetwork() = java.net.ProxySelector.setDefault(systemProxy)
 
     private val hooks = object : ActivityHooks {
         override val isInPictureInPicture = false
@@ -129,6 +146,22 @@ class TvScreensTest {
         assertTrue("the remote is on the dial: ${remoteOn()}", focused("Minutes to spare"))
     }
 
+    @Test fun updatesOnTheTv() {
+        show()
+        open("Settings")
+        compose.mainClock.advanceTimeBy(1_200)
+        compose.onNode(androidx.compose.ui.test.hasText("Check for updates") and androidx.compose.ui.test.hasClickAction())
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        compose.waitUntil(timeoutMillis = 8_000) {
+            settle(100)
+            compose.onAllNodes(androidx.compose.ui.test.hasText("Check")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.mainClock.advanceTimeBy(1_200)
+        settle(500)
+        compose.onNode(androidx.compose.ui.test.hasText("Changelog for " + BuildConfig.VERSION_NAME)).assertExists()
+        shot("updates")
+    }
+
     /** A setting's choices open at the side, with the remote on them. */
     @Test fun settingChoices() {
         show(); compose.runOnUiThread { }
@@ -140,12 +173,32 @@ class TvScreensTest {
 
     private fun shotAll(name: String) = com.github.takahirom.roborazzi.captureScreenRoboImage("screenshots/tv_$name.png")
 
+    private fun seedContinueWatching() {
+        // Keep the test cards in order even if the first database write is slow.
+        val now = System.currentTimeMillis()
+        runBlocking {
+            videos.forEachIndexed { i, v ->
+                c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, now - i * 1000L, positionMs = 90_000))
+            }
+        }
+    }
+
     @Test fun homeWithTheRemote() {
-        runBlocking { videos.forEachIndexed { i, v -> c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis() - i * 1000, positionMs = 90_000)) } }
+        seedContinueWatching()
         show()
-        settle(2_000)
+        // Loading the feed and restoring focus are independent. Start the key sequence
+        // from the first seeded card, even if the menu was ready before the database.
+        fun card(index: Int) = hasText(videos[index].title) and androidx.compose.ui.test.hasClickAction()
+        compose.waitUntil(timeoutMillis = 8_000) {
+            settle(100)
+            compose.onAllNodes(card(0)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNode(card(0)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        settle(500)
+        compose.onNode(card(0) and isFocused()).assertExists()
         shot("home")
         press(KeyEvent.KEYCODE_DPAD_RIGHT); press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNode(card(2) and isFocused()).assertExists()
         shot("home_moved")
         press(KeyEvent.KEYCODE_DPAD_UP)
         shot("home_bar")
@@ -416,10 +469,20 @@ class TvScreensTest {
     /** Badges and streams say how sharp a video is; a title never does. */
     @Test fun qualityUnderTheThumbnails() {
         com.streamtube.app.data.innertube.QualityBadges.scan("""{"videoRenderer":{"videoId":"${videos[0].id}","badges":[{"metadataBadgeRenderer":{"label":"4K"}}]}}{"videoRenderer":{"videoId":"${videos[1].id}","badges":[{"metadataBadgeRenderer":{"label":"8K"}}]}}{"videoRenderer":{"videoId":"xxxxxxxxxxx","title":"In 4K"}}""")
-        runBlocking { videos.forEachIndexed { i, v -> c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis() - i * 1000, positionMs = 90_000)) } }
-        show(); settle(1_000)
+        assertEquals(0, com.streamtube.app.data.innertube.QualityBadges.of("xxxxxxxxxxx"))
+        seedContinueWatching()
+        show()
+        // Match the badge to its own channel so the big preview cannot satisfy the check.
+        // QualityTag clears child text semantics and exposes its own content description.
+        for ((i, name) in listOf("4K", "8K").withIndex()) {
+            val cardBadge = hasContentDescription("Quality $name") and hasAnySibling(hasText(videos[i].channelName))
+            compose.waitUntil(timeoutMillis = 5_000) {
+                settle(100)
+                compose.onAllNodes(cardBadge, useUnmergedTree = true).fetchSemanticsNodes(false).isNotEmpty()
+            }
+            compose.onNode(cardBadge, useUnmergedTree = true).assertExists()
+        }
         shot("quality")
-        for (name in listOf("4K", "8K")) assertTrue(name, compose.onAllNodes(androidx.compose.ui.test.hasText(name)).fetchSemanticsNodes(false).isNotEmpty() || compose.onAllNodes(androidx.compose.ui.test.hasText(name), useUnmergedTree = true).fetchSemanticsNodes(false).isNotEmpty())
     }
 
     private fun load(title: String, status: String, progress: Float, at: Long = System.currentTimeMillis(), v: VideoItem = videos[2]) = com.streamtube.app.data.db.DownloadEntity(
@@ -558,7 +621,7 @@ class TvScreensTest {
         runBlocking { for (v in videos) c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis(), positionMs = 90_000)) }
         show(); settle(1_500)
         playing(); settle(800)
-        back(); if (!onTheDock()) back()
+        backFromPlayerToDock()
         press(KeyEvent.KEYCODE_DPAD_UP); settle(600); press(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertFalse("on a video: ${remoteOn()}", onTheDock())
         shot("dock_resting")
@@ -576,18 +639,24 @@ class TvScreensTest {
 
     /** Home is Home after any other section, by the bar, with or without a video in the dock. */
     @Test fun homeFromEverySection() {
-        runBlocking { for (v in videos) c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis(), positionMs = 90_000)) }
-        show(); settle(1_000)
-        fun onHome() = compose.onAllNodes(androidx.compose.ui.test.hasText("Continue watching")).fetchSemanticsNodes().isNotEmpty()
-        assertTrue("it starts on Home", onHome())
+        seedContinueWatching()
+        show()
+        // Room emits history asynchronously, including when returning from a section.
+        fun onHome() = compose.onAllNodes(hasText("Continue watching")).fetchSemanticsNodes().isNotEmpty()
+        fun expectHome(expected: Boolean, message: String) {
+            val deadline = System.nanoTime() + 6_000_000_000L
+            while (onHome() != expected && System.nanoTime() < deadline) settle(100)
+            assertEquals(message, expected, onHome())
+        }
+        expectHome(true, "it starts on Home")
         for (round in 1..2) {
             for (page in listOf("Downloads", "History", "Settings", "Notifications", "Library", "Subscriptions", "Search")) {
-                open(page); assertFalse("$page didn't open", onHome())
-                open("Home"); assertTrue("Home shows another page after $page, round $round", onHome())
+                open(page); expectHome(false, "$page didn't open")
+                open("Home"); expectHome(true, "Home shows another page after $page, round $round")
             }
-            open("Subscriptions"); open("Downloads"); open("Home"); assertTrue("after two sections, round $round", onHome())
-            open("Library"); open("History"); open("Library"); open("Home"); assertTrue("after Library, round $round", onHome())
-            if (round == 1) { playing(); settle(800); back(); if (!onTheDock()) back() }
+            open("Subscriptions"); open("Downloads"); open("Home"); expectHome(true, "after two sections, round $round")
+            open("Library"); open("History"); open("Library"); open("Home"); expectHome(true, "after Library, round $round")
+            if (round == 1) { playing(); settle(800); backFromPlayerToDock() }
         }
     }
 
@@ -641,6 +710,19 @@ class TvScreensTest {
     }
 
     private fun back(wait: Long = 1_200) { compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }; settle(wait) }
+    private fun backFromPlayerToDock() {
+        // An overloaded test runner may only render one frame during settle().
+        // Finish expanding, then dismiss the controls if the first Back only hid them.
+        compose.mainClock.advanceTimeBy(1_000)
+        back()
+        compose.mainClock.advanceTimeBy(1_000)
+        if (compose.onAllNodes(hasContentDescription("Full screen")).fetchSemanticsNodes().isEmpty()) back()
+        compose.waitUntil(timeoutMillis = 6_000) {
+            settle(100)
+            compose.onAllNodes(hasContentDescription("Full screen")).fetchSemanticsNodes().isNotEmpty() && onTheDock()
+        }
+    }
+
     private fun onTheDock() = focused("Play") || focused("Pause") || focused("Full screen") || focused("Stop")
 
     /** From a video back to Home, with the video in the dock: every key answers, and Back never drops out of the app at once. */
@@ -649,7 +731,7 @@ class TvScreensTest {
         show(); settle(1_500)
         playing(); settle(800)
         compose.runOnUiThread { }
-        back(); if (!onTheDock()) back()
+        backFromPlayerToDock()
         assertTrue("the remote is on the dock: ${remoteOn()}", onTheDock())
         shot("dock_home")
         press(KeyEvent.KEYCODE_DPAD_UP); settle(600)
@@ -702,7 +784,7 @@ class TvScreensTest {
         runBlocking { for (v in videos) c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis(), positionMs = 90_000)) }
         show(); settle(1_500)
         playing(); settle(800)
-        back(); if (!onTheDock()) back()
+        backFromPlayerToDock()
         assertTrue(onTheDock())
         back(); assertFalse("Back on the dock closed the app", compose.activity.isFinishing); assertFalse("still on the dock", onTheDock())
         back(); assertFalse("Back on a video closed the app", compose.activity.isFinishing); assertTrue("then the menu: ${remoteOn()}", focused("Home"))
@@ -753,7 +835,12 @@ class TvScreensTest {
         show()
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNode(hasContentDescription("Details") and androidx.compose.ui.test.hasClickAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        settle(2_500)
+        // The panel requests focus after sliding in. Wait for the actual focus
+        // transfer instead of assuming the renderer always finishes in 2.5 s.
+        compose.waitUntil(timeoutMillis = 10_000) {
+            settle(150)
+            focused("Subscribe")
+        }
         shot("details")
         assertTrue("the panel has the remote", focused("Subscribe"))
     }
@@ -884,7 +971,7 @@ class TvScreensTest {
         runBlocking { for (v in videos) c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis(), positionMs = 90_000)) }
         show(); settle(1_500)
         playing(); settle(800)
-        back(); if (!onTheDock()) back()
+        backFromPlayerToDock()
         repeat(8) { if (!focused("Home")) press(KeyEvent.KEYCODE_DPAD_UP) }
         assertTrue("up leads to the menu: ${remoteOn()}", focused("Home"))
         repeat(7) { if (!focused("Now playing")) press(KeyEvent.KEYCODE_DPAD_LEFT) }

@@ -51,7 +51,7 @@ fun TvPane(content: @Composable androidx.compose.foundation.layout.RowScope.() -
     Modifier.drawBehind {
         val round = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
         drawRoundRect(PaneShade, cornerRadius = round)
-        drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.08f))), cornerRadius = round)
+        drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.11f), Color.White.copy(alpha = 0.03f))), cornerRadius = round)
         val w = 1.dp.toPx()
         drawRoundRect(PaneRim, androidx.compose.ui.geometry.Offset(w / 2, w / 2), androidx.compose.ui.geometry.Size(size.width - w, size.height - w), round, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
     }.padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
@@ -59,14 +59,14 @@ fun TvPane(content: @Composable androidx.compose.foundation.layout.RowScope.() -
     androidx.compose.runtime.CompositionLocalProvider(LocalInPane provides true) { content() }
 }
 
-private val PaneShade = Color(0xFF10131A).copy(alpha = 0.45f)
+private val PaneShade = Color(0xFF0B0C10).copy(alpha = 0.78f)
 private val PaneRim = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.50f), Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.30f)))
 
 /** A round glass button; the remote fills it with white light. In a pane its name stands over it, elsewhere beside its sign. */
 @Composable
 fun TvRound(icon: ImageVector?, label: String, modifier: Modifier = Modifier, named: Boolean = false, grows: Boolean = true, on: Boolean = false, size: androidx.compose.ui.unit.Dp = 46.dp, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val grow = animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = 0.95f, stiffness = 620f), label = "tvButton")
+    val grow = animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = 0.80f, stiffness = 580f), label = "tvButton")
     val base = if (LocalOverVideo.current) Color.White else androidx.compose.material3.MaterialTheme.colorScheme.onSurface
     val shape = RoundedCornerShape(percent = 50)
     val bare = LocalInPane.current

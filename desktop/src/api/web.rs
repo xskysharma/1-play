@@ -238,13 +238,40 @@ pub fn web_call(endpoint: &str, body: Value) -> Result<Value> {
     web_call_with_session(&connected, endpoint, body)
 }
 
+/// Override only the locale in YouTube's browser preferences. The original
+/// cookie jar remains unchanged, including any managed content restrictions.
+fn localized_cookie(header: &str, lang: &str, region: &str) -> String {
+    let mut parts = Vec::new();
+    let mut preferences = Vec::new();
+    for cookie in header.split("; ").filter(|s| !s.is_empty()) {
+        if let Some(value) = cookie.strip_prefix("PREF=") {
+            preferences.extend(value.split('&').filter(|v| !v.is_empty() && !v.starts_with("hl=") && !v.starts_with("gl=")));
+        } else {
+            parts.push(cookie);
+        }
+    }
+    let locale = format!("hl={}&gl={}", http::urlencode(lang), http::urlencode(region));
+    preferences.push(&locale);
+    let pref = format!("PREF={}", preferences.join("&"));
+    parts.push(&pref);
+    parts.join("; ")
+}
+
+#[test]
+fn explicit_language_replaces_stale_cookie_and_keeps_other_preferences() {
+    assert_eq!(localized_cookie("PREF=hl=ur&f2=123&gl=PK; OTHER=x", "en", "AU"), "OTHER=x; PREF=f2=123&hl=en&gl=AU");
+    assert_eq!(localized_cookie("", "es-419", "MX"), "PREF=hl=es-419&gl=MX");
+}
+
 fn web_call_with_session(session: &Session, endpoint: &str, mut body: Value) -> Result<Value> {
-    let cookie = cookie_header(session);
     let auth = sapisid_auth(session).ok_or_else(|| anyhow!("browser sign-in not connected"))?;
     let st = crate::store::settings_snapshot();
     let cver = reporting::web_client_version();
     body["context"] = json!({ "client": { "clientName": "WEB", "clientVersion": cver, "hl": st.language, "gl": st.region } });
+    let lang = super::innertube::apply_preferences(&mut body);
+    let cookie = localized_cookie(&cookie_header(session), &lang, body["context"]["client"]["gl"].as_str().unwrap_or("US"));
     let mut headers: Vec<(&str, &str)> = vec![
+        ("Accept-Language", &lang),
         ("Cookie", &cookie),
         ("Authorization", &auth),
         ("Origin", ORIGIN),

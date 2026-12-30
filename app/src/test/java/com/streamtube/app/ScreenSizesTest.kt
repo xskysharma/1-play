@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -28,6 +29,9 @@ import com.streamtube.app.data.model.VideoItem
 import com.streamtube.app.download.Pace
 import com.streamtube.app.player.PlayerState
 import com.streamtube.app.ui.ActivityHooks
+import com.streamtube.app.ui.BarPlace
+import com.streamtube.app.ui.BottomBar
+import com.streamtube.app.ui.icons.AppIcons
 import com.streamtube.app.ui.StreamTubeRoot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -67,12 +71,12 @@ class ScreenSizesTest {
         .map { (id, t) -> VideoItem(id, t, channelName = "Channel $id", channelUrl = "", durationSec = 213, viewCount = 1_400_000, uploadedText = "2 years ago") }
 
     @Suppress("UNCHECKED_CAST")
-    private fun playing(queue: Boolean = false) {
+    private fun playing(queue: Boolean = false, audioOnly: Boolean = true) {
         val v = videos[0]
         val details = VideoDetails(v.id, v.title, "About this video", false, "Rick Astley", "", null, 4_300_000, true, v.viewCount, 18_000_000, "2 years ago", null, 213, v.thumbnail,
             false, false, null, null, emptyList(), emptyList(), emptyList(), listOf(Chapter("The first verse", 0, null), Chapter("Chorus", 60, null)), emptyList(), emptyList(), videos.drop(1), emptyList(), "Music", null, 0)
         val field = c.player.javaClass.getDeclaredField("_state").apply { isAccessible = true }
-        (field.get(c.player) as MutableStateFlow<PlayerState>).value = PlayerState(v, details, isPlaying = false, audioOnly = true, queue = if (queue) videos else emptyList(), queueTitle = "Mix: Rick Astley")
+        (field.get(c.player) as MutableStateFlow<PlayerState>).value = PlayerState(v, details, isPlaying = false, audioOnly = audioOnly, queue = if (queue) videos else emptyList(), queueTitle = "Mix: Rick Astley")
         val p = c.player.javaClass.getDeclaredField("_progress").apply { isAccessible = true }
         (p.get(c.player) as MutableStateFlow<com.streamtube.app.player.Progress>).value = com.streamtube.app.player.Progress(positionMs = 74_000, durationMs = 213_000, bufferedMs = 120_000)
     }
@@ -179,6 +183,44 @@ class ScreenSizesTest {
     @Test @Config(qualifiers = "w360dp-h760dp-420dpi") fun barNarrow() { bar("bar_narrow"); compose.onNodeWithText("Premium").assertIsDisplayed() }
     @Test @Config(qualifiers = TABLET) fun barTablet() = bar("bar_tablet")
 
+    @Test @Config(qualifiers = PHONE) fun barDragCommitsOnlyOnRelease() {
+        val opened = mutableListOf<Int>()
+        val tabs = List(4) { i ->
+            BarPlace("Tab $i", "$i", AppIcons.DockShorts, AppIcons.DockShorts) { opened.add(i) }
+        }
+        var direction by androidx.compose.runtime.mutableStateOf(androidx.compose.ui.unit.LayoutDirection.Ltr)
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides direction,
+                com.streamtube.app.ui.LocalSettings provides c.settings.current,
+            ) { BottomBar(tabs, 0, false, null) }
+        }
+        val first = compose.onNodeWithContentDescription("Tab 0")
+        first.performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(width * 2.8f, 0f))
+            cancel()
+        }
+        compose.runOnIdle { org.junit.Assert.assertTrue(opened.isEmpty()) }
+        first.performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(width * 2.9f, 0f))
+            moveBy(androidx.compose.ui.geometry.Offset(width * -1.9f, 0f))
+        }
+        compose.runOnIdle { org.junit.Assert.assertTrue(opened.isEmpty()) }
+        first.performTouchInput { up() }
+        compose.runOnIdle {
+            org.junit.Assert.assertEquals(listOf(1), opened)
+            direction = androidx.compose.ui.unit.LayoutDirection.Rtl
+        }
+        first.performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(-width * 3.5f, 0f))
+            up()
+        }
+        compose.runOnIdle { org.junit.Assert.assertEquals(listOf(1, 3), opened) }
+    }
+
     /** A finger that slides along the bar chooses the place it lets go on; the voice button listens. */
     @Test @Config(qualifiers = PHONE) fun barSlides() {
         runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.theme, "dark") }
@@ -259,6 +301,76 @@ class ScreenSizesTest {
 
     @Test @Config(qualifiers = PHONE) fun watchPhone() { playing(); show("watch_phone") }
     @Test @Config(qualifiers = "w874dp-h402dp-land-420dpi") fun watchFullscreen() { playing(); show("watch_fullscreen") }
+    @Test @Config(qualifiers = "w874dp-h402dp-land-420dpi") fun watchStretch() {
+        playing(audioOnly = false)
+        show("stretch_player")
+        val fullscreen = compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Fullscreen"))
+        if (fullscreen.fetchSemanticsNodes().isNotEmpty()) {
+            fullscreen[0].performClick()
+            settle(800)
+        }
+        compose.onRoot().captureRoboImage("screenshots/stretch_ready.png")
+        compose.onNodeWithContentDescription("Stretch fullscreen").assertIsDisplayed().performClick()
+        settle(350)
+        compose.onNodeWithContentDescription("Fit video").assertIsDisplayed().performClick()
+        settle(350)
+        compose.onNodeWithContentDescription("Stretch fullscreen").assertIsDisplayed()
+    }
+    @Test @Config(qualifiers = "w874dp-h402dp-land-420dpi") fun watchShortcuts() {
+        val key = com.streamtube.app.data.prefs.K.hiddenPlayerControls
+        val original = c.settings.current.hiddenPlayerControls
+        try {
+            runBlocking { c.settings.set(key, emptySet()) }
+            playing(audioOnly = false)
+            show("shortcuts")
+            compose.onNodeWithContentDescription("Playback speed").assertIsDisplayed().performClick()
+            compose.mainClock.advanceTimeBy(1_200)
+            settle(500)
+            compose.onNodeWithText("Normal").assertExists()
+            compose.onNodeWithText("Playback speed").performClick()
+            compose.mainClock.advanceTimeBy(1_200)
+            settle(500)
+            compose.onNodeWithText("Customize controls").performScrollTo().performClick()
+            compose.mainClock.advanceTimeBy(1_200)
+            settle(500)
+            shotTop("customize")
+            val speedSwitch = androidx.compose.ui.test.hasText("Playback speed") and androidx.compose.ui.test.isToggleable()
+            compose.onNode(speedSwitch).performScrollTo().performClick()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                settle(100)
+                "speed" in c.settings.current.hiddenPlayerControls &&
+                    compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Playback speed")).fetchSemanticsNodes().isEmpty()
+            }
+            compose.onNodeWithContentDescription("Playback speed").assertDoesNotExist()
+            compose.mainClock.autoAdvance = true
+            try {
+                compose.onNodeWithText("Restore default controls").performScrollTo().performClick()
+            } finally { compose.mainClock.autoAdvance = false }
+            compose.waitUntil(timeoutMillis = 5_000) {
+                settle(100)
+                c.settings.current.hiddenPlayerControls.isEmpty() &&
+                    compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Playback speed")).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithContentDescription("Playback speed").assertExists()
+        } finally { runBlocking { c.settings.set(key, original) } }
+    }
+    @Test @Config(qualifiers = PHONE) fun updatesHaveTheirOwnPage() {
+        show("updates_home", tap = "Settings")
+        // Let the navigation animation finish before hit-testing the new page.
+        fun settlePage() {
+            settle(500)
+            compose.mainClock.advanceTimeBy(1_200)
+            settle(500)
+        }
+        settlePage()
+        compose.onNodeWithText("Check for updates").assertIsDisplayed().performClick()
+        settlePage()
+        compose.onNodeWithText("Check automatically").assertExists()
+        compose.onNodeWithText("Changelog for " + BuildConfig.VERSION_NAME).assertIsDisplayed().performClick()
+        settlePage()
+        compose.onNodeWithText("Hide release notes").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("screenshots/size_updates_notes.png")
+    }
     @Test @Config(qualifiers = COVER) fun watchCover() { playing(); show("watch_cover") }
     @Test @Config(qualifiers = FOLD) fun watchFold() { playing(); show("watch_fold") }
     @Test @Config(qualifiers = PASSPORT) fun watchPassport() { playing(queue = true); show("watch_passport") }

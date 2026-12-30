@@ -375,12 +375,14 @@ fn tv_call_for_session(endpoint: &str, body: Value, session: Option<&Arc<()>>) -
 
 fn tv_call_with(token: &str, endpoint: &str, mut body: Value) -> Result<Value> {
     body["context"] = tv_context();
+    let lang = super::innertube::apply_preferences(&mut body);
     let auth = format!("Bearer {token}");
     http::post_json(
         &format!("https://www.youtube.com/youtubei/v1/{endpoint}?prettyPrint=false"),
         &body,
         &[
             ("User-Agent", TV_UA),
+            ("Accept-Language", &lang),
             ("Authorization", &auth),
             ("X-YouTube-Client-Name", "7"),
             ("X-YouTube-Client-Version", TV_VERSION),

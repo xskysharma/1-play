@@ -39,7 +39,26 @@ pub fn call(endpoint: &str, body: Value) -> Result<Value> {
 
 fn call_with_context(endpoint: &str, mut body: Value, context: Value) -> Result<Value> {
     body["context"] = context;
-    if crate::store::settings_snapshot().restricted_mode {
+    let lang = apply_preferences(&mut body);
+    http::post_json(
+        &format!("{BASE}/{endpoint}?prettyPrint=false"),
+        &body,
+        &[
+            ("Accept-Language", &lang),
+            ("X-YouTube-Client-Name", "1"),
+            ("X-YouTube-Client-Version", WEB_VERSION),
+            ("Origin", "https://www.youtube.com"),
+        ],
+    )
+}
+
+/// Apply the same content preferences to anonymous, browser and TV requests.
+/// Capture both fields together so the HTTP language matches the JSON client.
+pub(super) fn apply_preferences(body: &mut Value) -> String {
+    let s = crate::store::settings_snapshot();
+    body["context"]["client"]["hl"] = json!(s.language);
+    body["context"]["client"]["gl"] = json!(s.region);
+    if s.restricted_mode {
         body["context"]["user"]["enableSafetyMode"] = json!(true);
         body["context"]["user"]["lockedSafetyMode"] = json!(true);
         if let Some(o) = body.as_object_mut() {
@@ -47,15 +66,7 @@ fn call_with_context(endpoint: &str, mut body: Value, context: Value) -> Result<
             o.remove("contentCheckOk");
         }
     }
-    http::post_json(
-        &format!("{BASE}/{endpoint}?prettyPrint=false"),
-        &body,
-        &[
-            ("X-YouTube-Client-Name", "1"),
-            ("X-YouTube-Client-Version", WEB_VERSION),
-            ("Origin", "https://www.youtube.com"),
-        ],
-    )
+    s.language.clone()
 }
 
 // ───────────────────────── item parsing ─────────────────────────
