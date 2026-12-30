@@ -18,6 +18,7 @@ diagnose() {
   trap - EXIT
   set +e
   if ((rc)); then
+    echo "::error::Emulator status $(adb devices | tail -2|head -1), free disk $(df -h /home |tail -1)"
     echo "::error::Failed during $phase on $device, image ${image:-none}"
     if [[ -f boot.log ]]; then
       timeout 10 adb logcat -d -b crash | grep 'Exception\|Error\|signal ' |tail -4|while read -r line;do echo "::error::crash ${line:0:180}";done
@@ -53,12 +54,12 @@ echo no | avdmanager create avd -f -n verify309 -k "$image"
 if [[ $device == tv ]]; then
   config="$ANDROID_AVD_HOME/verify309.avd/config.ini"
   sed -i -E '/^(hw.lcd.(width|height|density)|hw.dPad|hw.initialOrientation|skin.name|skin.path) *=/d' "$config"
-  printf '%s\n' hw.lcd.width=1920 hw.lcd.height=1080 hw.lcd.density=320 hw.dPad=yes hw.initialOrientation=landscape skin.name=1920x1080 skin.path=_no_skin >> "$config"
+  printf '%s\n' hw.lcd.width=1280 hw.lcd.height=720 hw.lcd.density=213 hw.dPad=yes hw.initialOrientation=landscape skin.name=1280x720 skin.path=_no_skin >> "$config"
 fi
 echo 'vm.heapSize=384' >> "$ANDROID_AVD_HOME/verify309.avd/config.ini"
 phase="booting the emulator"
 adb start-server
-"$ANDROID_HOME/emulator/emulator" -avd verify309 -no-snapshot -no-boot-anim -noaudio -no-window -no-metrics -gpu swiftshader -accel on -memory 4096 -cores 2 -camera-back none -camera-front none -port 5554 >boot.log 2>&1 &
+"$ANDROID_HOME/emulator/emulator" -avd verify309 -no-snapshot -no-boot-anim -noaudio -no-window -no-metrics -gpu swiftshader_indirect -accel on -memory 4096 -cores 2 -camera-back none -camera-front none -port 5554 >boot.log 2>&1 &
 pid=$!
 for i in {1..70};do
   kill -0 "$pid"
@@ -111,15 +112,16 @@ echo "::notice::TV $oldver to 3.0.11. UID and selected language preserved."
 adb shell cmd locale set-app-locales "$pkg" --user 0 --locales en
 else
 phase="starting emulator fixture"
-adb root
+adb root || true
 adb wait-for-device
-adb shell id|grep 'uid=0'
+for i in {1..12};do if adb shell id |grep uid=0;then break;fi;adb root || true;sleep 3;adb wait-for-device;done
+adb shell id |grep uid=0
 adb shell settings put global device_provisioned 1
 adb shell settings put secure user_setup_complete 1
 adb shell input keyevent 82 || true
 if [[ $device == tv ]];then
-  adb shell wm size 1280x720
-  adb shell wm density 213
+  adb shell wm size
+  adb shell wm density
   adb shell settings put system accelerometer_rotation 0
 else
   if [[ "$api" == 34 ]]; then adb shell wm size 720x1440; adb shell wm density 300; else
@@ -143,7 +145,7 @@ adb install -r "$new"
 python3 qa311/fixture.py verify 2>verify.log || { echo "::error::$(tail -1 verify.log)";exit 1; }
 echo "::notice::$profile upgraded $oldver to 3.0.11. UID, history, watch position, settings, playlist and subscription retained."
 fi
-if [[ "$api" == 37 ]]; then bash qa311/shots; fi
+if [[ "$api" == 37 ]]; then phase="capture of the signed Android app"; bash qa311/shots; fi
 if [[ "$api" == 36 ]]; then
   # The real TV system image can load the APK but cannot exec an ARM ELF subprocess.
   # Verify native TV upgrade and remote interaction here. Signed player and decoded

@@ -58,6 +58,9 @@ for i in range(7):
  if item is not None:break
  if i==1:sh('am start -W -n '+pkg+'/com.streamtube.app.MainActivity -a android.intent.action.VIEW -d streamtube://open/downloads')
  if i>=2:
+  notice('Visible controls: '+str(labels(nn)))
+  if os.environ['device']=='tv':
+   sh('input keyevent KEYCODE_DPAD_DOWN');time.sleep(1);continue
   w,h=Image.open(io.BytesIO(adb('exec-out','screencap','-p'))).size
   sh(f'input swipe {w//2} {h*4//5} {w//2} {h//3} 350')
  time.sleep(.8)
