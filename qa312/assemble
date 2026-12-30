@@ -1,0 +1,22 @@
+set -euo pipefail
+source qa312/fetch
+device=${profile%%-*}
+oldcode=${profile##*-}
+test "$oldcode" = 311
+if test "$device" = phone; then
+ label=1-play
+ before=703b9f5244cf10ce0de574b8eccf2fb9e53b6f40a29b7f6d109f0d663e4382fd
+else
+ label=1-play-Android-TV
+ before=6e7382c91eda62a04323b5be021eb4c88de12d3ca0d8a0d0caa7aaf2037fa12f
+fi
+gh release download v3.0.11 --pattern "$label-3.0.11.apk"
+mv "$label-3.0.11.apk" baseline.apk
+echo "$before  baseline.apk"|sha256sum -c -
+unzip -q android.zip "unsigned-$device.apk"
+python3 qa312/transport.py
+zstd -d --long=28 --patch-from="unsigned-$device.apk" android.zst -o "$label-3.0.12.apk"
+grep -F "  $label-3.0.12.apk" qa312/signed-android.sha|sha256sum -c -
+cp "$label-3.0.12.apk" test.apk
+python3 .github/scripts/check-release-dex.py test.apk
+echo "::notice::Exact signed APK verified for $profile"

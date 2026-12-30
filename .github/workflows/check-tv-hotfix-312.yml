@@ -11,45 +11,31 @@ jobs:
   verify:
     if: github.repository == 'xskysharma/1-play' && github.actor == 'xskysharma'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [tv-34-311, tv-36-311, phone-37-311]
     env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: xskysharma/1-play
       SOURCE: 0e541538cbfc88dfa57b4359e681cbbdc602081e
       R: repos/xskysharma/1-play
+      profile: ${{ matrix.profile }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 1
-      - name: Verify exact run and artifact digests and encrypt for transfer
+          sparse-checkout: |
+            .github/scripts
+            qa312
+      - name: Get exact signed build via authenticated sealed delta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: xskysharma/1-play
+        run: bash qa312/assemble
+      - name: Validate silent H.264 test fixture and screenshot support
         run: |
-          set -euo pipefail
-          fetch() {
-            local run="$1" id="$2" name="$3" archive="$4" hash="$5"
-            gh api "$R/actions/runs/$run" | jq -e --arg sha "$SOURCE" '
-              .head_sha==$sha and .head_branch=="release/tv-desktop-312" and (.conclusion=="success" or .status=="in_progress")'
-            gh api "$R/actions/artifacts/$id" | jq -e --argjson run "$run" --arg name "$name" --arg sha "sha256:$hash" '
-              .workflow_run.id==$run and .name==$name and .digest==$sha and (.expired|not)'
-            gh api "$R/actions/artifacts/$id/zip" > "$archive.zip"
-            echo "$hash  $archive.zip" | sha256sum -c -
-          }
-          fetch 52762403251 18244949599 unsigned android b70a7744e58b4e1fadebded83cff81eebc323a1fa699c3a28dd020aec0054589
-          mkdir -p sealed312
-          python3 - <<'PY'
-          from ctypes import CDLL,create_string_buffer
-          from ctypes.util import find_library
-          from pathlib import Path
-          lib=CDLL(find_library('sodium'))
-          assert lib.sodium_init()>=0
-          for kind in ['android']:
-              data=Path(kind+'.zip').read_bytes()
-              box=create_string_buffer(len(data)+48)
-              assert lib.crypto_box_seal(box,data,len(data),bytes.fromhex('801ce2bb6d1cd668dce654c68d06f0478275dd62bd3e6572a939f8aa028c2318'))==0
-              for i in range(0,len(box),40*1024*1024):
-                  Path(f'sealed312/{kind}-{i:010d}').write_bytes(box[i:i+40*1024*1024])
-          PY
-          git config user.name github-actions[bot]
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -f sealed312
-          git commit -m 'Transfer digest-checked encrypted artifacts to the original signing workspace'
-          git push origin HEAD:refs/heads/checks/hotfix-312-0e54153
+          set -eu
+          python3 -c "from PIL import Image" || python3 -m pip install pillow
+          cp qa312/probe.mp4 .
+          echo "75f84adfbbdfac6f9796a13c61a53283815c17663447ecb3c05fdd332b08fce6  probe.mp4" | sha256sum -c -
+      - name: Exercise upgrades, ART, player, recovery and frame presentation
+        run: bash qa312/run
