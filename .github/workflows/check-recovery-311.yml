@@ -26,7 +26,7 @@ jobs:
           sparse-checkout: |
             .github/scripts
             qa311
-      - name: Get exact signed build over sealed transport
+      - name: Get exact signed build via authenticated sealed delta
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: xskysharma/1-play

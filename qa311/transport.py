@@ -17,12 +17,12 @@ for n in range(12):
     if proc.returncode==0:break
     time.sleep(3)
 else:raise RuntimeError('Unable to post temporary public key')
-for _ in range(80):
-    result=sp.run(['gh','api',url+ident+'.sealed?ref='+branch,'-H','Accept: application/vnd.github.raw+json'],capture_output=True)
+for _ in range(46):
+    result=sp.run(['gh','api',url+ident+'.sealed?ref='+branch,'--jq','.content'],capture_output=True)
     if result.returncode==0:break
     time.sleep(10)
 else: raise RuntimeError('No encrypted delta was delivered')
-ct=result.stdout
+ct=base64.b64decode(result.stdout)
 assert 48<len(ct)<1000000
 patch=create_string_buffer(len(ct)-48)
 assert lib.crypto_box_seal_open(patch,ct,len(ct),pk.raw,sk.raw)==0
