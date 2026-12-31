@@ -59,7 +59,7 @@ fi
 echo 'vm.heapSize=384' >> "$ANDROID_AVD_HOME/verify309.avd/config.ini"
 phase="booting the emulator"
 adb start-server
-"$ANDROID_HOME/emulator/emulator" -avd verify309 -no-snapshot -no-boot-anim -noaudio -no-window -no-metrics -gpu swiftshader -accel on -memory 4096 -cores 2 -camera-back none -camera-front none -port 5554 >boot.log 2>&1 &
+"$ANDROID_HOME/emulator/emulator" -avd verify309 -no-snapshot -no-boot-anim -noaudio -no-window -no-metrics -gpu swiftshader -feature -Vulkan -accel on -memory 4096 -cores 2 -camera-back none -camera-front none -port 5554 >boot.log 2>&1 &
 pid=$!
 for i in {1..70};do
   kill -0 "$pid"
