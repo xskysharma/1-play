@@ -16,7 +16,7 @@ jobs:
       - name: Classify Android emulator failures by job
         run: |
           set -eu
-          for job in 163849710491 163742895426 163742727810; do
+          for job in 163854489733; do
             code=$(curl -sS --proto '=https' --proto-redir '=https' -L -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/xskysharma/1-play/actions/jobs/$job/logs" -o log)
             if [ "$code" != 200 ]; then echo "::warning::No log available for $job, status $code"; continue; fi
             python3 - "$job" <<'PY'
