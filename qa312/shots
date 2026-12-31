@@ -1,0 +1,38 @@
+set -euo pipefail
+controls=0
+if [[ "${1:-}" != dock ]];then
+ python3 qa312/screens.py
+ if [[ $device == phone ]];then
+  python3 qa312/hit-test.py || controls=$?
+ fi
+ export group="$device-*"
+else
+ export group="phone-dock"
+fi
+python3 - <<'PY'
+from ctypes import CDLL,create_string_buffer
+from ctypes.util import find_library
+from pathlib import Path as P
+lib=CDLL(find_library('sodium'))
+assert lib.sodium_init()>=0
+import os
+for p in P('captures').glob(os.environ['group']+'.png'):
+ data=p.read_bytes()
+ box=create_string_buffer(len(data)+48)
+ assert lib.crypto_box_seal(box,data,len(data),P('qa312/screen-recipient').read_bytes())==0
+ P('qa312/'+p.stem+'.capture').write_bytes(box.raw)
+PY
+git config user.name github-actions[bot]
+git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+branch=checks/hotfix-312-8931d60
+for i in 1 2 3 4;do
+ git fetch --depth=1 --no-tags origin "refs/heads/$branch"
+ work="screenshot-export-${1:-themes}-$i"
+ git worktree add --detach "$work" FETCH_HEAD
+ cp qa312/${group}.capture "$work/qa312/"
+ git -C "$work" add -f qa312/${group}.capture
+ git -C "$work" commit --only -m "Return encrypted unmodified $device emulator captures" -- qa312/${group}.capture
+ if git -C "$work" push origin "HEAD:refs/heads/$branch";then break; fi
+ sleep 5
+done
+exit "$controls"

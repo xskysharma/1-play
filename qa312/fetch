@@ -1,0 +1,10 @@
+fetch() {
+  local run="$1" id="$2" name="$3" archive="$4" hash="$5"
+  gh api "$R/actions/runs/$run" | jq -e --arg sha "$SOURCE" '
+    .head_sha==$sha and .head_branch=="release/tv-desktop-312" and (.conclusion=="success" or .status=="in_progress")'
+  gh api "$R/actions/artifacts/$id" | jq -e --argjson run "$run" --arg name "$name" --arg sha "sha256:$hash" '
+    .workflow_run.id==$run and .name==$name and .digest==$sha and (.expired|not)'
+  gh api "$R/actions/artifacts/$id/zip" > "$archive.zip"
+  echo "$hash  $archive.zip" | sha256sum -c -
+}
+fetch 52928147394 18314263908 unsigned android e05d50c0b1f0e33ad7d148da2b9c27e5faa575a4526247098d0956bf499f3a17
