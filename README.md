@@ -2,27 +2,28 @@
   <img src="desktop/assets/logo.png" width="108" alt="1-play Premium logo">
 </p>
 <h1 align="center">1-play Premium</h1>
-<p align="center"><strong>Version 3.0.11</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
+<p align="center"><strong>Version 3.0.12</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
 A new home for YouTube. Install over the existing app to keep your subscriptions, playlists and history.<br>
 Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</strong></a></p>
 
-<p align="center"><a href="https://github.com/xskysharma/1-play/releases/download/v3.0.11/1-play-3.0.11.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.11/1-play-Android-TV-3.0.11.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.11/1-play-Setup-3.0.11.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.11/1-play_3.0.11_amd64.deb"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/tree/v3.0.11">3.0.11 source</a></p>
+<p align="center"><a href="https://github.com/xskysharma/1-play/releases/download/v3.0.12/1-play-3.0.12.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.12/1-play-Android-TV-3.0.12.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.12/1-play-Setup-3.0.12.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.12/1-play_3.0.12_amd64.deb"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/tree/v3.0.12">3.0.12 source</a></p>
 
 ## About 1-play
 
-**1-play is an independent YouTube player for Android, Android TV, Windows and Linux.** Follow channels without a Google account, rewind live streams when DVR is available, listen in the background and keep a video above other windows while you work. Your subscriptions can move between devices by QR code over your own Wi-Fi, without a cloud account.
+**1-play Premium is an independent YouTube player for Android, Android TV, Windows and Linux.** Follow channels without signing in, save videos for offline viewing and move subscriptions between devices with a QR code over your own Wi-Fi.
 
-## What’s new in 1-play Premium 3.0.11
+Version 3.0.12 makes video titles easier to read on TV, rounds the mini-player preview and brings Sky search to the desktop. On compatible Android Auto hosts, you can listen to saved videos in audio-only mode.
 
-**If you installed 3.0.10, update in place.** Choose the same app edition you already have. Keep your installation and data intact. You can also update directly from 3.0.9.
+## What’s new in 1-play Premium 3.0.12
 
-- **Android 17 recovery** · This build disables the Android code optimization and resource shrinking used in the withdrawn 3.0.10 build. The APKs are larger. This addresses a reported player verification failure when opening videos.
-- **Playback** · Invalid video dimensions are checked before layout and picture-in-picture. Late responses from a previous video are discarded. Switching sources keeps your pause state.
-- **Liquid Glass** · The upper controls and dock use a translucent smoked finish with white icons across light, dark and AMOLED pages. Android keeps scrolling colours visible through a narrower band of refraction. TV and desktop use lightweight gradients.
-- **Navigation** · The dock folds down to one icon as you scroll. Tap it or reverse the scroll to expand. Search and microphone controls keep their bottom positions. Adaptive glass uses a lighter rendering path during playback and on constrained devices.
-- **Android TV** · Reduced artwork memory use, safer remote seeking after a video change and improved focus when playback needs a retry.
-- **Windows and Linux** · Improvements to window controls, playback shutdown, image caching and navigation on compact PCs.
-- **Region and language** · Automatic selection uses system language and device or network country. Channel sorting uses the choices available from the source.
+**Update in place.** Choose the same edition you already use and keep your library and settings. You can install this version directly over 3.0.9, 3.0.10 or 3.0.11.
+
+- **Android TV** · Video titles and channel names stay readable on dark cards. Rounded tiles, a full focus outline and adjustable screen margins help keep navigation visible. Press Up from the bottom dock to return to the page.
+- **Fire TV voice search** · Select the microphone in 1-play and press OK. Some remotes reserve the hardware mic button for Alexa. Use the on-screen keyboard if speech input is unavailable.
+- **Docked player** · On phones the video and its poster now follow the rounded end of the dock, even during transitions.
+- **Search and navigation** · Look for the blue Sky ring. The dock and top controls use clearer glass and adaptive icons on supported hardware. Short windows place Search and Voice side by side.
+- **Android Auto** · Browse Continue listening and Watch later in audio-only mode on supported hosts. Incognito hides your library. Some hosts restrict sideloaded apps.
+- **Windows and Linux** · Compact Sky search, a 44 px floating dock and reduced thumbnail memory use. Enable **Search dock** in Settings to put Home, Explore, Library and Search together.
 
 ### 1-play 3.0.9 on Windows and Linux
 
@@ -54,18 +55,18 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 
 Connect both devices to the same trusted Wi-Fi. Open the QR button, show the code on one device and scan it with the other. Choose which way to copy channels, or merge both lists. Existing subscriptions stay in place. Keep the pairing code private.
 
-## Get 1-play 3.0.11
+## Get 1-play 3.0.12
 
 | Download | Best for |
 | --- | --- |
-| [Android APK](https://github.com/xskysharma/1-play/releases/download/v3.0.11/1-play-3.0.11.apk) | Phones, foldables and tablets with Android 8 or later |
-| [Android TV APK](https://github.com/xskysharma/1-play/releases/download/v3.0.11/1-play-Android-TV-3.0.11.apk) | Android TV and Google TV with Android 8 or later |
-| [Windows installer](https://github.com/xskysharma/1-play/releases/download/v3.0.11/1-play-Setup-3.0.11.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
-| [Windows portable, x64](https://github.com/xskysharma/1-play/releases/download/v3.0.11/1-play-3.0.11-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/1-play/releases/download/v3.0.11/1-play-3.0.11-Windows-ARM64-portable.zip) | Running without installing |
-| [Linux DEB](https://github.com/xskysharma/1-play/releases/download/v3.0.11/1-play_3.0.11_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
-| [Linux AppImage](https://github.com/xskysharma/1-play/releases/download/v3.0.11/1-play-3.0.11-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
+| [Android APK](https://github.com/xskysharma/1-play/releases/download/v3.0.12/1-play-3.0.12.apk) | Phones, foldables and tablets with Android 8 or later |
+| [Android TV APK](https://github.com/xskysharma/1-play/releases/download/v3.0.12/1-play-Android-TV-3.0.12.apk) | Android TV and Google TV with Android 8 or later |
+| [Windows installer](https://github.com/xskysharma/1-play/releases/download/v3.0.12/1-play-Setup-3.0.12.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
+| [Windows portable, x64](https://github.com/xskysharma/1-play/releases/download/v3.0.12/1-play-3.0.12-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/1-play/releases/download/v3.0.12/1-play-3.0.12-Windows-ARM64-portable.zip) | Running without installing |
+| [Linux DEB](https://github.com/xskysharma/1-play/releases/download/v3.0.12/1-play_3.0.12_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
+| [Linux AppImage](https://github.com/xskysharma/1-play/releases/download/v3.0.12/1-play-3.0.12-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
 
-Install the matching 3.0.11 package directly over 3.0.9 or 3.0.10 to keep your library. On Android and Android TV, leave your existing installation and app data in place.
+On Android and Android TV, keep the existing installation and app data in place. Choose the phone APK for a tablet and the TV APK for a television.
 
 ## Find your controls
 
@@ -84,7 +85,7 @@ Install the matching 3.0.11 package directly over 3.0.9 or 3.0.10 to keep your l
 
 ## Trust and compatibility
 
-Compare your download with the [SHA-256 checksums](https://github.com/xskysharma/1-play/releases/download/v3.0.11/SHA256SUMS.txt). Verify the [detached signature](https://github.com/xskysharma/1-play/releases/download/v3.0.11/SHA256SUMS.txt.sig) using the [public certificate](https://github.com/xskysharma/1-play/releases/download/v3.0.11/1-play-release.pem) and [verification instructions](https://github.com/xskysharma/1-play/releases/tag/v3.0.11). Windows and Linux packages use the signed manifest and have no native code signature. Windows SmartScreen may warn about an unknown publisher. See the [security policy](SECURITY.md) for more information. Only save media you have permission to download. Which streams and qualities are available depends on YouTube, your connection and your device.
+Compare your download with the [SHA-256 checksums](https://github.com/xskysharma/1-play/releases/download/v3.0.12/SHA256SUMS.txt). Verify the [detached signature](https://github.com/xskysharma/1-play/releases/download/v3.0.12/SHA256SUMS.txt.sig) using the [public certificate](https://github.com/xskysharma/1-play/releases/download/v3.0.12/1-play-release.pem) and [verification instructions](https://github.com/xskysharma/1-play/releases/tag/v3.0.12). Windows and Linux packages use the signed manifest and have no native code signature. Windows SmartScreen may warn about an unknown publisher. See the [security policy](SECURITY.md) for more information. Only save media you have permission to download. Which streams and qualities are available depends on YouTube, your connection and your device.
 
 ## Credits
 
@@ -92,4 +93,4 @@ Compare your download with the [SHA-256 checksums](https://github.com/xskysharma
 
 1-play is an independent project and is not made, endorsed or supported by YouTube or Google.
 
-[Report an issue](https://github.com/xskysharma/1-play/issues) · [Build instructions](https://github.com/xskysharma/1-play/blob/v3.0.11/BUILD.md)
+[Report an issue](https://github.com/xskysharma/1-play/issues) · [Build instructions](https://github.com/xskysharma/1-play/blob/v3.0.12/BUILD.md)
