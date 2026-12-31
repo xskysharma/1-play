@@ -62,9 +62,7 @@ internal class TvPace {
 fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, width: Dp? = 200.dp, fromHistory: Boolean = false, playlistId: Long? = null, menu: Boolean = true, onReach: () -> Unit = {}, onClick: () -> Unit) {
     val actions = LocalActions.current
     val c = LocalContainer.current
-    val lowMemory = remember(c) {
-        c.context.getSystemService(android.app.ActivityManager::class.java)?.let { it.isLowRamDevice || it.memoryClass in 1..128 } == true
-    }
+    val lowMemory = com.streamtube.app.util.DeviceMemory.isSmall(c.context)
     val rounded = LocalSettings.current.roundedThumbnails
     val corner = if (rounded) 22.dp else 0.dp
     val posterShape = RoundedCornerShape(corner)

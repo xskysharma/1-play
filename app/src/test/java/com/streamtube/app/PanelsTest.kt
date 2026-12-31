@@ -74,10 +74,10 @@ class PanelsTest {
         }
     }
 
-    @Test @Config(qualifiers = PHONE) fun sparePhone() { look("spare_phone", taps = arrayOf("Time to spare")); compose.onNode(androidx.compose.ui.test.hasText("Play 20 min")).assertExists() }
-    @Test @Config(qualifiers = PHONE) fun spareLight() { look("spare_light", "light", taps = arrayOf("Time to spare")) }
-    @Test @Config(qualifiers = TABLET) fun spareTablet() { look("spare_tablet", taps = arrayOf("Time to spare")) }
-    @Test @Config(qualifiers = SIDE) fun spareSideways() { look("spare_side", taps = arrayOf("Time to spare")) }
+    @Test @Config(qualifiers = PHONE) fun sparePhone() { look("spare_phone", taps = arrayOf("Home menu", "Time to spare")); compose.onNode(androidx.compose.ui.test.hasText("Play 20 min")).assertExists() }
+    @Test @Config(qualifiers = PHONE) fun spareLight() { look("spare_light", "light", taps = arrayOf("Home menu", "Time to spare")) }
+    @Test @Config(qualifiers = TABLET) fun spareTablet() { look("spare_tablet", taps = arrayOf("Home menu", "Time to spare")) }
+    @Test @Config(qualifiers = SIDE) fun spareSideways() { look("spare_side", taps = arrayOf("Home menu", "Time to spare")) }
     @Test @Config(qualifiers = PHONE) fun choicePhone() { look("choice_phone", taps = arrayOf("Settings", "General", "Theme")) }
     @Test @Config(qualifiers = PHONE) fun choiceGlass() { look("choice_glass", glass = true, taps = arrayOf("Settings", "General", "Theme")) }
     @Test @Config(qualifiers = PHONE) fun dialogPhone() { look("dialog_phone", taps = arrayOf("You", "New")) }

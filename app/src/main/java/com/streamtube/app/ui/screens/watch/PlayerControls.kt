@@ -134,17 +134,38 @@ internal fun PlayingResolution(
     modifier: Modifier = Modifier,
     television: Boolean = false,
     automatic: Boolean = false,
+    /** Opens the list of qualities. The label is then a button, which is there from the start. */
+    onPick: (() -> Unit)? = null,
 ) {
-    if (hidden || quality <= 0 || dimensions.isNullOrBlank()) return
-    val label = when (quality) {
-        4320 -> "8K"
-        2160 -> "4K"
+    val known = quality > 0 && !dimensions.isNullOrBlank()
+    if (hidden || (!known && onPick == null)) return
+    val label = when {
+        !known -> "Quality"
+        quality == 4320 -> "8K"
+        quality == 2160 -> "4K"
         else -> "${quality}p"
     }
-    val detail = if (television) dimensions.replace(" x ", " × ") else null
+    val detail = if (television) dimensions?.replace(" x ", " × ") else null
     val mode = if (automatic) "Auto" else null
     val description = remember(label, dimensions, mode) {
-        listOfNotNull("Playing $label", dimensions, mode).joinToString(", ")
+        if (!known) "Video quality" else listOfNotNull("Playing $label", dimensions, mode).joinToString(", ")
+    }
+    if (onPick != null) {
+        // Drawn small over the picture, but as tall to the finger as every other button there.
+        Box(
+            modifier.height(48.dp).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Change quality", onClick = onPick)
+                .semantics(mergeDescendants = true) { contentDescription = description },
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                Modifier.videoGlass(CircleShape, writing = true).height(32.dp).padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false)
+                if (mode != null && known) Text(mode, color = Color.White.copy(alpha = 0.82f), fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
+            }
+        }
+        return
     }
     Row(
         modifier.videoGlass(CircleShape, writing = true)
@@ -201,6 +222,7 @@ fun PlayerControls(
     onPanel: (WatchPanel?) -> Unit = {},
     onStop: () -> Unit = {},
     onOpenSpeed: () -> Unit = onOpenSettings,
+    onOpenQuality: () -> Unit = onOpenSettings,
 ) {
     if (com.streamtube.app.ui.LocalTelevision.current) {
         if (fullscreen) androidx.compose.runtime.CompositionLocalProvider(com.streamtube.app.ui.screens.tv.LocalOverVideo provides true) {
@@ -500,12 +522,14 @@ fun PlayerControls(
                 // On compact screens a chapter can take the whole gap between the controls.
                 val showPip = onPip != null && settings.shows(PlayerShortcut.Pip)
                 val showSpeed = !live && controlWidth >= (if (showPip) 220.dp else 180.dp) && settings.shows(PlayerShortcut.Speed)
-                val toolsWidth = controlWidth - if (showSpeed) 48.dp else 0.dp
-                val showQuality = settings.shows(PlayerShortcut.Quality)
-                val separateBadge = !fullscreen && low && (behind || chapter != null) && controlWidth < 430.dp
-                if (showQuality && separateBadge && this@BoxWithConstraints.maxHeight >= 192.dp && base.fontScale <= 1.5f) {
-                    PlayingResolution(state.playingQuality, state.renderedSize, state.audioOnly || state.error != null,
-                        modifier = Modifier.align(Alignment.TopEnd).padding(top = 50.dp, end = 10.dp))
+                val showQuality = settings.shows(PlayerShortcut.Quality) && !state.audioOnly && state.error == null && controlWidth >= 240.dp
+                val separateBadge = !fullscreen && low && (behind || chapter != null || base.fontScale > 1.5f) && controlWidth < 430.dp
+                val besideTools = showQuality && !separateBadge
+                val toolsWidth = controlWidth - (if (showSpeed) 48.dp else 0.dp) - (if (besideTools && !fullscreen) 58.dp else 0.dp)
+                val auto = state.selectedQuality == 0
+                if (showQuality && separateBadge && this@BoxWithConstraints.maxHeight >= 192.dp) {
+                    PlayingResolution(state.playingQuality, state.renderedSize, false,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(top = 46.dp, end = 8.dp), onPick = { interaction++; onOpenQuality() })
                 }
                 // Top row: back, the title in fullscreen, and one capsule with autoplay, captions and settings.
                 Row(
@@ -527,9 +551,9 @@ fun PlayerControls(
                         else if (low && chapter != null && controlWidth >= 330.dp) ChapterChip(chapter.title) { onOpenChapters() }
                     }
                     // Keep touch targets and the chapter shortcut intact on narrow screens.
-                    if (showQuality && !separateBadge && toolsWidth >= (if (fullscreen) 610.dp else 330.dp) && base.fontScale <= 1.5f) {
-                        PlayingResolution(state.playingQuality, state.renderedSize, state.audioOnly || state.error != null,
-                            modifier = Modifier.padding(end = 6.dp))
+                    if (besideTools) {
+                        PlayingResolution(state.playingQuality, state.renderedSize, false, modifier = Modifier.padding(end = 6.dp),
+                            automatic = auto && fullscreen && controlWidth >= 610.dp, onPick = { interaction++; onOpenQuality() })
                     }
                     GlassStrip {
                         for (shortcut in settings.orderedTopShortcuts()) {
@@ -548,7 +572,7 @@ fun PlayerControls(
                                     uiScope.launch { container.settings.set(com.streamtube.app.data.prefs.K.autoplayNext, on) }
                                     appActions.toast(if (on) "Autoplay is on" else "Autoplay is off")
                                 }
-                                PlayerShortcut.Captions -> if (toolsWidth >= 270.dp) GlassButton(
+                                PlayerShortcut.Captions -> if (toolsWidth >= 236.dp) GlassButton(
                                     if (state.selectedCaption != null) Icons.Filled.ClosedCaption else Icons.Outlined.ClosedCaptionOff, "Captions", if (fullscreen) 42.dp else 38.dp, glass = false, bead = 34.dp,
                                     tint = Color.White.copy(alpha = if (state.captions.isEmpty()) 0.4f else 1f),
                                 ) {

@@ -215,7 +215,12 @@ pub(crate) fn parse_tile(t: &Value) -> Option<VideoItem> {
     let mut overlays = Vec::new();
     find_all(t, "thumbnailOverlayTimeStatusRenderer", &mut overlays);
     let badge = overlays.first().and_then(|o| o.get("text")).map(text);
-    let is_live = overlays.iter().any(|o| o.get("style").and_then(Value::as_str) == Some("LIVE"));
+    let mut line_items = Vec::new();
+    find_all(meta, "lineItemRenderer", &mut line_items);
+    let is_upcoming = overlays.iter().any(|o| o.get("style").and_then(Value::as_str) == Some("UPCOMING"));
+    let is_live = !is_upcoming
+        && (overlays.iter().any(|o| marks_live(o))
+            || line_items.iter().any(|r| r.get("badge").is_some_and(marks_live) || watching(r.get("text").map(text).as_deref())));
     let mut parts: Vec<String> = Vec::new();
     let mut channel_id = None;
     for line in meta.get("lines").and_then(Value::as_array).into_iter().flatten() {
@@ -346,10 +351,13 @@ fn parse_video_renderer(r: &Value) -> Option<VideoItem> {
         duration_text = ov.first().and_then(|o| opt_text(o.get("text")));
     }
     let badges = r.get("badges").map(|b| b.to_string()).unwrap_or_default();
-    let is_live = badges.contains("LIVE_NOW")
-        || badges.contains("\"LIVE\"")
-        || duration_text.as_deref().map(|d| d.eq_ignore_ascii_case("live")).unwrap_or(false);
     let is_upcoming = r.get("upcomingEventData").is_some();
+    let is_live = !is_upcoming
+        && (badges.contains("LIVE_NOW")
+            || badges.contains("\"LIVE\"")
+            || r.get("thumbnailOverlays").is_some_and(marks_live)
+            || duration_text.as_deref().is_some_and(|d| d.eq_ignore_ascii_case("live"))
+            || watching(opt_text(r.get("viewCountText")).as_deref()));
     let duration_secs = if is_live { None } else {
         duration_text.as_deref().and_then(parse_duration).filter(|n| *n > 0)
             .or_else(|| metadata_seconds(r))
@@ -449,6 +457,29 @@ fn is_count_text(low: &str) -> bool {
         "visning", "просмотр", "перегляд", "vizion", "wyświetl",
     ];
     low.starts_with(|c: char| c.is_ascii_digit()) && WORDS.iter().any(|w| low.contains(w))
+}
+
+/// Whether `parts` (an item's badges and thumbnail overlays) carry YouTube's own live mark. The mark is
+/// the same in every language, the word on the badge is not. Never pass a channel's picture: its live
+/// ring says that the channel is on air, which its older videos are not.
+fn marks_live(parts: &Value) -> bool {
+    const MARKS: [&str; 6] = [
+        "LIVE", "LIVE_NOW", "BADGE_STYLE_TYPE_LIVE_NOW", "BADGE_STYLE_TYPE_LIVE_NOW_ALTERNATE",
+        "THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE", "THUMBNAIL_BADGE_STYLE_LIVE",
+    ];
+    ["style", "badgeStyle", "iconType", "imageName"].iter().any(|key| {
+        let mut found = Vec::new();
+        find_all(parts, key, &mut found);
+        found.iter().filter_map(|v| v.as_str()).any(|v| MARKS.contains(&v.to_uppercase().as_str()))
+    })
+}
+
+/// "1,234 watching": only a stream that is on air counts who is there now.
+fn watching(text: Option<&str>) -> bool {
+    text.is_some_and(|t| {
+        let low = t.to_lowercase();
+        low.contains("watching") && !low.contains("waiting")
+    })
 }
 
 fn parse_lockup(l: &Value) -> Option<Item> {
@@ -556,8 +587,12 @@ fn parse_lockup(l: &Value) -> Option<Item> {
     match ctype {
         "LOCKUP_CONTENT_TYPE_VIDEO" | "LOCKUP_CONTENT_TYPE_MUSIC" | "LOCKUP_CONTENT_TYPE_SHORT" => {
             let is_short = ctype == "LOCKUP_CONTENT_TYPE_SHORT";
-            let is_live = badge_texts.iter().any(|b| b.eq_ignore_ascii_case("live"));
             let is_upcoming = badge_texts.iter().any(|b| b.eq_ignore_ascii_case("upcoming"));
+            // the overlays and badges only: a ring on the channel's picture says nothing of this video
+            let is_live = !is_upcoming
+                && (badge_texts.iter().any(|b| b.eq_ignore_ascii_case("live"))
+                    || thumb_vm.is_some_and(|t| ["overlays", "badges"].iter().any(|k| t.get(k).is_some_and(marks_live)))
+                    || watching(views.as_deref()));
             let duration_text = badge_texts.iter().find(|b| parse_duration(b).is_some()).cloned();
             let published = published.or_else(|| others.iter().find(|o| parse_relative_time(o).is_some()).cloned());
             let views = views.or_else(|| {
@@ -955,7 +990,9 @@ pub fn parse_youtube_url(input: &str) -> Option<ResolvedUrl> {
     }
     if let Some(rest) = s.split("/channel/").nth(1) {
         let id: String = rest.chars().take_while(|c| *c != '/' && *c != '?' && *c != '#').collect();
-        if id.starts_with("UC") && is_browse_id(&id) {
+        // "/channel/UC…/live" stands for the stream that is on now: YouTube is asked which
+        let live = rest[id.len()..].split(['?', '#']).next().is_some_and(|tail| tail.trim_end_matches('/') == "/live");
+        if !live && id.starts_with("UC") && is_browse_id(&id) {
             return Some(ResolvedUrl::Channel(id));
         }
     }
@@ -1456,16 +1493,7 @@ pub fn watch_next(video_id: &str, playlist_id: Option<&str>) -> Result<WatchInfo
             w.comments_sort = (tok(0), tok(1));
         }
     }
-    if let Some(lc) = find(&r, "liveChatRenderer").filter(|lc| !lc.get("isReplay").and_then(Value::as_bool).unwrap_or(false)) {
-        // Only the main token works on its own; "Top chat" and "Live chat" differ
-        // by one flag inside it (field 1 = 4 for top, 1 for everything).
-        let first = lc.pointer("/continuations/0/reloadContinuationData/continuation").and_then(Value::as_str).map(str::to_string);
-        let top = first.clone();
-        let all = first.map(|t| t.replacen("ggEMCAQY", "ggEMCAEY", 1));
-        if let (Some(t), Some(a)) = (top, all) {
-            w.live_chat = Some((t, a));
-        }
-    }
+    w.live_chat = chat_tokens_of(&r);
     if let Some(cnt) = find(&results, "commentsEntryPointHeaderRenderer") {
         w.comment_count_text = opt_text(cnt.get("commentCount"));
     }
@@ -2210,8 +2238,10 @@ fn chat_text(msg: Option<&Value>) -> String {
 fn chat_message(item: &Value) -> Option<ChatMessage> {
     let (r, paid) = if let Some(r) = item.get("liveChatTextMessageRenderer") {
         (r, None)
-    } else if let Some(r) = item.get("liveChatPaidMessageRenderer") {
+    } else if let Some(r) = item.get("liveChatPaidMessageRenderer").or_else(|| item.get("liveChatPaidStickerRenderer")) {
         (r, opt_text(r.get("purchaseAmountText")))
+    } else if let Some(r) = item.get("liveChatMembershipItemRenderer") {
+        (r, None)
     } else {
         return None;
     };
@@ -2227,11 +2257,20 @@ fn chat_message(item: &Value) -> Option<ChatMessage> {
             _ => {}
         }
     }
+    let words = if item.get("liveChatMembershipItemRenderer").is_some() {
+        role = if role == ChatRole::Viewer { ChatRole::Member } else { role };
+        ["headerPrimaryText", "headerSubtext", "message"].iter().map(|k| chat_text(r.get(k))).filter(|t| !t.trim().is_empty()).collect::<Vec<_>>().join(" · ")
+    } else if let Some(label) = r.pointer("/sticker/accessibility/accessibilityData/label").and_then(Value::as_str) {
+        label.to_string()
+    } else {
+        chat_text(r.get("message"))
+    };
     Some(ChatMessage {
+        author_id: r.get("authorExternalChannelId").and_then(Value::as_str).map(str::to_string),
         id: r.get("id").and_then(Value::as_str).unwrap_or_default().to_string(),
         author: opt_text(r.get("authorName")).unwrap_or_default(),
         author_photo: r.get("authorPhoto").and_then(best_thumb),
-        text: chat_text(r.get("message")),
+        text: words,
         role,
         verified,
         paid,
@@ -2240,17 +2279,58 @@ fn chat_message(item: &Value) -> Option<ChatMessage> {
 
 /// One poll of a live chat. Reading needs no account.
 pub fn live_chat(token: &str) -> Result<ChatBatch> {
-    let r = call("live_chat/get_live_chat", json!({ "continuation": token }))?;
+    chat_batch(&call("live_chat/get_live_chat", json!({ "continuation": token }))?)
+}
+
+/// The tokens of a stream's chat, asked for anew: top messages and all of them. None: it has no chat (any more).
+pub fn chat_tokens(video_id: &str) -> Result<Option<(String, String)>> {
+    let r = call("next", json!({ "videoId": video_id, "contentCheckOk": true, "racyCheckOk": true }))?;
+    Ok(chat_tokens_of(&r))
+}
+
+/// Where a chat goes on. YouTube names it by how it wants to be asked, and may list more than one.
+fn chat_next(chat: &Value) -> Option<&Value> {
+    let all: Vec<(&String, &Value)> = chat.get("continuations").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_object).flatten().collect();
+    let usable = |v: &Value| v.get("continuation").and_then(Value::as_str).is_some();
+    ["invalidationContinuationData", "timedContinuationData", "reloadContinuationData"]
+        .iter()
+        .find_map(|kind| all.iter().find(|(k, v)| k == kind && usable(v)))
+        .or_else(|| all.iter().find(|(k, v)| !k.contains("Replay") && usable(v)))
+        .map(|(_, v)| *v)
+}
+
+fn chat_tokens_of(r: &Value) -> Option<(String, String)> {
+    let chat = find(r, "liveChatRenderer").filter(|c| !c.get("isReplay").and_then(Value::as_bool).unwrap_or(false))?;
+    // Only the main token works on its own; "Top chat" and "Live chat" differ
+    // by one flag inside it (field 1 = 4 for top, 1 for everything).
+    let first = chat_next(chat)?.get("continuation")?.as_str()?.to_string();
+    let all = first.replacen("ggEMCAQY", "ggEMCAEY", 1);
+    Some((first, all))
+}
+
+fn chat_batch(r: &Value) -> Result<ChatBatch> {
     let c = r.pointer("/continuationContents/liveChatContinuation").ok_or_else(|| anyhow!("chat has ended"))?;
     let mut batch = ChatBatch { timeout_ms: 5000, ..Default::default() };
     for a in c.get("actions").and_then(Value::as_array).into_iter().flatten() {
-        if let Some(m) = a.pointer("/addChatItemAction/item").and_then(chat_message) {
-            batch.messages.push(m);
+        for new in ["/addChatItemAction/item", "/replaceChatItemAction/replacementItem"] {
+            batch.messages.extend(a.pointer(new).and_then(chat_message));
+        }
+        // what moderators took away meanwhile: single messages, and everything by one author
+        for gone in ["/markChatItemAsDeletedAction/targetItemId", "/removeChatItemAction/targetItemId"] {
+            batch.removed.extend(a.pointer(gone).and_then(Value::as_str).map(str::to_string));
+        }
+        for gone in ["/markChatItemsByAuthorAsDeletedAction/externalChannelId", "/removeChatItemByAuthorAction/externalChannelId"] {
+            batch.removed_authors.extend(a.pointer(gone).and_then(Value::as_str).map(str::to_string));
         }
     }
-    if let Some(next) = c.pointer("/continuations/0").and_then(Value::as_object).and_then(|o| o.values().next()) {
+    let mut messages = std::mem::take(&mut batch.messages);
+    messages.retain(|m| !batch.takes_away(m));
+    batch.messages = messages;
+    if let Some(next) = chat_next(c) {
         batch.next = next.get("continuation").and_then(Value::as_str).map(str::to_string);
-        batch.timeout_ms = next.get("timeoutMs").and_then(Value::as_u64).unwrap_or(5000);
+        // youtube.com is pushed new messages and asks for the rest only now and then. Asking is all there is
+        // here, so the long waits meant for it would show every message up to a quarter of a minute late.
+        batch.timeout_ms = next.get("timeoutMs").and_then(Value::as_u64).unwrap_or(3000).clamp(1000, 4000);
     }
     Ok(batch)
 }
@@ -2479,3 +2559,39 @@ mod channel_tab_tests {
     }
 }
 
+#[cfg(test)]
+mod live_tests {
+    use super::*;
+
+    fn lockup(badge: Value) -> Value {
+        json!({
+            "contentId": "abcdefghijk", "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+            "contentImage": { "thumbnailViewModel": { "overlays": [{ "thumbnailOverlayBadgeViewModel": { "thumbnailBadges": [{ "thumbnailBadgeViewModel": badge }] } }] } },
+            "metadata": { "lockupMetadataViewModel": { "title": { "content": "T" } } }
+        })
+    }
+
+    #[test]
+    fn a_stream_is_live_in_every_language() {
+        for word in ["LIVE", "CANLI", "लाइव", "ライブ", "EN DIRECT"] {
+            let Some(Item::Video(v)) = parse_lockup(&lockup(json!({ "text": word, "badgeStyle": "THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE" }))) else { panic!() };
+            assert!(v.is_live && v.duration_secs.is_none(), "{word}");
+        }
+        let Some(Item::Video(v)) = parse_lockup(&lockup(json!({ "text": "12:34", "badgeStyle": "THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT" }))) else { panic!() };
+        assert!(!v.is_live);
+    }
+
+    #[test]
+    fn chat_follows_the_right_continuation_and_the_moderators() {
+        let text = |id: &str, who: &str| json!({ "addChatItemAction": { "item": { "liveChatTextMessageRenderer": { "id": id, "authorExternalChannelId": who, "message": { "runs": [{ "text": "hi" }] } } } } });
+        let b = chat_batch(&json!({ "continuationContents": { "liveChatContinuation": {
+            "continuations": [{ "liveChatReplayContinuationData": { "continuation": "no" } }, { "invalidationContinuationData": { "continuation": "yes", "timeoutMs": 10000 } }],
+            "actions": [text("1", "a"), text("2", "b"), text("3", "c"),
+                { "markChatItemAsDeletedAction": { "targetItemId": "1" } }, { "markChatItemsByAuthorAsDeletedAction": { "externalChannelId": "b" } }]
+        } } })).unwrap();
+        assert_eq!(b.next.as_deref(), Some("yes"));
+        assert_eq!(b.timeout_ms, 4000);
+        assert_eq!(b.messages.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["3"]);
+        assert!(chat_batch(&json!({})).is_err());
+    }
+}

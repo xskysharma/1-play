@@ -243,6 +243,10 @@ pub struct Player {
     picked_quality: bool,
     /// The quality before it was lowered for one video, which the next one starts with again.
     lowered_from: Option<u32>,
+    /// ... and only because it was sped up
+    lowered_for_speed: bool,
+    /// the speed the pictures were last counted at
+    watched_rate: f64,
     /// The default quality this player last took over from the settings.
     default_quality: u32,
     /// times a live stream reached its end and was joined again (#264)
@@ -507,6 +511,8 @@ impl Player {
             smooth: Default::default(),
             picked_quality: false,
             lowered_from: None,
+            lowered_for_speed: false,
+            watched_rate: 1.0,
             default_quality: s.default_quality,
             live_rejoins: 0,
             streams_fetched_at: None,
@@ -1082,7 +1088,7 @@ impl Player {
         self.catching_up = Some(self.speed);
         self.speed = self.speed.max(CATCH_UP_SPEED);
         if let Some(m) = &self.mpv {
-            m.set_f64("speed", self.speed);
+            Self::apply_rate(m, self.speed);
         }
     }
 
@@ -1090,7 +1096,7 @@ impl Player {
         let Some(before) = self.catching_up.take() else { return };
         self.speed = before;
         if let Some(m) = &self.mpv {
-            m.set_f64("speed", before);
+            Self::apply_rate(m, before);
         }
     }
 
@@ -2041,6 +2047,7 @@ impl Player {
             return;
         };
         let was_paused = self.paused;
+        mpv.set("framedrop", if self.speed > 1.0 { "decoder+vo" } else { "vo" });
         let mut opts = vec![format!("speed={}", self.speed)];
         if self.recovering_picture {
             opts.push("hwdec=no".into());
@@ -2294,6 +2301,7 @@ impl Player {
         }
         self.picked_quality = q > 0;
         self.lowered_from = None;
+        self.lowered_for_speed = false;
         self.quality = q;
         let t = self.time;
         self.load_current(Some(t), true, cx);
@@ -2305,6 +2313,7 @@ impl Player {
         let picked = store::kv_get(PICKED).and_then(|q| q.parse().ok());
         (self.quality, self.picked_quality) = next_quality(self.quality, self.lowered_from.take(), self.default_quality, &s, picked);
         self.default_quality = s.default_quality;
+        self.lowered_for_speed = false;
     }
 
     /// The height asked for when the video doesn't have it, and what plays instead.
@@ -2356,24 +2365,69 @@ impl Player {
     /// Counts the pictures left out, and steps down when that goes on.
     fn keep_smooth(&mut self, cx: &mut Context<Self>) {
         let now = Instant::now();
-        // faster than normal, mpv leaves pictures out on purpose
-        if self.paused || self.seeking || self.buffering || self.loading || self.speed > 1.0 || !self.video_visible() {
+        if self.paused || self.seeking || self.buffering || self.loading || self.window_hidden || !self.video_visible() {
             self.smooth.rest();
             return;
+        }
+        let rate = self.rate();
+        if rate != self.watched_rate {
+            self.watched_rate = rate;
+            self.smooth.rest();
+        }
+        // Lowered only for the speed: back at normal speed the video gets its quality back.
+        if rate <= 1.0 && self.lowered_for_speed {
+            self.lowered_for_speed = false;
+            if let Some(q) = self.lowered_from.take() {
+                self.quality = q;
+                let t = self.time;
+                self.load_current(Some(t), true, cx);
+                return;
+            }
         }
         if !self.smooth.due(now) {
             return;
         }
         let Some(m) = &self.mpv else { return };
+        if rate > 1.0 {
+            // mpv leaves pictures out on purpose here, so what reaches the screen is counted
+            let shown = m.presented_frames() as f64;
+            if self.smooth.thin(shown, super::smooth::due_rate(self.fps, rate), now) {
+                let whole = self.lowered_from.is_none();
+                self.step_down("this computer", cx);
+                self.lowered_for_speed |= whole && self.lowered_from.is_some();
+            }
+            return;
+        }
         let dropped = m.last_f64("frame-drop-count").unwrap_or(0.0) + m.last_f64("decoder-frame-drop-count").unwrap_or(0.0);
         if self.smooth.dropped(dropped, self.fps, now) {
             self.step_down("this computer", cx);
         }
     }
 
+    /// The speed it really plays at, a held-down 2x and catching up included.
+    fn rate(&self) -> f64 {
+        if let Some(base) = self.boost {
+            (base * 2.0).clamp(2.0, 4.0)
+        } else {
+            // catching up sets this too
+            self.speed
+        }
+    }
+
+    /// Tells mpv the speed. Sped up, the decoder may skip pictures nobody would see: without that a
+    /// 60 fps video asks for 120 whole pictures a second, and the sound runs away from the picture.
+    fn apply_rate(m: &Mpv, speed: f64) {
+        m.set("framedrop", if speed > 1.0 { "decoder+vo" } else { "vo" });
+        m.set_f64("speed", speed);
+    }
+
     /// Takes the next lower quality for this video alone, and says so.
     fn step_down(&mut self, why: &str, cx: &mut Context<Self>) {
-        if !store::settings_snapshot().keep_smooth || self.picked_quality || self.audio_only {
+        let s = store::settings_snapshot();
+        // A quality somebody chose stays, whether in the player or as their own default in the settings.
+        // Only a raised speed may lower the default, and only until the speed is normal again.
+        let chosen = self.picked_quality || super::smooth::default_stays(s.default_quality, store::Settings::default().default_quality, self.rate());
+        if !s.keep_smooth || chosen || self.audio_only {
             return;
         }
         let Some(q) = super::smooth::lower(&self.available_qualities(), self.current_height()) else { return };
@@ -2797,14 +2851,14 @@ impl Player {
             self.set_paused(false, cx);
         }
         if let Some(m) = &self.mpv {
-            m.set_f64("speed", (self.speed * 2.0).clamp(2.0, 4.0));
+            Self::apply_rate(m, (self.speed * 2.0).clamp(2.0, 4.0));
         }
     }
 
     pub fn end_boost(&mut self) {
         if let Some(prev) = self.boost.take() {
             if let Some(m) = &self.mpv {
-                m.set_f64("speed", prev);
+                Self::apply_rate(m, prev);
             }
         }
     }
@@ -2822,7 +2876,7 @@ impl Player {
         self.catching_up = None;
         self.speed = s;
         if let Some(m) = &self.mpv {
-            m.set_f64("speed", s);
+            Self::apply_rate(m, s);
         }
     }
 

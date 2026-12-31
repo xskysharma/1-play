@@ -234,14 +234,14 @@ impl Pal {
         self
     }
 
-    /// The accent's gradient, for what is chosen, switched on or under way.
+    /// The accent, for what is chosen, switched on or under way: one flat colour.
     pub fn sheen(&self) -> Background {
-        linear_gradient(100., linear_color_stop(self.fill, 0.), linear_color_stop(self.fill2, 1.))
+        self.fill.into()
     }
 
-    /// The same gradient as a light wash behind text in the page's own colour.
+    /// The accent as one light, flat tint behind text in the page's own colour.
     pub fn wash(&self, strength: f32) -> Background {
-        linear_gradient(100., linear_color_stop(self.accent.opacity(strength), 0.), linear_color_stop(self.accent2.opacity(strength * 0.35), 1.))
+        self.accent.opacity(strength * 0.7).into()
     }
 
     pub fn new(dark: bool, accent: u32) -> Self {
@@ -396,26 +396,18 @@ pub fn icon(name: &str) -> Svg {
     svg().path(SharedString::from(format!("icons/{name}.svg"))).flex_none().size_5()
 }
 
-/// One of the stitched icons, which look like the logo.
-pub fn woven(name: &str, size: impl Into<Length> + Clone) -> Img {
-    img(SharedString::from(format!("woven/{name}.webp"))).size(size).flex_none()
-}
-
-/// The stitched icon that means the same as a line icon, where there is one.
-fn woven_for(icon: &str) -> Option<&'static str> {
+/// The colour of the flat tile that an empty page shows its icon on, the same as on the phone.
+fn tile_for(icon: &str) -> Option<u32> {
     Some(match icon {
-        "download" => "downloads",
-        "history" => "history",
-        "tv" => "subscriptions",
-        "clock" => "later",
-        "bookmark" => "favorites",
-        "list-video" | "list-music" => "playlists",
-        "circle-alert" | "wifi-off" => "offline",
-        "search" => "search",
-        "zap" => "shorts",
-        "music" => "music",
-        "radio" => "live",
-        "bell" => "bells",
+        "download" => 0x1f8a5b,
+        "history" => 0x3b77d8,
+        "tv" => 0xd63a5e,
+        "clock" => 0x16808c,
+        "bookmark" | "bell" => 0xc2571a,
+        "list-video" | "list-music" => 0x6a5bd8,
+        "circle-alert" | "wifi-off" | "search" => 0x5b6475,
+        "zap" | "radio" => 0xe5304b,
+        "music" => 0xb6409a,
         _ => return None,
     })
 }
@@ -698,8 +690,11 @@ pub fn empty_state(icon_name: &str, title: &str, subtitle: &str, cx: &App) -> Di
         .gap_3()
         .py_20()
         .w_full()
-        .map(|d| match woven_for(icon_name) {
-            Some(name) => d.child(woven(name, px(84.))),
+        .map(|d| match tile_for(icon_name) {
+            Some(tile) => d.child(
+                div().flex().items_center().justify_center().flex_none().size(px(84.)).rounded(px(24.)).bg(rgb(tile))
+                    .child(icon(icon_name).size(px(42.)).text_color(gpui::white())),
+            ),
             None => d.child(icon(icon_name).size_16().text_color(p.text3)),
         })
         .child(div().text_xl().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(crate::i18n::t(title).to_string()))
@@ -833,6 +828,23 @@ pub fn wordmark(cx: &App) -> Div {
         .font_weight(FontWeight::BOLD)
         .text_color(rgb(if p.dark { 0xffffff } else { 0x0b0b11 }))
         .child("1-play")
+}
+
+/// "Premium" beside the app's name in the header: a small outlined tag.
+pub fn premium_mark(cx: &App) -> Div {
+    let p = pal(cx);
+    div()
+        .flex_none()
+        .px(px(7.))
+        .py(px(1.))
+        .rounded(px(6.))
+        .border_1()
+        .border_color(p.text.opacity(0.24))
+        .text_size(px(11.))
+        .line_height(px(15.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(p.text)
+        .child("Premium")
 }
 
 /// "Premium" on rose glass, beneath the app's name.

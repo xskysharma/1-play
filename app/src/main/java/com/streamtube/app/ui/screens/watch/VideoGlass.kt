@@ -30,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -38,8 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.streamtube.app.ui.components.pressScale
 
-private val Rim = Brush.verticalGradient(listOf(Color(0x65FFFFFF), Color(0x19FFFFFF), Color(0x39FFFFFF)))
-private val Sheen = Brush.verticalGradient(listOf(Color(0x16FFFFFF), Color(0x03FFFFFF), Color(0x08000000)))
+private val Rim = Color(0x2EFFFFFF)
 
 /** The dark of the glass: enough for white icons, or for writing, over a white picture. See GlassTest. */
 internal fun videoTint(look: String, writing: Boolean) = when (look) { "clear" -> if (writing) 0.63f else 0.51f; "solid" -> 0.76f; else -> if (writing) 0.66f else 0.56f }
@@ -50,7 +48,7 @@ internal val VideoGlassBase = Color(0xFF0B0D12)
 internal fun Modifier.videoGlass(shape: Shape, writing: Boolean = false): Modifier {
     val look = com.streamtube.app.ui.LocalSettings.current.glassLook
     val body = remember(look, writing) { VideoGlassBase.copy(alpha = videoTint(look, writing)) }
-    return clip(shape).background(body).background(Sheen).border(0.7.dp, Rim, shape)
+    return clip(shape).background(body).border(0.7.dp, Rim, shape)
 }
 
 /** A round control of clear glass. Without [glass] only the icon shows, for those that share one pane. */

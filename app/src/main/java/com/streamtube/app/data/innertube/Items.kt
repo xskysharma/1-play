@@ -38,6 +38,25 @@ internal object Items {
 
     fun channelUrl(id: String) = "https://www.youtube.com/channel/$id"
 
+    private val LIVE_MARKS = setOf(
+        "LIVE", "LIVE_NOW", "BADGE_STYLE_TYPE_LIVE_NOW", "BADGE_STYLE_TYPE_LIVE_NOW_ALTERNATE",
+        "THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE", "THUMBNAIL_BADGE_STYLE_LIVE",
+    )
+
+    /**
+     * Whether [parts] (an item's badges and thumbnail overlays) carry YouTube's own live mark. The mark is the same
+     * in every language, the word on the badge is not. Never pass a channel's picture: its live ring says that
+     * the channel is on air, which its older videos are not.
+     */
+    internal fun marksLive(vararg parts: JsonElement?): Boolean = parts.any { p ->
+        p != null && (listOf("style", "badgeStyle", "iconType", "imageName").any { key ->
+            J.findAll(p, key).any { J.str(it)?.uppercase() in LIVE_MARKS }
+        })
+    }
+
+    /** "1,234 watching": only a stream that is on air counts who is there now. */
+    internal fun watching(text: String?): Boolean = text != null && text.lowercase().let { "watching" in it && "waiting" !in it }
+
     fun collect(v: JsonElement?): ItemPage {
         val out = ArrayList<ContentItem>()
         var cont: String? = null
@@ -94,8 +113,12 @@ internal object Items {
         val overlays = J.findAll(r, "thumbnailOverlayTimeStatusRenderer")
         val duration = J.optText(r["lengthText"])
         val badges = r["badges"]?.toString().orEmpty()
-        val live = badges.contains("LIVE_NOW") || badges.contains("\"LIVE\"") || duration.equals("live", true)
-            || overlays.any { J.str(it["style"]) == "LIVE" || J.optText(it["text"]).equals("live", true) }
+        val upcoming = r["upcomingEventData"] != null || overlays.any { J.str(it["style"]) == "UPCOMING" }
+        // A stream counts its viewers in parts ("1,234" + " watching") in every language, and has no length.
+        val counting = r["lengthText"] == null && J.arr(r["viewCountText"]["runs"]).size > 1 && J.optText(r["publishedTimeText"]) == null
+        val live = !upcoming && (marksLive(r["badges"], r["thumbnailOverlays"]) || duration.equals("live", true)
+            || overlays.any { J.optText(it["text"]).equals("live", true) }
+            || watching(J.optText(r["viewCountText"])) || watching(J.optText(r["shortViewCountText"])) || counting)
         val seconds = if (live) 0L else J.parseDuration(duration)?.takeIf { it > 0 }
             ?: durationSeconds(r)
             ?: overlays.firstNotNullOfOrNull { J.parseDuration(J.optText(it["text"]))?.takeIf { n -> n > 0 } }
@@ -112,7 +135,7 @@ internal object Items {
             thumbnail = J.bestThumb(r["thumbnail"]) ?: VideoItem.thumbnailFor(id),
             durationSec = seconds, viewCount = J.parseCount(views),
             uploadedText = published, uploadedAt = J.parseRelativeTime(published),
-            isLive = live, isUpcoming = r["upcomingEventData"] != null,
+            isLive = live, isUpcoming = upcoming,
             isShort = J.at(r, "/navigationEndpoint/reelWatchEndpoint") != null,
             verified = badges.contains("VERIFIED"),
         )
@@ -149,7 +172,9 @@ internal object Items {
         val images = J.at(t, "/header/tileHeaderRenderer/thumbnail")
         val overlays = J.findAll(t, "thumbnailOverlayTimeStatusRenderer")
         val badge = overlays.firstNotNullOfOrNull { J.parseDuration(J.text(it["text"]))?.takeIf { n -> n > 0 } }
-        val live = overlays.any { J.str(it["style"]) == "LIVE" }
+        val upcoming = overlays.any { J.str(it["style"]) == "UPCOMING" }
+        val live = !upcoming && (overlays.any { marksLive(it) } || marksLive(J.at(t, "/header/tileHeaderRenderer/thumbnailOverlays")) ||
+            J.findAll(meta, "lineItemRenderer").any { marksLive(it["badge"]) || watching(J.optText(it["text"])) })
         QualityBadges.note(id, J.findAll(meta, "metadataBadgeRenderer").map { J.str(it["label"]) })
         val parts = ArrayList<String>()
         var channelId: String? = null
@@ -169,7 +194,7 @@ internal object Items {
             id = id, title = oneLine(J.text(meta["title"])), channelName = channel,
             channelUrl = channelId?.let(::channelUrl).orEmpty(),
             thumbnail = J.bestThumb(images) ?: VideoItem.thumbnailFor(id), durationSec = dur ?: 0,
-            viewCount = J.parseCount(views), uploadedText = published, uploadedAt = J.parseRelativeTime(published), isLive = live,
+            viewCount = J.parseCount(views), uploadedText = published, uploadedAt = J.parseRelativeTime(published), isLive = live, isUpcoming = upcoming,
         )
     }
 
@@ -209,7 +234,12 @@ internal object Items {
             ?: J.findAll(meta["image"], "avatarViewModel").firstNotNullOfOrNull { J.smallThumb(it["image"]) }
         return when (type) {
             "LOCKUP_CONTENT_TYPE_VIDEO", "LOCKUP_CONTENT_TYPE_MUSIC", "LOCKUP_CONTENT_TYPE_SHORT" -> {
-                val live = badges.any { it.equals("live", true) }
+                val waiting = views?.contains("waiting", true) == true
+                val upcoming = waiting || badges.any { it.equals("upcoming", true) } ||
+                    published?.lowercase()?.let { "scheduled" in it || it.startsWith("premieres") } == true
+                // The overlays and badges only: a ring on the channel's picture says nothing of this video.
+                val live = !upcoming && (badges.any { it.equals("live", true) } || marksLive(thumbVm["overlays"], thumbVm["badges"]) ||
+                    J.findAll(meta["metadata"], "badgeViewModel").any { marksLive(it) } || watching(views))
                 val duration = badges.firstOrNull { (J.parseDuration(it) ?: 0) > 0 }
                 val pub = published ?: others.firstOrNull { J.parseRelativeTime(it) != null }
                 val v = views ?: others.firstOrNull { it != pub && it != channelName && it.firstOrNull()?.isDigit() == true }
@@ -219,7 +249,7 @@ internal object Items {
                     thumbnail = thumbnail ?: VideoItem.thumbnailFor(id), durationSec = if (live) 0L else J.parseDuration(duration)?.takeIf { it > 0 }
                         ?: durationSeconds(l) ?: thumbnailSeconds(thumbVm) ?: 0L,
                     viewCount = J.parseCount(v), uploadedText = pub, uploadedAt = J.parseRelativeTime(pub),
-                    isLive = live, isUpcoming = badges.any { it.equals("upcoming", true) },
+                    isLive = live, isUpcoming = upcoming,
                     isShort = type == "LOCKUP_CONTENT_TYPE_SHORT",
                 )
             }
@@ -269,6 +299,7 @@ internal object Items {
                 featured = VideoItem(
                     id = id, title = J.text(p["title"]), thumbnail = VideoItem.maxThumbnailFor(id),
                     viewCount = J.parseCount(J.optText(p["viewCountText"])), uploadedText = J.optText(p["publishedTimeText"]),
+                    isLive = marksLive(p["badges"]) || watching(J.optText(p["viewCountText"])),
                 )
             }
             c["shelfRenderer"]?.let { s ->

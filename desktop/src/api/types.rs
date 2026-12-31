@@ -344,12 +344,23 @@ pub struct ChatMessage {
     pub verified: bool,
     /// Super Chat amount ("₹100.00")
     pub paid: Option<String>,
+    /// the channel that wrote it, so that a moderator's "hide this user" can take all of theirs away
+    pub author_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct ChatBatch {
     pub messages: Vec<ChatMessage>,
+    /// messages, and whole authors, that moderators took away meanwhile
+    pub removed: Vec<String>,
+    pub removed_authors: Vec<String>,
     pub next: Option<String>,
     /// how long to wait before asking for more
     pub timeout_ms: u64,
+}
+
+impl ChatBatch {
+    pub fn takes_away(&self, m: &ChatMessage) -> bool {
+        self.removed.contains(&m.id) || m.author_id.as_ref().is_some_and(|a| self.removed_authors.contains(a))
+    }
 }

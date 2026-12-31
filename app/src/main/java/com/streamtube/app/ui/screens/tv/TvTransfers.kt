@@ -90,7 +90,7 @@ import com.streamtube.app.ui.LocalContainer
 import com.streamtube.app.ui.components.OnPanel
 import com.streamtube.app.ui.components.Poster
 import com.streamtube.app.ui.components.WovenIcon
-import com.streamtube.app.ui.components.glassRim
+import com.streamtube.app.ui.components.hairline
 import com.streamtube.app.ui.components.panel
 import com.streamtube.app.ui.components.pressable
 import com.streamtube.app.ui.components.remoteLands
@@ -231,7 +231,7 @@ internal fun TvTransferCapsule(t: TvTransfers, modifier: Modifier, chosen: Boole
                 else if (chosen) drawRect(scheme.onSurface.copy(alpha = 0.18f))
             }
             .then(if (focused) Modifier.border(1.5.dp, scheme.onSurface.copy(alpha = 0.90f), CircleShape)
-                else if (b != null) Modifier.border(1.dp, glassRim(StreamTubeTheme.extra.isDark, glow.last()), CircleShape)
+                else if (b != null) Modifier.border(1.dp, hairline(StreamTubeTheme.extra.isDark), CircleShape)
                 else Modifier)
             .pressable(onClick = { if (t.any) t.open = true else page() }, corner = 19.dp, highlight = false, ring = false)
             .semantics { contentDescription = if (b == null) "Downloads" else "Downloads, ${b.text}" }.padding(start = if (b == null) 0.dp else 6.dp, end = if (b == null) 0.dp else 12.dp),
@@ -334,7 +334,7 @@ private fun DownloadRow(d: DownloadEntity, pace: Pace?, pause: () -> Unit, retry
         // A finished file is removed on the Downloads page, where that is asked twice.
         second = if (d.status == DownloadEntity.DONE) null else ({ SecondAct(if (d.status == DownloadEntity.FAILED) Icons.Rounded.DeleteOutline else Icons.Rounded.Close, if (d.status == DownloadEntity.FAILED) "Remove" else "Cancel", d.status != DownloadEntity.FAILED, remove) }),
     ) {
-        Box(Modifier.width(92.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(StreamTubeTheme.extra.skeleton).border(1.dp, glassRim(StreamTubeTheme.extra.isDark, StreamTubeTheme.extra.glow.last()), RoundedCornerShape(10.dp))) { Poster(d.thumbnail, Modifier.fillMaxSize()) }
+        Box(Modifier.width(92.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(StreamTubeTheme.extra.skeleton).border(1.dp, hairline(StreamTubeTheme.extra.isDark), RoundedCornerShape(10.dp))) { Poster(d.thumbnail, Modifier.fillMaxSize()) }
     }
 }
 

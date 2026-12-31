@@ -76,6 +76,10 @@ object VideoLink {
         return "https://youtu.be/$rest"
     }
 
+    /** The channel of an address such as youtube.com/@name/live, which stands for the stream it has on now. */
+    fun liveChannelOf(url: String): String? =
+        Regex("(https?://(?:[\\w-]+\\.)?youtube\\.com/(?:@[^/?#]+|(?:channel|c|user)/[^/?#]+))/live/?(?:[?#].*)?", RegexOption.IGNORE_CASE).matchEntire(url)?.groupValues?.get(1)
+
     /** The words of a search page's address. */
     fun searchOf(url: String): String? {
         val uri = Uri.parse(url)

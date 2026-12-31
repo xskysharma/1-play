@@ -182,9 +182,7 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
     var reached by remember { mutableStateOf<VideoItem?>(null) }
     // The big picture follows once the remote rests, so moving fast stays smooth.
     val context = androidx.compose.ui.platform.LocalContext.current
-    val lowMemory = remember(context) {
-        context.getSystemService(android.app.ActivityManager::class.java)?.let { it.isLowRamDevice || it.memoryClass in 1..128 } == true
-    }
+    val lowMemory = com.streamtube.app.util.DeviceMemory.isSmall(context)
     LaunchedEffect(settings.tvHero, active, lowMemory) {
         // Don't fetch decorative artwork when disabled, or over a playing video:
         // the player gets memory, network bandwidth and decoder time first.

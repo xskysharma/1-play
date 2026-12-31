@@ -227,7 +227,7 @@ fun SearchScreen(initial: String?) {
             if (!restored.isNullOrBlank()) vm.submit(restored, record = editing || restored == initial)
         }
     }
-    LaunchedEffect(editing) { if (editing) focus.requestFocus() }
+    LaunchedEffect(editing) { if (editing) runCatching { focus.requestFocus() } }
 
     fun closeEditor() {
         val saved = submitted ?: return actions.back()
@@ -259,7 +259,7 @@ fun SearchScreen(initial: String?) {
         if (!entering) {
             Row(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { actions.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Leave search results") }
-                Row(Modifier.weight(1f).heightIn(min = 48.dp).relief(18.dp, field = true)
+                Row(Modifier.weight(1f).heightIn(min = 48.dp).relief(18.dp)
                     .focusClickable(CircleShape, onClick = { vm.input.value = field.text; editing = true })
                     .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(com.streamtube.app.ui.icons.AppIcons.SearchBold, "Edit search", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
@@ -277,8 +277,8 @@ fun SearchScreen(initial: String?) {
         }
         if (entering) Row(Modifier.widthIn(max = 660.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp).heightIn(min = 52.dp).clearEdge(androidx.compose.foundation.shape.CircleShape).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { closeEditor() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close search editor") }
-            com.streamtube.app.ui.components.SearchOrbit(Modifier.size(21.dp))
-            Spacer(Modifier.width(8.dp))
+            com.streamtube.app.ui.components.SkyRing(22.dp)
+            Spacer(Modifier.width(14.dp))
             Row(
                 Modifier.weight(1f).heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -294,7 +294,7 @@ fun SearchScreen(initial: String?) {
                     modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { if (it.isFocused) editing = true },
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.CenterStart) {
-                            if (field.text.isEmpty()) Text("Hi, I'm Sky", maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                            if (field.text.isEmpty()) Text("Videos, channels or links", maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
                             inner()
                         }
                     },
@@ -325,29 +325,21 @@ private fun Suggestions(vm: SearchViewModel, text: String, onPick: (String) -> U
     val suggestions by vm.suggestions.collectAsState()
     val history by vm.history.collectAsState()
     val settings = LocalSettings.current
+    val actions = LocalActions.current
     val matchingHistory = if (settings.incognito) emptyList() else history.asSequence().map { it.query }
         .filter { text.isBlank() || it.contains(text.trim(), ignoreCase = true) }
-        .distinct().take(if (text.isBlank()) 20 else 4).toList()
+        .distinct().take(if (text.isBlank()) 12 else 4).toList()
     val rest = suggestions.filter { s -> matchingHistory.none { it.equals(s, true) } }
     Box(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 10.dp), contentAlignment = Alignment.BottomCenter) {
       LazyColumn(Modifier.widthIn(max = 660.dp).fillMaxWidth().relief(24.dp, MaterialTheme.colorScheme.surfaceContainerLow),
           contentPadding = PaddingValues(vertical = 8.dp)) {
         if (text.isBlank()) {
-            item("shortcuts") { SearchStart(vm) }
+            item("shortcuts") { SearchStart(vm, onVoice = { actions.listen { onPick(it) } }) }
             if (matchingHistory.isNotEmpty()) item("recent") { SearchHeading("Recent searches") }
         } else if (matchingHistory.isEmpty() && rest.isEmpty()) {
             item("submit") { SuggestionRow(com.streamtube.app.ui.icons.AppIcons.SearchBold, text.trim(), text, { onPick(text) }, { onFill(text.trim()) }, null) }
         }
-        if (text.isBlank() && matchingHistory.isNotEmpty()) {
-            item("history-chips") {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(matchingHistory, key = { it }) { q ->
-                        SuggestionRow(Icons.Outlined.History, q, text, { onPick(q) }, { onFill(q) }, { onDelete(q) }, chip = true)
-                    }
-                }
-            }
-        } else items(matchingHistory, key = { "h$it" }) { q -> SuggestionRow(Icons.Outlined.History, q, text, { onPick(q) }, { onFill(q) }, { onDelete(q) }) }
+        items(matchingHistory, key = { "h$it" }) { q -> SuggestionRow(Icons.Outlined.History, q, text, { onPick(q) }, { onFill(q) }, { onDelete(q) }) }
         if (text.isNotBlank()) items(rest, key = { "s$it" }) { q -> SuggestionRow(com.streamtube.app.ui.icons.AppIcons.SearchBold, q, text, { onPick(q) }, { onFill(q) }, null) }
       }
     }
@@ -355,64 +347,74 @@ private fun Suggestions(vm: SearchViewModel, text: String, onPick: (String) -> U
 
 @Composable
 private fun SearchHeading(label: String) {
-    Text(label, Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
-        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface)
+    Text(label, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
+        style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+/** What the empty search box offers: Sky, the places people go to, and what was watched last. */
 @Composable
-private fun SearchStart(vm: SearchViewModel) {
+private fun SearchStart(vm: SearchViewModel, onVoice: () -> Unit) {
     val actions = LocalActions.current
     val settings = LocalSettings.current
     val container = LocalContainer.current
     val colours = MaterialTheme.colorScheme
-    if (!settings.incognito && settings.resumePlayback) {
-        val videos by container.library.unfinished.collectAsState(emptyList())
-        val allowed by vm.contentFilter.collectAsState()
-        val progress by vm.progress.collectAsState()
-        val visible = remember(videos, allowed) { allowed?.apply(videos)?.take(8).orEmpty() }
-        if (visible.isNotEmpty()) {
-            SearchHeading("Continue watching")
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(visible, key = { it.id }) { v ->
-                    Column(Modifier.width(134.dp).padding(vertical = 7.dp).relief(20.dp).padding(5.dp).pressable(onClick = { actions.playVideo(v) }, corner = 16.dp)) {
-                        VideoThumbnail(v, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), progress = progress[v.id] ?: 0f)
-                        Text(v.title, Modifier.padding(vertical = 5.dp), style = MaterialTheme.typography.labelLarge,
-                            color = colours.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column {
+        Row(Modifier.fillMaxWidth().pressable(onClick = onVoice, corner = 20.dp).padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            com.streamtube.app.ui.components.SkyRing(48.dp)
+            Column(Modifier.weight(1f).padding(start = 18.dp)) {
+                Text("Hi, I'm Sky", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = colours.onSurface)
+                Text("Tap me and say what to watch", style = MaterialTheme.typography.bodyMedium, color = colours.onSurfaceVariant)
+            }
+        }
+        val shortcuts = listOf(
+            Triple(com.streamtube.app.ui.icons.AppIcons.Download, "Downloads", { actions.openDownloads() }),
+            Triple(Icons.Outlined.History, "History", { actions.openHistory() }),
+            Triple(Icons.Outlined.Subscriptions, "Channels", { actions.openSubscriptionsManager() }),
+            Triple(Icons.Outlined.Settings, "Settings", { actions.openSettings() }),
+        )
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(shortcuts, key = { it.second }) { (icon, label, open) ->
+                Row(Modifier.heightIn(min = 48.dp).clip(CircleShape).background(colours.onSurface.copy(alpha = 0.08f)).pressable(onClick = open, corner = 24.dp).padding(start = 14.dp, end = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(icon, null, Modifier.size(20.dp), tint = colours.primary)
+                    Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, color = colours.onSurface)
+                }
+            }
+        }
+        if (!settings.incognito && settings.resumePlayback) {
+            val videos by container.library.unfinished.collectAsState(emptyList())
+            val allowed by vm.contentFilter.collectAsState()
+            val progress by vm.progress.collectAsState()
+            val visible = remember(videos, allowed) { allowed?.apply(videos)?.take(4).orEmpty() }
+            if (visible.isNotEmpty()) {
+                SearchHeading("Continue watching")
+                visible.forEach { v ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).pressable(onClick = { actions.playVideo(v) }, corner = 16.dp).padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        VideoThumbnail(v, Modifier.width(92.dp), shape = RoundedCornerShape(10.dp), progress = progress[v.id] ?: 0f)
+                        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                            Text(v.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = colours.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(v.channelName, style = MaterialTheme.typography.bodyMedium, color = colours.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
         }
     }
-    SearchHeading("Go to")
-    val shortcuts = listOf(
-        Triple(com.streamtube.app.ui.icons.AppIcons.Download, "Downloads", { actions.openDownloads() }),
-        Triple(Icons.Outlined.History, "History", { actions.openHistory() }),
-        Triple(Icons.Outlined.Subscriptions, "Channels", { actions.openSubscriptionsManager() }),
-        Triple(Icons.Outlined.Settings, "Settings", { actions.openSettings() }),
-    )
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-        shortcuts.forEach { (icon, label, open) ->
-            Column(Modifier.weight(1f).pressable(onClick = open, corner = 14.dp).padding(vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Box(Modifier.size(40.dp).clip(CircleShape).background(colours.onSurface.copy(alpha = 0.065f)),
-                    contentAlignment = Alignment.Center) { Icon(icon, null, tint = colours.onSurface) }
-                Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = colours.onSurface)
-            }
-        }
-    }
 }
 
 @Composable
-private fun SuggestionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, q: String, typed: String, onClick: () -> Unit, onFill: () -> Unit, onLongClick: (() -> Unit)?, chip: Boolean = false) {
-    val row = if (chip) Modifier.widthIn(min = 140.dp, max = 256.dp).relief(22.dp)
-        else Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).relief(16.dp)
+private fun SuggestionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, q: String, typed: String, onClick: () -> Unit, onFill: () -> Unit, onLongClick: (() -> Unit)?) {
+    val colours = MaterialTheme.colorScheme
     Row(
-        row.combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(16.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick).heightIn(min = 54.dp).padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(if (chip) 8.dp else 20.dp))
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(colours.onSurface.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(19.dp), tint = colours.onSurface)
+        }
+        Spacer(Modifier.width(14.dp))
         val label = buildAnnotatedString {
             val t = typed.trim()
             if (t.isNotEmpty() && q.startsWith(t, ignoreCase = true)) {
@@ -420,11 +422,10 @@ private fun SuggestionRow(icon: androidx.compose.ui.graphics.vector.ImageVector,
                 withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(q.substring(t.length)) }
             } else append(q)
         }
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = !chip), maxLines = if (chip) 1 else 2, overflow = TextOverflow.Ellipsis)
-        IconButton(onClick = onFill) { Icon(Icons.AutoMirrored.Outlined.CallMade, "Use", Modifier.size(20.dp).then(Modifier), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = colours.onSurface, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        IconButton(onClick = onFill) { Icon(Icons.AutoMirrored.Outlined.CallMade, "Use", Modifier.size(20.dp), tint = colours.onSurfaceVariant) }
     }
 }
-
 @Composable
 private fun Results(vm: SearchViewModel, gridState: LazyGridState) {
     val state by vm.results.collectAsState()

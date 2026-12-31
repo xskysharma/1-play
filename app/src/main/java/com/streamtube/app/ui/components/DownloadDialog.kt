@@ -96,7 +96,7 @@ import kotlinx.coroutines.launch
 /** What can be had of a video that is open in the player: its heights, and how large each file gets. */
 internal class DownloadChoices(private val d: VideoDetails?) {
     private fun tier(h: Int) = HEIGHTS.minBy { kotlin.math.abs(it - h) }
-    private val offered = d?.videoStreams.orEmpty().filter { it.height > 0 }.groupBy { tier(if (it.width in 1 until it.height) it.width else it.height) }
+    private val offered = d?.videoStreams.orEmpty().filter { it.height > 0 }.groupBy { tier(com.streamtube.app.player.DashManifest.quality(it.width, it.height)) }
 
     /** Largest first. Everything when the video isn't known yet. */
     val heights: List<Int> = HEIGHTS.filter { it in offered }.ifEmpty { HEIGHTS }
@@ -255,12 +255,11 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
                 Modifier.padding(horizontal = 14.dp, vertical = 16.dp).shadow(14.dp, shape)
                     .widthIn(max = 560.dp).fillMaxWidth().heightIn(max = 760.dp)
                     .clip(shape).background(palette.surfaceContainerHigh)
-                    .background(Brush.linearGradient(listOf(palette.primary.copy(alpha = 0.07f), Color.Transparent, palette.primary.copy(alpha = 0.045f))))
                     .faceted(shape).padding(horizontal = 16.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(36.dp).navigationSurface(RoundedCornerShape(13.dp), LocalSettings.current.glassTheme), contentAlignment = Alignment.Center) {
-                        Icon(com.streamtube.app.ui.icons.AppIcons.Download, null, Modifier.size(21.dp), tint = Color.White)
+                    Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                        Icon(com.streamtube.app.ui.icons.AppIcons.Download, null, Modifier.size(23.dp), tint = palette.onSurface)
                     }
                     Text("Download", Modifier.weight(1f).padding(start = 10.dp).semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = palette.onSurface)
                     androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") }
@@ -275,8 +274,8 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
     }
 }
 
-private fun heightName(h: Int) = when (h) { 4320 -> "8K"; 2160 -> "4K"; else -> "${h}p" }
-private fun heightNote(h: Int) = when (h) { 4320 -> "4320p"; 2160 -> "2160p"; 1440 -> "Quad HD"; 1080 -> "Full HD"; 720 -> "HD"; 480 -> "Standard"; 360 -> "Small"; 240 -> "Smaller"; else -> "Smallest" }
+private fun heightName(h: Int) = com.streamtube.app.player.DashManifest.name(h)
+private fun heightNote(h: Int) = when (h) { 4320 -> "4320p"; 2160 -> "2160p"; 1440 -> "1440p"; 1080 -> "Full HD"; 720 -> "HD"; 480 -> "Standard"; 360 -> "Small"; 240 -> "Smaller"; else -> "Smallest" }
 
 @Composable
 private fun fileSize(bytes: Long): String = Formatter.formatShortFileSize(LocalContext.current, bytes)
@@ -436,8 +435,8 @@ private fun SaveTo() {
         Modifier.fillMaxWidth().pressable(onClick = pick, corner = 18.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)).padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(36.dp).navigationSurface(RoundedCornerShape(12.dp), s.glassTheme), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Folder, null, Modifier.size(20.dp), tint = Color.White)
+        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Folder, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(place, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -450,15 +449,17 @@ private fun SaveTo() {
 
 @Composable
 private fun MainPill(label: String, chosen: String, enabled: Boolean, onClick: () -> Unit) {
-    val ink = Color.White.copy(alpha = if (enabled) 1f else 0.48f)
+    // the one thing to press here, so it has the accent
+    val colours = MaterialTheme.colorScheme
+    val ink = if (enabled) colours.onPrimary else colours.onSurface.copy(alpha = 0.55f)
     Row(
         Modifier.fillMaxWidth().height(54.dp).pressable(onClick = onClick, enabled = enabled, corner = 27.dp).clip(CircleShape)
-            .navigationSurface(CircleShape, LocalSettings.current.glassTheme).padding(start = 14.dp, end = 8.dp),
+            .background(if (enabled) colours.primary else colours.onSurface.copy(alpha = 0.10f)).padding(start = 18.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(com.streamtube.app.ui.icons.AppIcons.Download, null, Modifier.size(22.dp), tint = ink)
         Text(label, Modifier.weight(1f).padding(start = 10.dp), color = ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(chosen, Modifier.widthIn(max = 126.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.30f)).padding(horizontal = 12.dp, vertical = 7.dp), color = ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(chosen, Modifier.widthIn(max = 126.dp).clip(CircleShape).background(ink.copy(alpha = 0.16f)).padding(horizontal = 12.dp, vertical = 7.dp), color = ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

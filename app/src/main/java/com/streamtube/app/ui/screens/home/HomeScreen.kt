@@ -328,13 +328,18 @@ fun HomeScreen() {
 }
 
 /** Keep the two primary feeds visible. The menu is anchored to the selected topic. */
+/** The chosen one of two: a flat step away from the bar it lies in. */
+@Composable
+private fun homeSelection() = MaterialTheme.colorScheme.onSurface.copy(alpha = if (com.streamtube.app.ui.theme.StreamTubeTheme.extra.isDark) 0.16f else 0.09f)
+
 @Composable
 private fun HomeTools(tabs: List<HomeTab>, current: Int, choose: (Int) -> Unit, refresh: () -> Unit, spare: () -> Unit) {
     val colours = MaterialTheme.colorScheme
     var open by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Surface(Modifier.weight(1f), shape = RoundedCornerShape(17.dp), color = colours.surfaceContainerHigh) {
+        Surface(Modifier.weight(1f), shape = RoundedCornerShape(17.dp), color = com.streamtube.app.ui.components.cardFace,
+            border = androidx.compose.foundation.BorderStroke(1.dp, com.streamtube.app.ui.components.hairline(com.streamtube.app.ui.theme.StreamTubeTheme.extra.isDark))) {
             Row(Modifier.padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 tabs.take(2).forEachIndexed { i, tab ->
                     val active = current == i
@@ -342,8 +347,8 @@ private fun HomeTools(tabs: List<HomeTab>, current: Int, choose: (Int) -> Unit, 
                         .pressable(onClick = { if (active) refresh() else choose(i) }, corner = 14.dp,
                             role = androidx.compose.ui.semantics.Role.Tab).semantics { selected = active },
                         shape = RoundedCornerShape(14.dp),
-                        color = if (active) colours.surface else colours.surfaceContainerHigh,
-                        shadowElevation = if (active) 2.dp else 0.dp) {
+                        color = if (active) homeSelection() else androidx.compose.ui.graphics.Color.Transparent,
+                        contentColor = colours.onSurface) {
                         Box(Modifier.height(44.dp), contentAlignment = Alignment.Center) {
                             Text(stringResource(tab.label), Modifier.padding(horizontal = 5.dp),
                                 style = MaterialTheme.typography.labelLarge, maxLines = 1,
@@ -355,7 +360,8 @@ private fun HomeTools(tabs: List<HomeTab>, current: Int, choose: (Int) -> Unit, 
         }
         Box {
             Surface(Modifier.pressable(onClick = { open = true }, corner = 16.dp),
-                color = if (current >= 2) colours.primaryContainer else colours.surfaceContainerHigh,
+                color = if (current >= 2) colours.primaryContainer else com.streamtube.app.ui.components.cardFace,
+                border = androidx.compose.foundation.BorderStroke(1.dp, com.streamtube.app.ui.components.hairline(com.streamtube.app.ui.theme.StreamTubeTheme.extra.isDark)),
                 shape = RoundedCornerShape(16.dp)) {
                 Row(Modifier.height(48.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (current >= 2) Text(stringResource(tabs[current].label), Modifier.widthIn(max = 88.dp),

@@ -45,6 +45,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -274,13 +276,21 @@ private fun Pill(label: String, icon: ImageVector?, modifier: Modifier, main: Bo
 }
 
 
-/** A compact offer. The larger changelog only opens on request. */
+/** Whether the small update offer is on screen, so that nothing else says the same thing twice. */
+@Composable
+internal fun updateOffered(updater: AppUpdater, later: String): Boolean {
+    val state by updater.state.collectAsState()
+    val dialog by updater.dialog.collectAsState()
+    val release = state.about ?: return false
+    return !dialog && state !is UpdateState.Installing && !AppUpdater.reminderActive(later, release.version, System.currentTimeMillis())
+}
+
+/** A compact offer. The larger changelog only opens on request. It lies above the bottom bar, where it covers no button of a page's header. */
 @Composable
 internal fun UpdateBanner(updater: AppUpdater, later: String, modifier: Modifier) {
     val state by updater.state.collectAsState()
-    val dialog by updater.dialog.collectAsState()
+    if (!updateOffered(updater, later)) return
     val release = state.about ?: return
-    if (dialog || state is UpdateState.Installing || AppUpdater.reminderActive(later, release.version, System.currentTimeMillis())) return
     val transfer = state as? UpdateState.Downloading
     val title = when (state) {
         is UpdateState.Ready -> "Ready to install"
@@ -288,19 +298,18 @@ internal fun UpdateBanner(updater: AppUpdater, later: String, modifier: Modifier
         is UpdateState.Downloading -> if (transfer?.waiting == true) "Waiting for connection" else "Downloading · ${((transfer?.progress?.coerceIn(0f, 1f) ?: 0f) * 100).toInt()}%"
         else -> "Update available"
     }
-    val colours = MaterialTheme.colorScheme
-    Row(modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 480.dp).fillMaxWidth()
-        .clip(RoundedCornerShape(24.dp)).background(colours.inverseSurface)
-        .clickable { updater.showDialog(true) }.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(com.streamtube.app.ui.icons.AppIcons.Download, null, tint = colours.inversePrimary)
+    val shape = RoundedCornerShape(24.dp)
+    val ink = NavigationInk
+    Row(modifier.widthIn(max = 420.dp).fillMaxWidth().navigationSurface(shape).clip(shape)
+        .clickable { updater.showDialog(true) }.padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f)) {
-            Text("1-play ${release.version}", color = colours.inverseOnSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text(title, color = colours.inverseOnSurface, fontSize = 13.sp)
+            Text("1-play ${release.version}", color = ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(title, color = ink.copy(alpha = 0.82f), fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
-        Text("View", color = colours.inversePrimary, fontWeight = FontWeight.Bold)
-        if (transfer == null) androidx.compose.material3.TextButton(onClick = { updater.later() }) {
-            Text("Later", color = colours.inverseOnSurface)
+        Text("View", Modifier.padding(end = if (transfer == null) 0.dp else 12.dp), color = ink, fontWeight = FontWeight.Bold)
+        if (transfer == null) androidx.compose.material3.TextButton(onClick = { updater.later() }, contentPadding = PaddingValues(horizontal = 10.dp)) {
+            Text("Later", color = ink.copy(alpha = 0.82f))
         }
     }
 }

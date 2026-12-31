@@ -793,8 +793,7 @@ private fun aboutItems(e: SettingsEnv): List<PrefItem> = listOf(
 private fun FollowRow(e: SettingsEnv) {
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(52.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Brush.linearGradient(
-                listOf(Color(0xFFFF514F), Color(0xFFAC002E)))), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFFB30D37)), contentAlignment = Alignment.Center) {
                 Text("AS", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
@@ -806,8 +805,7 @@ private fun FollowRow(e: SettingsEnv) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (github in listOf(true, false)) {
                 val shape = RoundedCornerShape(20.dp)
-                Column(Modifier.weight(1f).clip(shape).background(androidx.compose.ui.graphics.Brush.linearGradient(
-                    if (github) listOf(Color(0xFFC61741), Color(0xFF351323)) else listOf(Color(0xFF23232A), Color(0xFF0D0D11))))
+                Column(Modifier.weight(1f).clip(shape).background(if (github) Color(0xFFB30D37) else Color(0xFF2A2A31))
                     .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                         e.actions.openUrl(if (github) "https://github.com/xskysharma" else "https://x.com/xskysharma")
                     }.padding(14.dp)) {
@@ -1280,8 +1278,8 @@ private fun sectionTitle(key: String) = when (key) {
 }
 @Composable
 private fun IconTile(cat: SettingsCategory) {
-    Box(Modifier.size(44.dp).navigationSurface(RoundedCornerShape(15.dp), LocalSettings.current.glassBar), contentAlignment = Alignment.Center) {
-        Icon(cat.icon, null, Modifier.size(21.dp), tint = Color.White)
+    Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+        Icon(cat.icon, null, Modifier.size(23.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -1302,7 +1300,7 @@ private fun RootSettings(s: AppSettings, env: SettingsEnv, categories: List<Sett
     var query by rememberSaveable { mutableStateOf("") }
     BackTopBar(stringResource(R.string.settings_title))
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().heightIn(min = 52.dp).relief(20.dp, field = true)
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().heightIn(min = 52.dp).relief(20.dp)
             .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1375,14 +1373,12 @@ private fun RootSettings(s: AppSettings, env: SettingsEnv, categories: List<Sett
 @Composable
 private fun AboutCard(env: SettingsEnv, picked: Boolean, onOpen: () -> Unit) {
     val state by env.c.updater.state.collectAsState()
-    val glow = StreamTubeTheme.extra.glow
     val ready = state.about != null
     val shape = RoundedCornerShape(26.dp)
     Row(
         Modifier.padding(horizontal = 14.dp).fillMaxWidth().clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .background(androidx.compose.ui.graphics.Brush.linearGradient(glow.map { it.copy(alpha = if (picked) 0.34f else 0.18f) }))
-            .border(1.dp, com.streamtube.app.ui.components.glassRim(StreamTubeTheme.extra.isDark, glow.last()), shape)
+            .background(if (picked) androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.primary, 0.14f) else MaterialTheme.colorScheme.surfaceContainer)
+            .border(1.dp, com.streamtube.app.ui.components.hairline(StreamTubeTheme.extra.isDark), shape)
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpen).padding(start = 18.dp, end = 14.dp, top = 16.dp, bottom = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1415,8 +1411,8 @@ private fun AccountEntry(env: SettingsEnv) {
         onClick = { env.actions.openAccount() },
         leading = {
             if (account?.avatar != null) com.streamtube.app.ui.components.Avatar(account?.avatar, 40.dp)
-            else Box(Modifier.size(40.dp).navigationSurface(CircleShape, LocalSettings.current.glassBar), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.AccountCircle, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            else Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.AccountCircle, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
             }
         },
     )

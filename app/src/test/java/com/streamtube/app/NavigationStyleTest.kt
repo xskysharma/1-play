@@ -41,94 +41,28 @@ class NavigationStyleTest {
         assertTrue(NavigationStyle.sweep(201f, 200f, 4, false) == null)
     }
 
-    @Test fun navContrastEvenOnTheBrightestBackdropAndSelectedLens() {
-        for (writing in listOf(false, true)) {
-            val backdrop = over(rgb(NavigationStyle.baseArgb), NavigationStyle.tint(writing).toDouble(), white)
-            val sheen = over(white, 0.07, backdrop)
-            val selected = over(rgb(NavigationStyle.selectionTopArgb), alpha(NavigationStyle.selectionTopArgb), sheen)
-            val ink = if (writing) white else over(white, 0.93, selected)
-            assertTrue("writing=$writing contrast=${contrast(ink, selected)}",
-                contrast(ink, selected) >= if (writing) 4.5 else 3.0)
-        }
-        for (argb in listOf(NavigationStyle.surfaceTopArgb, NavigationStyle.surfaceMiddleArgb, NavigationStyle.surfaceBottomArgb, NavigationStyle.solidArgb)) {
-            val panel = over(rgb(argb), alpha(argb), white)
-            val selected = over(rgb(NavigationStyle.selectionTopArgb), alpha(NavigationStyle.selectionTopArgb), panel)
-            assertTrue("fallback contrast=${contrast(white, selected)}", contrast(white, selected) >= 4.5)
-        }
-    }
-
-    @Test fun mobileFrostedMaterialMaintainsTextContrast() {
-        for (writing in listOf(false, true)) {
-            val backdrop = over(rgb(NavigationStyle.mobileBaseArgb), NavigationStyle.mobileTint(writing).toDouble(), white)
-            val sheen = over(white, 0.07, backdrop)
-            val selected = over(rgb(NavigationStyle.selectionTopArgb), alpha(NavigationStyle.selectionTopArgb), sheen)
-            val ink = if (writing) white else over(white, 0.93, selected)
-            assertTrue(contrast(ink, selected) >= if (writing) 4.5 else 3.0)
-        }
-        for (argb in listOf(NavigationStyle.mobileSurfaceTopArgb, NavigationStyle.mobileSurfaceMiddleArgb, NavigationStyle.mobileSurfaceBottomArgb, NavigationStyle.mobileSolidArgb)) {
-            val panel = over(rgb(argb), alpha(argb), white)
-            val selected = over(rgb(NavigationStyle.selectionTopArgb), alpha(NavigationStyle.selectionTopArgb), panel)
-            assertTrue(contrast(white, selected) >= 4.5)
-        }
-    }
-
-    @Test fun adaptiveMobilePalettesMaintainContrastOnBothExtremeBackdrops() {
+    /** White symbols and names on the dock, and on the chosen place in it, over the whitest and the blackest page. */
+    @Test fun theDockCarriesWhiteInkOverAnyPage() {
         val black = listOf(0.0, 0.0, 0.0)
-        val palettes = listOf(NavigationStyle.mobilePalette(false, false),
-            NavigationStyle.mobilePalette(true, false), NavigationStyle.mobilePalette(true, true))
-        assertEquals(palettes.first(), NavigationStyle.mobilePalette(false, true))
-        assertFalse(palettes.first().dark)
-        assertTrue(lum(rgb(palettes.first().solid)) > 0.65)
-        assertTrue(lum(rgb(palettes.last().solid)) < 0.01)
-        for (p in palettes) for (backdrop in listOf(black, white)) {
-            val ink = rgb(p.ink)
-            // Check both ends of the sheen and both selected-lens colours;
-            // the actual background can vary continuously between them.
-            for (writing in listOf(false, true)) {
-                val tinted = over(rgb(p.base), p.tint(writing).toDouble(), backdrop)
-                for (sheen in listOf(0.0, if (p.dark) 0.07 else 0.5)) {
-                    val panel = over(white, sheen, tinted)
-                    for (selected in listOf(p.selectionTop, p.selectionBottom)) {
-                        val ground = over(rgb(selected), alpha(selected), panel)
-                        val glyph = if (writing) ink else over(ink, 0.93, ground)
-                        assertTrue("palette=$p, contrast=${contrast(glyph, ground)}",
-                            contrast(glyph, ground) >= if (writing) 4.5 else 3.0)
-                    }
-                }
-            }
-            for (stop in listOf(p.top, p.middle, p.bottom, p.solid)) {
-                val panel = over(rgb(stop), alpha(stop), backdrop)
-                for (selected in listOf(p.selectionTop, p.selectionBottom)) {
-                    val ground = over(rgb(selected), alpha(selected), panel)
-                    assertTrue("fallback contrast=${contrast(ink, ground)}", contrast(ink, ground) >= 4.5)
-                }
-            }
+        val ink = rgb(NavigationStyle.inkArgb)
+        assertEquals(white, ink)
+        for (page in listOf(black, white)) for (writing in listOf(false, true)) {
+            val glass = over(rgb(NavigationStyle.baseArgb), NavigationStyle.tint(writing).toDouble(), page)
+            val chosen = over(rgb(NavigationStyle.selectionArgb), alpha(NavigationStyle.selectionArgb), glass)
+            for (ground in listOf(glass, chosen)) assertTrue("writing=$writing ${contrast(ink, ground)}", contrast(ink, ground) >= if (writing) 4.5 else 3.0)
         }
+        val solid = rgb(NavigationStyle.solidArgb)
+        assertTrue(contrast(ink, over(rgb(NavigationStyle.selectionArgb), alpha(NavigationStyle.selectionArgb), solid)) >= 7.0)
     }
 
-    @Test fun dockShowsContentWithoutLosingSelectionContrast() {
-        for (palette in listOf(NavigationStyle.dockPalette(false, false),
-            NavigationStyle.dockPalette(true, false), NavigationStyle.dockPalette(true, true))) {
-            assertEquals(white, rgb(palette.ink))
-            assertTrue(palette.tint(false) < 0.66f)
-            assertTrue(palette.tint(true) > palette.tint(false))
-            for (writing in listOf(false, true)) {
-                val frost = over(rgb(palette.base), palette.tint(writing).toDouble(), white)
-                val highlight = over(white, 0.07, frost)
-                for (lens in listOf(palette.selectionTop, palette.selectionBottom)) {
-                    val ground = over(rgb(lens), alpha(lens), highlight)
-                    val ink = if (writing) white else over(white, 0.93, ground)
-                    assertTrue(contrast(ink, ground) >= if (writing) 4.5 else 3.0)
-                }
-            }
-            for (stop in listOf(palette.top, palette.middle, palette.bottom, palette.solid)) {
-                val panel = over(rgb(stop), alpha(stop), white)
-                val selected = over(white, alpha(palette.selectionTop), panel)
-                assertTrue("fallback $palette $stop", contrast(white, selected) >= 4.5)
-            }
-        }
+    /** On a pure black page the dock and its outline are still there to be seen. */
+    @Test fun theDockStandsOutOnBlack() {
+        val black = listOf(0.0, 0.0, 0.0)
+        val glass = over(rgb(NavigationStyle.baseArgb), NavigationStyle.tint(false).toDouble(), black)
+        val line = over(rgb(NavigationStyle.lineArgb), alpha(NavigationStyle.lineArgb), glass)
+        assertTrue(contrast(glass, black) >= 1.2)
+        assertTrue(contrast(line, black) >= 1.7)
     }
-
     @Test fun mobileVisibleShellShrinksWithoutShrinkingTouchRegionOrLargeLabels() {
         assertEquals(44, NavigationStyle.mobileBarFaceDp(false))
         assertEquals(48, NavigationStyle.mobileBarFaceDp(true))
@@ -141,19 +75,6 @@ class NavigationStyleTest {
         assertTrue(NavigationStyle.mobileBarFaceDp(false) < NavigationStyle.mobileBarTouchDp)
         assertTrue(NavigationStyle.mobileSeekGlyphDp < NavigationStyle.mobileSeekTouchDp)
         assertTrue(NavigationStyle.mobileActionFaceDp < NavigationStyle.mobileActionTouchDp)
-    }
-
-    @Test fun plateFreeGlyphsHaveOppositeOpaqueStrokesRegardlessOfBackdrop() {
-        for (dark in listOf(false, true)) {
-            val p = NavigationStyle.mobileSeekInk(dark)
-            assertEquals(1.0, alpha(p.foreground), 0.001)
-            assertEquals(1.0, alpha(p.outline), 0.001)
-            assertEquals(21.0, contrast(rgb(p.foreground), rgb(p.outline)), 0.001)
-            for (value in 0..255) {
-                val backdrop = List(3) { value / 255.0 }
-                assertTrue(maxOf(contrast(rgb(p.foreground), backdrop), contrast(rgb(p.outline), backdrop)) >= 4.5)
-            }
-        }
     }
 
     @Test fun sampledGlassRequiresSafeMobileHardwareAndNoPlayback() {

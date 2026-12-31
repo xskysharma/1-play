@@ -59,9 +59,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.streamtube.app.data.db.AppDatabase
+import com.streamtube.app.ui.components.ClearPane
 import com.streamtube.app.ui.components.Avatar
-import com.streamtube.app.ui.components.LiquidPane
-import com.streamtube.app.ui.components.navigationSurface
 import com.streamtube.app.ui.components.pressable
 import com.streamtube.app.ui.screens.subscriptions.isFresh
 import com.streamtube.app.ui.screens.subscriptions.newestVideos
@@ -110,8 +109,7 @@ internal fun BarFlyout(which: Flyout, centre: Dp, above: Dp, glass: HazeState?, 
                 }
                 .pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = if (which == Flyout.You) "You" else "Subscriptions" },
         ) {
-            if (glass != null) LiquidPane(glass, shape, 28.dp, Modifier.matchParentSize(), navigation = true)
-            else Box(Modifier.matchParentSize().navigationSurface(shape, LocalSettings.current.glassBar))
+            ClearPane(Modifier.matchParentSize(), shape, glass.takeIf { LocalSettings.current.glassBar }, writing = true) {}
             CompositionLocalProvider(LocalContentColor provides Color.White) {
                 Column(Modifier.padding(vertical = 10.dp)) {
                     // Going somewhere takes the pane away with it.

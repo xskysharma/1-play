@@ -63,12 +63,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.streamtube.app.ui.icons.AppIcons
 import com.streamtube.app.ui.components.ClearPane
-import com.streamtube.app.ui.components.glassInk
-import com.streamtube.app.ui.components.NavigationChrome
 import com.streamtube.app.ui.components.navigationSurface
-import com.streamtube.app.ui.components.adaptiveNavigationInk
-import com.streamtube.app.ui.components.adaptiveNavigationSelection
-import com.streamtube.app.ui.components.adaptiveSelectionRim
+import com.streamtube.app.ui.components.NavigationInk
+import com.streamtube.app.ui.components.NavigationSelection
 import com.streamtube.app.ui.components.pressScale
 import dev.chrisbanes.haze.HazeState
 
@@ -93,7 +90,7 @@ internal fun BottomBar(places: List<BarPlace>, chosen: Int, names: Boolean, glas
     val round = RoundedCornerShape(faceHeight / 2)
     Box(modifier.fillMaxWidth().height(BarHeight)) {
         val face = Modifier.align(Alignment.Center).fillMaxWidth().height(faceHeight)
-        ClearPane(face, round, faceHeight / 2, glass.takeIf { sees }) {
+        ClearPane(face, round, glass.takeIf { sees }, writing = names) {
             if (collapsed) {
                 val active = places.getOrNull(chosen)
                 val expandLabel = stringResource(R.string.nav_expand)
@@ -103,7 +100,7 @@ internal fun BottomBar(places: List<BarPlace>, chosen: Int, names: Boolean, glas
                         .semantics { contentDescription = expandLabel; stateDescription = active.label },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(active.iconSelected, null, Modifier.glassInk().size(if (television) 26.dp else 24.dp), tint = adaptiveNavigationInk())
+                    Icon(active.iconSelected, null, Modifier.size(if (television) 26.dp else 24.dp), tint = NavigationInk)
                 }
             } else Places(places, chosen, names, faceHeight)
         }
@@ -135,8 +132,6 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean, faceHeig
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val now by rememberUpdatedState(places)
     val at by rememberUpdatedState(chosen)
-    val tint = adaptiveNavigationSelection()
-    val selectionRim = adaptiveSelectionRim()
     // Keep the lens display list intact. Only its transform changes as a
     // finger moves, even when the page behind the dock is being blurred.
     val track = (maxWidth - inset * 2).coerceAtLeast(0.dp)
@@ -155,7 +150,7 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean, faceHeig
                 val half = (size.width * scaleX / 2f).coerceAtMost(span / 2f)
                 val center = (span * (place + 0.5f) / places.size).coerceIn(half, span - half)
                 translationX = center - size.width / 2f
-            }.background(tint, CircleShape).border(0.75.dp, selectionRim, CircleShape))
+            }.background(NavigationSelection, CircleShape))
     }
     Row(
         Modifier.fillMaxSize().padding(horizontal = inset).pointerInput(places.size, rtl) {
@@ -229,7 +224,7 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
             .semantics(mergeDescendants = true) { selected = on; contentDescription = place.label },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        val ink = adaptiveNavigationInk().copy(alpha = if (on || names) 1f else 0.93f)
+        val ink = NavigationInk.copy(alpha = if (on || names) 1f else 0.93f)
         val mark = Modifier.pressScale(source, 0.90f).graphicsLayer { scaleX = pop.value; scaleY = pop.value }
         if (place.profile != null) {
             val diameter = if (names) 21.dp else if (LocalTelevision.current) 25.dp else 24.dp
@@ -237,9 +232,9 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
                 if (place.picture != null) com.streamtube.app.ui.components.Avatar(place.picture, diameter, name = place.profile)
                 else Text(place.profile.take(1).uppercase(), color = Color.White, fontSize = if (names) 12.sp else 14.sp, lineHeight = 16.sp)
             }
-        } else Icon(if (on) place.iconSelected else place.icon, null, mark.glassInk().size(if (LocalTelevision.current) 26.dp else 22.dp), tint = ink)
+        } else Icon(if (on) place.iconSelected else place.icon, null, mark.size(if (LocalTelevision.current) 26.dp else 22.dp), tint = ink)
         // The whole word where there is room for it.
-        if (names) Text(if (room.value >= 98f * density.fontScale) place.label else place.short, Modifier.padding(top = 1.dp).glassInk(), color = ink, fontSize = if (room >= 68.dp) 13.sp else 12.sp, lineHeight = 16.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, letterSpacing = 0.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        if (names) Text(if (room.value >= 98f * density.fontScale) place.label else place.short, Modifier.padding(top = 1.dp), color = ink, fontSize = if (room >= 68.dp) 13.sp else 12.sp, lineHeight = 16.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, letterSpacing = 0.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
@@ -250,15 +245,15 @@ internal fun SeekButtons(
     backdrop: HazeState? = null, horizontal: Boolean = false,
 ) {
     val buttons: @Composable () -> Unit = {
-        if (!away) Lens("Search by voice", AppIcons.Voice, AppIcons.VoiceShadow, backdrop, onVoice)
-        Lens("Search", AppIcons.SearchBold, AppIcons.SearchShadow, backdrop, onSearch, onVoice)
+        if (!away) Lens("Search by voice", AppIcons.Voice, backdrop, onVoice)
+        Lens("Search", AppIcons.SearchBold, backdrop, onSearch, onVoice)
     }
     if (horizontal) Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
     else Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
 }
 
 @Composable
-private fun Lens(label: String, icon: ImageVector, silhouette: ImageVector, backdrop: HazeState?, onClick: () -> Unit, onHold: (() -> Unit)? = null) {
+private fun Lens(label: String, icon: ImageVector, backdrop: HazeState?, onClick: () -> Unit, onHold: (() -> Unit)? = null) {
     val source = remember { MutableInteractionSource() }
     Box(
         Modifier.size(SeekSize).pressScale(source, 0.93f)
@@ -267,14 +262,8 @@ private fun Lens(label: String, icon: ImageVector, silhouette: ImageVector, back
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        ClearPane(Modifier.align(Alignment.Center).size(46.dp), CircleShape, 23.dp, backdrop) {
-            val ink = adaptiveNavigationInk()
-            val mark = Modifier.size(NavigationStyle.mobileSeekGlyphDp.dp)
-            if (onHold != null) com.streamtube.app.ui.components.SearchOrbit(mark)
-            else {
-                Icon(silhouette, null, mark, tint = if (ink == Color.White) Color.Black else Color.White)
-                Icon(icon, null, mark.glassInk(), tint = ink)
-            }
+        ClearPane(Modifier.align(Alignment.Center).size(46.dp), CircleShape, backdrop) {
+            Icon(icon, null, Modifier.size(NavigationStyle.mobileSeekGlyphDp.dp), tint = NavigationInk)
         }
     }
 }

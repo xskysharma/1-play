@@ -134,7 +134,7 @@ internal fun TvKeyboard(
         val tall = ((maxHeight - 16.dp - gap * 4) / 5).coerceIn(24.dp, 46.dp)
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
-                .border(1.dp, com.streamtube.app.ui.components.glassRim(StreamTubeTheme.extra.isDark, StreamTubeTheme.extra.glow.last()), RoundedCornerShape(20.dp))
+                .border(1.dp, com.streamtube.app.ui.components.hairline(StreamTubeTheme.extra.isDark), RoundedCornerShape(20.dp))
                 .padding(8.dp).freshOk(ok).focusRequester(board).focusRestorer(start).focusGroup(),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
@@ -236,7 +236,7 @@ internal fun TvTypingLine(typing: Typing, open: () -> Unit) {
             .semantics { contentDescription = "Open system keyboard. ${typing.text}" }.padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        com.streamtube.app.ui.components.SearchOrbit(Modifier.size(23.dp))
+        com.streamtube.app.ui.components.SkyRing(24.dp)
         Box(Modifier.weight(1f).padding(start = 12.dp).horizontalScroll(scroll).padding(end = 3.dp)) {
             Text(
                 typing.text.ifEmpty { "Hi, I'm Sky" }, color = if (typing.text.isEmpty()) quiet else ink, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, onTextLayout = { laid = it },

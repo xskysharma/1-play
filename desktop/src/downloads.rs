@@ -490,13 +490,75 @@ fn ytdlp_format(format: &str) -> String {
         // the smaller MP4 choices, "mp4-720" and so on (#434)
         f if f.starts_with("mp4-") => mp4_format(f[4..].parse().unwrap_or(1080)),
         "best" => "bv*+ba/b".to_string(),
-        h => format!("bv*[height<={h}]+ba/b[height<={h}]/b"),
+        h => match h.parse() {
+            // the last two are for other sites, whose formats may come without a size
+            Ok(h) => format!("{}/bv*[height<={h}]+ba/b[height<={h}]/b", chain(h, picture_of)),
+            Err(_) => "bv*+ba/b".to_string(),
+        },
     }
 }
 
-/// The MP4 format selector capped at `height`, see [`ytdlp_format`].
-fn mp4_format(height: u16) -> String {
-    format!("bv*[height<={height}][vcodec^=avc1][ext=mp4]+ba[acodec^=mp4a][ext=m4a]/b[height<={height}][ext=mp4]")
+/// The MP4 format selector for `height`, see [`ytdlp_format`].
+fn mp4_format(height: u32) -> String {
+    format!("{}/b[height<={height}][ext=mp4]", chain(height, mp4_of))
+}
+
+/// The qualities YouTube names, smallest first.
+const TIERS: [u32; 9] = [144, 240, 360, 480, 720, 1080, 1440, 2160, 4320];
+
+/// yt-dlp filters that together match exactly the pictures YouTube calls `tier`: a wide film has
+/// fewer lines than its name says (1920x804 is 1080p) and a vertical video more (1080x1920 is
+/// 1080p as well), so a limit on the height alone fetched the wrong one of both.
+fn tier_filters(tier: u32) -> [String; 4] {
+    let long = |t: u32| t * 16 / 9 * 107 / 100;
+    let below = TIERS.iter().copied().filter(|t| *t < tier).max().unwrap_or(0);
+    let (top, under) = (long(tier), long(below));
+    [
+        format!("[aspect_ratio>=1][height>{below}][height<={tier}][width<={top}]"),
+        format!("[aspect_ratio>=1][height<={tier}][width>{under}][width<={top}]"),
+        format!("[aspect_ratio<1][width>{below}][width<={tier}][height<={top}]"),
+        format!("[aspect_ratio<1][width<={tier}][height>{under}][height<={top}]"),
+    ]
+}
+
+/// Any codec at exactly `tier`.
+fn picture_of(tier: u32) -> String {
+    let f = tier_filters(tier);
+    let any = |kind: &str| f.iter().map(|x| format!("{kind}{x}")).collect::<Vec<_>>().join("/");
+    format!("({})+ba/{}", any("bv*"), any("b"))
+}
+
+/// An MP4 at exactly `tier`: H.264 where YouTube has it at that size, else what else fits in one.
+fn mp4_of(tier: u32) -> String {
+    let f = tier_filters(tier);
+    let any = |kind: &str, codec: &str| f.iter().map(|x| format!("{kind}{x}{codec}")).collect::<Vec<_>>().join("/");
+    let audio = "+ba[acodec^=mp4a][ext=m4a]";
+    format!("({}){audio}/({}){audio}/{}", any("bv*", "[vcodec^=avc1][ext=mp4]"), any("bv*", "[ext=mp4]"), any("b", "[ext=mp4]"))
+}
+
+/// `tier`, then the ones below it, each tried only when the video has none of the one before.
+fn chain(tier: u32, one: fn(u32) -> String) -> String {
+    TIERS.iter().rev().copied().filter(|t| *t <= tier).map(one).collect::<Vec<_>>().join("/")
+}
+
+/// The quality a download format asks for at most; None for sound, "best" and the one-piece stream.
+fn asked_tier(format: &str) -> Option<u32> {
+    match format {
+        "mp4" => Some(1080),
+        f => f.strip_prefix("mp4-").unwrap_or(f).parse().ok(),
+    }
+}
+
+/// The selector for a video whose qualities are known: the best one within the choice and nothing
+/// else, so that a stream which is missing fails (and is asked for elsewhere) instead of quietly
+/// turning into a smaller picture.
+fn exact_format(format: &str, info: &crate::api::types::StreamInfo) -> Option<(u32, String)> {
+    let asked = asked_tier(format)?;
+    let tier = streams::missing_class(info, asked).unwrap_or(0).max(streams::best_class(info, asked));
+    if tier == 0 {
+        return None;
+    }
+    Some((tier, if format.starts_with("mp4") { mp4_of(tier) } else { picture_of(tier) }))
 }
 
 pub(crate) fn public_video_link(input: &str) -> Option<String> {
@@ -538,7 +600,13 @@ fn run_job(job: &Job, track: Option<&CaptionTrack>, cancel: &AtomicBool, progres
     }
     let url = format!("https://www.youtube.com/watch?v={}", job.video.id);
     if let Some(bin) = streams::ytdlp_path() {
-        let fmt = ytdlp_format(&job.format);
+        let exact = asked_tier(&job.format).and_then(|_| streams::get_streams(&job.video.id).ok()).and_then(|i| exact_format(&job.format, &i));
+        let tier = exact.as_ref().map(|(t, _)| *t);
+        let fmt = exact.map(|(_, f)| f).unwrap_or_else(|| ytdlp_format(&job.format));
+        let missing = |r: anyhow::Result<String>| r.map_err(|e| match tier {
+            Some(t) if e.to_string().to_lowercase().contains("requested format") => anyhow::anyhow!(tf!("YouTube doesn't hand out this video in {0}p right now. Try again later, or choose another quality", t)),
+            _ => e,
+        });
         let res = ytdlp_download(&bin, &dir, &url, &fmt, job, &s, ytdlp_name.as_deref(), None, cancel, progress);
         return match res {
             // YouTube wants a signed-in viewer: retry with the browser sign-in's
@@ -548,11 +616,11 @@ fn run_job(job: &Job, track: Option<&CaptionTrack>, cancel: &AtomicBool, progres
                     progress(0.0, translate("Retrying…"));
                     let res = ytdlp_download(&bin, &dir, &url, &fmt, job, &s, ytdlp_name.as_deref(), Some(&cookies), cancel, progress);
                     let _ = std::fs::remove_file(&cookies);
-                    res
+                    missing(res)
                 }
                 None => Err(e),
             },
-            other => other,
+            other => missing(other),
         };
     }
     native_download(job, &dir, custom.as_deref(), cancel, progress)
@@ -570,6 +638,18 @@ fn ytdlp_download(bin: &str, dir: &std::path::Path, url: &str, fmt: &str, job: &
                 progress(0.0, translate("Retrying…"));
                 let hls = format!("{}/{}", fmt.replace("bv*", "bv*[protocol^=m3u8]"), fmt);
                 ytdlp_run(bin, dir, url, &hls, s, &[], merge_mp4, ytdlp_name, cookies, cancel, progress)
+            }
+            other => other,
+        };
+        // the usual clients leave some sizes out, 4K and 8K most of all: ask one that has them
+        let res = match res {
+            Err(e) if e.to_string().to_lowercase().contains("requested format") && !cancel.load(Ordering::SeqCst) => {
+                progress(0.0, translate("Retrying…"));
+                match ytdlp_run(bin, dir, url, fmt, s, &["--extractor-args", YTDLP_ALL], merge_mp4, ytdlp_name, cookies, cancel, progress) {
+                    Err(e2) if e2.to_string() == "cancelled" => Err(e2),
+                    Err(_) => Err(e),
+                    ok => ok,
+                }
             }
             other => other,
         };
@@ -603,6 +683,7 @@ fn ytdlp_download(bin: &str, dir: &std::path::Path, url: &str, fmt: &str, job: &
 /// yt-dlp extractor arguments for the iOS client, including the formats yt-dlp
 /// would otherwise hold back for lack of a PO token.
 // the Android client is the one still served videos made for kids (360p), see streams::android
+pub const YTDLP_ALL: &str = "youtube:player_client=default,android_vr,web_safari";
 pub const YTDLP_IOS: &str = "youtube:player_client=ios,android;formats=missing_pot";
 
 /// Whether a failed yt-dlp run is worth retrying through the iOS client.
@@ -786,6 +867,13 @@ fn native_download(job: &Job, dir: &std::path::Path, name: Option<&str>, cancel:
             (m.mime == "video/mp4" || (!mp4 && m.mime == "video/webm")) &&
             (!mp4 || (m.codecs.contains("avc1") && m.codecs.contains("mp4a"))))
             .max_by_key(|m| m.height).ok_or_else(|| anyhow::anyhow!("No combined stream matches this format. Try Best available or install yt-dlp."))?;
+        // a one-piece stream is 360p: only somebody who asked for that gets it
+        if job.format != "single" {
+            let best = streams::best_class(&info, asked_tier(&job.format).unwrap_or(0));
+            if streams::fmt_class(m) < best {
+                anyhow::bail!(tf!("Install yt-dlp in Settings to download this video in {0}p", best));
+            }
+        }
         (m.clone(), if m.mime == "video/mp4" { "mp4" } else { "webm" })
     };
     let stem = name.map(str::to_string).unwrap_or_else(|| format!("{} [{}]", sanitize(&info.title), job.video.id));
@@ -1590,7 +1678,8 @@ mod format_tests {
     #[test]
     fn the_mp4_choice_prefers_h264_and_aac() {
         let f = super::ytdlp_format("mp4");
-        assert!(f.starts_with("bv*[height<=1080][vcodec^=avc1][ext=mp4]+ba[acodec^=mp4a][ext=m4a]"));
+        assert!(f.starts_with("(bv*[aspect_ratio>=1][height>720][height<=1080][width<=2054][vcodec^=avc1][ext=mp4]/"), "{f}");
+        assert!(f.contains(")+ba[acodec^=mp4a][ext=m4a]"), "{f}");
         // the muxed fallback is an MP4 too, so the option never returns WebM
         assert!(f.ends_with("/b[height<=1080][ext=mp4]"), "{f}");
     }
@@ -1598,7 +1687,8 @@ mod format_tests {
     #[test]
     fn the_smaller_mp4_choices_keep_the_codecs_and_the_container() {
         let f = super::ytdlp_format("mp4-720");
-        assert!(f.starts_with("bv*[height<=720][vcodec^=avc1][ext=mp4]+ba[acodec^=mp4a][ext=m4a]"), "{f}");
+        assert!(f.starts_with("(bv*[aspect_ratio>=1][height>480][height<=720][width<=1369][vcodec^=avc1][ext=mp4]/"), "{f}");
+        assert!(!f.contains("height<=1080"), "{f}");
         assert!(f.ends_with("/b[height<=720][ext=mp4]"), "{f}");
     }
 
@@ -1613,8 +1703,38 @@ mod format_tests {
     #[test]
     fn the_quality_choices_keep_their_selectors() {
         assert_eq!(super::ytdlp_format("best"), "bv*+ba/b");
-        assert_eq!(super::ytdlp_format("720"), "bv*[height<=720]+ba/b[height<=720]/b");
+        let f = super::ytdlp_format("720");
+        assert!(f.ends_with("/bv*[height<=720]+ba/b[height<=720]/b"), "{f}");
         assert_eq!(super::ytdlp_format("audio"), "bestaudio[ext=m4a]/bestaudio");
+    }
+
+    /// Which tiers a picture falls in, by the filters themselves.
+    fn tiers_of(w: u32, h: u32) -> Vec<u32> {
+        let holds = |filter: &str| {
+            filter.trim_matches(|c| c == '[' || c == ']').split("][").all(|part| {
+                let at = part.find(['<', '>']).unwrap();
+                let (name, rest) = part.split_at(at);
+                let number = rest.trim_start_matches(['<', '>', '=']);
+                let op = &rest[..rest.len() - number.len()];
+                let limit: f64 = number.parse().unwrap();
+                let value = match name { "width" => w as f64, "height" => h as f64, _ => (w as f64 / h as f64 * 100.0).round() / 100.0 };
+                match op { "<" => value < limit, "<=" => value <= limit, ">" => value > limit, _ => value >= limit }
+            })
+        };
+        super::TIERS.into_iter().filter(|t| super::tier_filters(*t).iter().any(|f| holds(f))).collect()
+    }
+
+    #[test]
+    fn a_download_is_exactly_the_quality_the_player_shows() {
+        for (w, h) in [
+            (256, 144), (426, 240), (640, 360), (854, 480), (1280, 720), (1920, 1080), (2560, 1440), (3840, 2160), (7680, 4320),
+            // films, wider than a screen
+            (1920, 804), (2560, 1072), (3840, 1600), (1280, 536), (1920, 720), (4096, 2160),
+            // vertical, square and old 4:3 videos
+            (1080, 1920), (720, 1280), (608, 1080), (1080, 1080), (1440, 1080), (640, 480),
+        ] {
+            assert_eq!(tiers_of(w, h), vec![crate::api::streams::quality_class(w, h)], "{w}x{h}");
+        }
     }
 }
 

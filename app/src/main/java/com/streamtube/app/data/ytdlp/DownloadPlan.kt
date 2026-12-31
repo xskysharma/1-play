@@ -24,8 +24,12 @@ data class DownloadPlan(
     val cutSponsors: Boolean = false,
     val embedArt: Boolean = true,
 ) {
-    /** The yt-dlp options that make this file, as option to value (null for a switch). */
-    fun options(outputTemplate: String, sbServer: String): List<Pair<String, String?>> = buildList {
+    /**
+     * The yt-dlp options that make this file, as option to value (null for a switch). [exact]: the quality the video is
+     * known to have within the choice. Only that is taken then, so that a stream that is missing fails and is asked for
+     * elsewhere, instead of quietly turning into a smaller picture.
+     */
+    fun options(outputTemplate: String, sbServer: String, exact: Int? = null): List<Pair<String, String?>> = buildList {
         add("--no-playlist" to null)
         add("--no-mtime" to null)
         add("--newline" to null)
@@ -34,15 +38,14 @@ data class DownloadPlan(
         add("--concurrent-fragments" to "4")
         add("-o" to outputTemplate)
         when (format) {
-            // "res" is the shorter side, so vertical videos count like YouTube counts them.
             DownloadFormat.Best -> {
-                add("-f" to "bv*+ba/b")
+                add("-f" to picture(exact))
                 add("-S" to "res:$height,fps")
                 add("--merge-output-format" to "mkv")
                 add("--remux-video" to "mkv")
             }
             DownloadFormat.Mp4 -> {
-                add("-f" to "bv*+ba/b")
+                add("-f" to picture(exact))
                 // H.264 stops at 1080p on YouTube: above that, the AV1 version is the one MP4 can hold.
                 add("-S" to if (height <= 1080) "res:$height,vcodec:h264,fps,acodec:aac" else "res:$height,ext:mp4:m4a,fps")
                 add("--merge-output-format" to "mp4")
@@ -77,6 +80,11 @@ data class DownloadPlan(
         }
     }
 
+    private fun picture(exact: Int?): String =
+        if (exact != null) of(exact)
+        // Each quality is tried only when the video has none of the one before. The last is for sites that tell no sizes.
+        else TIERS.filter { it <= height }.sortedDescending().joinToString("/") { of(it) } + "/bv*[height<=?$height]+ba/b[height<=?$height]/bv*+ba/b"
+
     fun encode() = listOf(format.key, height, subtitles, cutSponsors, embedArt).joinToString("|")
 
     /** Whether the built-in downloader can make this file: H.264 or AAC as YouTube has it, untouched. */
@@ -84,6 +92,30 @@ data class DownloadPlan(
         (format == DownloadFormat.M4a || format == DownloadFormat.Mp4 && height <= 1080)
 
     companion object {
+        val TIERS = listOf(144, 240, 360, 480, 720, 1080, 1440, 2160, 4320)
+
+        /**
+         * yt-dlp filters that together match exactly the pictures YouTube calls [tier]: a wide film has fewer lines than
+         * its name says (1920x804 is 1080p) and a vertical video more (1080x1920 is 1080p as well).
+         */
+        internal fun filters(tier: Int): List<String> {
+            fun long(t: Int) = t * 16 / 9 * 107 / 100
+            val below = TIERS.filter { it < tier }.maxOrNull() ?: 0
+            val top = long(tier)
+            val under = long(below)
+            return listOf(
+                "[aspect_ratio>=1][height>$below][height<=$tier][width<=$top]",
+                "[aspect_ratio>=1][height<=$tier][width>$under][width<=$top]",
+                "[aspect_ratio<1][width>$below][width<=$tier][height<=$top]",
+                "[aspect_ratio<1][width<=$tier][height>$under][height<=$top]",
+            )
+        }
+
+        private fun of(tier: Int): String = filters(tier).let { f -> "(" + f.joinToString("/") { "bv*$it" } + ")+ba/" + f.joinToString("/") { "b$it" } }
+
+        /** The best quality among [offered] that isn't above [wanted]; null when none of them is known. */
+        fun within(offered: List<Int>, wanted: Int): Int? = offered.filter { it > 0 }.let { all -> all.filter { it <= wanted }.maxOrNull() ?: all.minOrNull() }
+
         /** What the settings ask for, for downloads that start without a question. */
         fun usual(s: AppSettings) = DownloadPlan(
             if (s.dlAudioOnly) DownloadFormat.M4a else DownloadFormat.of(s.dlFormat), s.dlQuality, s.dlSubtitles, s.dlCutSponsors,

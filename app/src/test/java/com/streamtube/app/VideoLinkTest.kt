@@ -21,6 +21,13 @@ class VideoLinkTest {
         assertEquals(74L, VideoLink.startOf(VideoLink.of("dQw4w9WgXcQ", 74_000)))
     }
 
+    @Test fun aChannelsLiveAddress() {
+        assertEquals("https://www.youtube.com/@NASA", VideoLink.liveChannelOf("https://www.youtube.com/@NASA/live"))
+        assertEquals("https://youtube.com/channel/UCabc", VideoLink.liveChannelOf("https://youtube.com/channel/UCabc/live?si=x"))
+        assertNull(VideoLink.liveChannelOf("https://www.youtube.com/live/dQw4w9WgXcQ"))
+        assertNull(VideoLink.liveChannelOf("https://www.youtube.com/@NASA/videos"))
+    }
+
     @Test fun otherForms() {
         assertEquals("https://youtu.be/dQw4w9WgXcQ", VideoLink.usual("vnd.youtube:dQw4w9WgXcQ"))
         assertEquals("https://youtu.be/dQw4w9WgXcQ?t=30", VideoLink.usual("vnd.youtube:dQw4w9WgXcQ?t=30"))

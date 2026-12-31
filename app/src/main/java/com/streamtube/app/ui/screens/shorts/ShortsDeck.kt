@@ -1,6 +1,5 @@
 package com.streamtube.app.ui.screens.shorts
 
-import android.app.ActivityManager
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
@@ -47,7 +46,7 @@ class ShortsDeck(private val c: AppContainer) {
     private var onScreen = true
     private var resumeOnReturn = false
     /** Phones short of memory open one video decoder at a time. */
-    private val roomy = c.context.getSystemService(ActivityManager::class.java)?.isLowRamDevice != true
+    private val roomy = !com.streamtube.app.util.DeviceMemory.isSmall(c.context)
 
     private val _busy = MutableStateFlow(false)
     /** Whether a Short plays or is about to: the screen stays on. */

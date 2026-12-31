@@ -247,7 +247,7 @@ fun DownloadsScreen() {
             Box(Modifier.fillMaxWidth().padding(top = if (com.streamtube.app.ui.LocalTelevision.current) 0.dp else 18.dp), contentAlignment = Alignment.Center) {
                 if (all.isEmpty()) Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(68.dp).clip(RoundedCornerShape(19.dp))
-                        .navigationSurface(RoundedCornerShape(19.dp), LocalSettings.current.glassTheme),
+                        .navigationSurface(RoundedCornerShape(19.dp)),
                         contentAlignment = Alignment.Center) {
                         Icon(com.streamtube.app.ui.icons.AppIcons.Download, null, Modifier.size(36.dp), tint = Color.White)
                     }
@@ -381,11 +381,10 @@ private fun StorageCard(all: List<DownloadEntity>, speeds: List<Long>) {
     }
     val accent = MaterialTheme.colorScheme.primary
     val glow = StreamTubeTheme.extra.glow
-    val second = glow[1]
+    // the sound beside the accent: a quiet grey, told apart in every theme
+    val second = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
     Column(
         Modifier.fillMaxWidth().relief(22.dp)
-            .then(if (s.glassTheme) Modifier.background(Brush.linearGradient(listOf(glow[0].copy(alpha = 0.09f), Color.Transparent, glow[1].copy(alpha = 0.06f))))
-                .faceted(RoundedCornerShape(22.dp)) else Modifier)
             .padding(16.dp),
     ) {
         val whole = (video + audio + (free ?: 0L)).coerceAtLeast(1L).toFloat()
@@ -412,7 +411,7 @@ private fun StorageCard(all: List<DownloadEntity>, speeds: List<Long>) {
             val least = 6.dp.toPx()
             val v = if (video > 0) (size.width * a).coerceAtLeast(least) else 0f
             val s2 = if (audio > 0) (size.width * b).coerceAtLeast(least) else 0f
-            if (v > 0f) drawRect(Brush.horizontalGradient(listOf(accent, accent.copy(alpha = 0.82f)), 0f, v), size = Size(v, size.height))
+            if (v > 0f) drawRect(accent, size = Size(v, size.height))
             if (s2 > 0f) drawRect(second, Offset(if (v > 0f) v + gap else 0f, 0f), Size(s2, size.height))
         }
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -438,8 +437,8 @@ private fun StorageCard(all: List<DownloadEntity>, speeds: List<Long>) {
             Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = pickFolder).heightIn(min = 44.dp).padding(horizontal = if (com.streamtube.app.ui.LocalTelevision.current) 12.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(32.dp).navigationSurface(RoundedCornerShape(11.dp), s.glassTheme), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp), tint = Color.White)
+            Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.FolderOpen, null, Modifier.size(21.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(place, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
             Text("Change", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -608,7 +607,7 @@ private fun ActiveCard(d: DownloadEntity, pace: Pace?, modifier: Modifier, onPau
 private fun RoundAction(icon: ImageVector, desc: String, onClick: () -> Unit, quiet: Boolean = false, navigation: Boolean = false) = IconButton(onClick = onClick) {
     // Keep the full IconButton hit target; only the inset, graphite face is drawn.
     val glass = if (navigation) LocalSettings.current.glassBar else LocalSettings.current.glassTheme
-    Box(Modifier.size(36.dp).clip(CircleShape).then(if (quiet) Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)) else Modifier.navigationSurface(CircleShape, glass)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(36.dp).clip(CircleShape).then(if (quiet) Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)) else Modifier.navigationSurface(CircleShape)), contentAlignment = Alignment.Center) {
         Icon(icon, desc, Modifier.size(20.dp), tint = if (quiet) MaterialTheme.colorScheme.onSurfaceVariant else Color.White)
     }
 }

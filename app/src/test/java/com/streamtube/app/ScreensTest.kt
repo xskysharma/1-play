@@ -256,8 +256,11 @@ class ScreensTest {
         compose.onNode(hasText("Недавние загрузки")).assertExists()
         compose.onNode(hasContentDescription("Настройки")).performClick()
         compose.onNode(hasText("Общие")).assertExists()
-        compose.onNode(hasSetTextAction()).performTextInput("устройства")
-        compose.onNode(hasText("Язык контента YouTube")).assertExists()
+        // The language and country of YouTube follow the device by themselves, so there is no row for them;
+        // the search has to find a page by its translated name.
+        compose.onNode(hasSetTextAction()).performTextInput("общие")
+        settle()
+        compose.onAllNodes(hasText("Общие")).onFirst().assertExists()
     }
 
     @Test
@@ -378,10 +381,13 @@ class ScreensTest {
         runBlocking { c.library.addSearch("jojolion ending") }
         host { SearchScreen(null) }
         val input = compose.onNode(hasSetTextAction())
+        shot("search_start")
         input.performTextInput("jojo")
         compose.onNode(hasText("jojolion ending")).performClick()
         compose.onNode(hasContentDescription("Search filters")).assertExists()
-        compose.onNode(hasSetTextAction() and hasText("jojolion ending")).assertExists()
+        // The results show what was asked for in their bar; tapping it opens the editor again.
+        compose.onNode(hasContentDescription("Edit search")).assertExists()
+        compose.onAllNodes(hasText("jojolion ending")).onFirst().assertExists()
     }
 
     @Test fun searchLive() {
@@ -550,7 +556,9 @@ class ScreensTest {
             }
         }
         val density = compose.density.density
-        val card = compose.onNodeWithTag("tv-focus-card")
+        // The tag is on the space the card is given; the remote focuses the card itself, inside it.
+        val card = compose.onNode(androidx.compose.ui.test.hasParent(androidx.compose.ui.test.hasTestTag("tv-focus-card")) and
+            androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.RequestFocus))
         card.requestFocus()
         settle(600)
         shot("tv_focus_ring_card")

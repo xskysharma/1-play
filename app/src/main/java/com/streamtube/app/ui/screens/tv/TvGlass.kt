@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.streamtube.app.ui.LocalSettings
-import com.streamtube.app.ui.components.glassRim
+import com.streamtube.app.ui.components.hairline
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -126,7 +126,7 @@ internal fun TvMelt(picture: ImageBitmap, screen: IntSize, modifier: Modifier) {
 internal fun paneColour(dark: Boolean) = if (dark) Color.White.copy(alpha = 0.085f) else Color.White.copy(alpha = 0.58f)
 
 /**
- * A pane of glass on a TV: the wallpaper shines through, light falls on its upper edge and its rim is lit. [over] is
+ * A pane of glass on a TV: the wallpaper shines through, with a fine outline. [over] is
  * for one that lies on a picture, where it needs a ground of its own.
  */
 @Composable
@@ -134,14 +134,9 @@ internal fun Modifier.tvGlass(shape: Shape, over: Boolean = false): Modifier {
     val scheme = MaterialTheme.colorScheme
     if (LocalTvWallpaper.current == null) return clip(shape).drawBehind { drawRect(scheme.surfaceContainer) }.border(1.dp, scheme.onSurface.copy(alpha = 0.12f), shape)
     val dark = StreamTubeTheme.extra.isDark
-    val glow = com.streamtube.app.ui.components.TvLight
-    val ground = if (over) scheme.background.copy(alpha = if (dark) 0.52f else 0.66f) else Color.Transparent
-    return clip(shape).drawWithCache {
-        val shine = Brush.verticalGradient(0f to Color.White.copy(alpha = if (dark) 0.13f else 0.5f), 0.5f to Color.White.copy(alpha = if (dark) 0.02f else 0.1f), 1f to Color.Transparent, endY = minOf(size.height, 120.dp.toPx()).coerceAtLeast(1f))
-        onDrawBehind { if (over) drawRect(ground); drawRect(paneColour(dark)); drawRect(shine) }
-    }.border(1.dp, glassRim(dark, glow.last()), shape)
+    val ground = if (over) scheme.background.copy(alpha = if (dark) 0.72f else 0.80f) else Color.Transparent
+    return clip(shape).drawBehind { if (over) drawRect(ground); drawRect(paneColour(dark)) }.border(1.dp, hairline(dark), shape)
 }
-
 /**
  * The light under what the remote is on. There is one for a whole group, and it glides from place to place instead of
  * going out here and on again there. It is only drawn: nothing is measured or built while it moves.
@@ -185,8 +180,7 @@ internal fun Modifier.lensHost(lens: TvLens, corner: Dp = Dp.Unspecified): Modif
         if (a <= 0f) return@drawBehind
         val r = lens.place
         val round = CornerRadius(if (corner == Dp.Unspecified) r.height / 2 else corner.toPx())
-        // A soft shade first: the light lies on the glass, not in it.
-        drawRoundRect(Color(0xFF0B1B38).copy(alpha = 0.18f * a), r.topLeft + Offset(0f, 2.dp.toPx()), r.size, round)
+
         drawRoundRect(lit.copy(alpha = a), r.topLeft, r.size, round)
     }
 }

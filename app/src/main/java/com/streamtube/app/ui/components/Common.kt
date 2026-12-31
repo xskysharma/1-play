@@ -82,6 +82,8 @@ import kotlinx.coroutines.flow.filter
 /** Moving highlight used by loading placeholders. */
 fun Modifier.shimmer(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(8.dp)): Modifier = composed {
     val base = StreamTubeTheme.extra.skeleton
+    // On a small TV a page of moving lights takes the time its real pictures need to load.
+    if (com.streamtube.app.util.DeviceMemory.isSmall(androidx.compose.ui.platform.LocalContext.current)) return@composed this.clip(shape).background(base)
     val transition = rememberInfiniteTransition(label = "shimmer")
     // Read while drawing only: a page full of these would otherwise be built anew in every frame.
     val x = transition.animateFloat(

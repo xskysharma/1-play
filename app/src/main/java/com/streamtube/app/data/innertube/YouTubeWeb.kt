@@ -178,6 +178,10 @@ object YouTubeWeb {
 
     @Volatile private var guest: String? = null
 
+    /** The video that a channel's /live address leads to at this moment. */
+    suspend fun liveNow(url: String): String? =
+        J.s(InnerTube.call("navigation/resolve_url") { put("url", url) }, "/endpoint/watchEndpoint/videoId")?.takeIf { it.length == 11 }
+
     /** A channel's avatar, from its page header. */
     suspend fun channelAvatar(channelUrl: String): String? {
         val id = channelUrl.substringAfter("/channel/", "").substringBefore('/').substringBefore('?').takeIf { it.startsWith("UC") }

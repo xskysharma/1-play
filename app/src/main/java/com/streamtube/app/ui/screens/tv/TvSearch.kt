@@ -164,7 +164,7 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
             if (writing) {
                 Text(if (text.isBlank()) "Recent searches" else "Suggestions", Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp).height(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
                 if (lines == 0) Text("Type with the remote, or press the microphone.", Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), fontSize = 14.sp, lineHeight = 20.sp)
-                else LazyColumn(Modifier.focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Left) board.requestFocus() } }.focusRequester(beside).focusRestorer().focusGroup(), contentPadding = PaddingValues(bottom = 40.dp)) {
+                else LazyColumn(Modifier.focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Left) runCatching { board.requestFocus() } } }.focusRequester(beside).focusRestorer().focusGroup(), contentPadding = PaddingValues(bottom = 40.dp)) {
                     items(lines, key = { if (it < old.size) "old ${old[it]}" else "new ${fresh[it - old.size]}" }) { i ->
                         val q = if (i < old.size) old[i] else fresh[i - old.size]
                         TvLine(if (i < old.size) Icons.Outlined.History else com.streamtube.app.ui.icons.AppIcons.SearchBold, q) { go(q) }
@@ -231,7 +231,7 @@ internal fun TvSystemSearch(text: String, title: String = "Hi, I'm Sky", onDone:
                 keyboardActions = KeyboardActions(onSearch = { search() }),
             )
             LaunchedEffect(Unit) {
-                field.requestFocus()
+                runCatching { field.requestFocus() }
                 androidx.compose.runtime.withFrameNanos { }
                 keyboard?.show()
             }
@@ -246,7 +246,7 @@ private fun TvLine(icon: ImageVector, text: String, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val lit = MaterialTheme.colorScheme.onSurface
     Row(
-        Modifier.padding(horizontal = 12.dp, vertical = 2.dp).fillMaxWidth().onFocusChanged { focused = it.isFocused }.height(44.dp).relief(15.dp, field = true)
+        Modifier.padding(horizontal = 12.dp, vertical = 2.dp).fillMaxWidth().onFocusChanged { focused = it.isFocused }.height(44.dp).relief(15.dp)
             .drawBehind { if (focused) drawRect(lit) }.pressable(onClick = onClick, corner = 15.dp, highlight = false, ring = false).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

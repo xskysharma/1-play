@@ -99,13 +99,12 @@ impl AppView {
     }
 
     pub(super) fn render_bell(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let dark = pal(cx).dark;
+        let ink = pal(cx).text;
         let unread = cx.try_global::<Notices>().map_or(0, |n| n.unread);
         let open = self.notices.is_some();
-        liquid::navigation_button("bell", "bell", dark)
-            .size(rems(CAPSULE - 0.5))
+        liquid::bar_button("bell", "bell", ink)
             .relative()
-            .when(open, |d| d.bg(liquid::navigation_ink(dark).opacity(0.15)))
+            .when(open, |d| d.bg(ink.opacity(0.14)))
             .when(unread > 0, |d| d.child(badge(unread, cx)))
             .when(!open, |d| d.tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(t("Notifications")).build(window, cx)))
             .on_click(cx.listener(|this, _, _, cx| {

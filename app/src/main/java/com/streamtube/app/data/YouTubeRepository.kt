@@ -286,6 +286,11 @@ class YouTubeRepository {
         val t = text.trim()
         if (!t.startsWith("http") && !t.contains("youtu")) return@io null
         val url = if (t.startsWith("http")) t else "https://$t"
+        com.streamtube.app.ui.VideoLink.liveChannelOf(url)?.let { channel ->
+            // Off the air, or when YouTube does not say, the channel itself opens.
+            val now = runCatching { com.streamtube.app.data.innertube.YouTubeWeb.liveNow("$channel/live") }.getOrNull()
+            return@io if (now != null) ResolvedLink.Video(now, 0) else ResolvedLink.Channel(channel)
+        }
         runCatching {
             when (yt.getLinkTypeByUrl(url)) {
                 org.schabi.newpipe.extractor.StreamingService.LinkType.STREAM ->

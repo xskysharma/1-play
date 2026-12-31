@@ -88,9 +88,7 @@ fun TvDock(manager: PlayerManager, state: PlayerState, picture: Dp, focus: Focus
     val light = com.streamtube.app.ui.components.TvLight
     val rim = MaterialTheme.colorScheme.onSurface
     val context = androidx.compose.ui.platform.LocalContext.current
-    val lowMemory = remember(context) {
-        context.getSystemService(android.app.ActivityManager::class.java)?.let { it.isLowRamDevice || it.memoryClass in 1..128 } == true
-    }
+    val lowMemory = com.streamtube.app.util.DeviceMemory.isSmall(context)
     val isLive = state.current?.isLive == true
     // At rest the bar keeps to itself; with the remote on it, it lights up as one.
     val near = animateFloatAsState(if (reached) 1f else 0f, if (lowMemory) androidx.compose.animation.core.snap() else spring(dampingRatio = 1f, stiffness = 420f), label = "dock")

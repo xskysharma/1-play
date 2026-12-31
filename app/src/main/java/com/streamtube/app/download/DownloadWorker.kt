@@ -23,6 +23,7 @@ import com.streamtube.app.data.db.DownloadEntity
 import com.streamtube.app.data.model.MediaStream
 import com.streamtube.app.data.net.Http
 import com.streamtube.app.data.ytdlp.DownloadPlan
+import com.streamtube.app.player.DashManifest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -103,7 +104,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         } catch (e: Exception) {
             android.util.Log.w("DownloadWorker", "built-in download failed, trying yt-dlp", e)
             work.listFiles()?.forEach { it.deleteRecursively() }
-            try { withEngine(entity, plan, work) } catch (c: CancellationException) { throw c } catch (_: Exception) { throw e }
+            try { withEngine(entity, plan, work) } catch (c: CancellationException) { throw c }
+            // The engine says best why the chosen quality isn't there; anything else is told as it first went wrong.
+            catch (x: Exception) { throw if (e is QualityMissing) x else e }
         }
     }
 
@@ -111,7 +114,13 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         if (container.settings.current.restrictedMode) throw com.streamtube.app.data.innertube.RestrictedMode.Blocked()
         val url = if (entity.videoId.contains("://")) entity.videoId else "https://www.youtube.com/watch?v=" + entity.videoId
         val template = File(work, "%(title).150B [%(id).40B].%(ext)s").absolutePath
-        suspend fun attempt(p: DownloadPlan) {
+        // What this video has within the choice. Unknown, for other sites: the best that isn't above it.
+        val exact = if (plan.format.audio || entity.videoId.contains("://")) null else {
+            val known = container.youtube.cachedDetails(entity.videoId) ?: try { container.youtube.video(entity.videoId) }
+                catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            known?.let { DownloadPlan.within(qualities(it), plan.height) }
+        }
+        suspend fun attempt(p: DownloadPlan, more: List<Pair<String, String?>> = emptyList()) {
             var best = 0f
             container.ytdlp.run(url, onProgress = { percent, eta, line ->
                 // The picture and the sound are separate downloads: never let the bar run backwards.
@@ -124,16 +133,32 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     val received = if (size > 0 && percent in 0f..100f) (size * (percent / 100.0)).toLong() else -1L
                     container.downloads.setPace(entity.id, Pace(SpeedMeter.read(line) ?: 0L, eta, received, size, part = true))
                 }
-            }) { DownloadPlan.apply(this, p.options(template, container.settings.current.sbServer)) }
+            }) { DownloadPlan.apply(this, p.options(template, container.settings.current.sbServer, exact) + more) }
         }
-        try {
-            attempt(plan)
+        fun absent(e: Exception) = exact != null && "requested format" in e.message.orEmpty().lowercase()
+        suspend fun whole(more: List<Pair<String, String?>> = emptyList()) = try {
+            attempt(plan, more)
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
             // The cover picture is a nicety: some files can't hold one, which is no reason to lose the download.
-            if (!plan.embedArt || !Regex("thumbnail|mutagen|image", RegexOption.IGNORE_CASE).containsMatchIn(e.message.orEmpty())) throw e
-            attempt(plan.copy(embedArt = false))
+            if (absent(e) || !plan.embedArt || !Regex("thumbnail|mutagen|image", RegexOption.IGNORE_CASE).containsMatchIn(e.message.orEmpty())) throw e
+            attempt(plan.copy(embedArt = false), more)
+        }
+        try {
+            whole()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            if (!absent(e)) throw e
+            // The usual clients leave some sizes out, 4K and 8K most of all: ask ones that have them.
+            try {
+                whole(listOf("--extractor-args" to "youtube:player_client=default,android_vr,web_safari"))
+            } catch (c: CancellationException) {
+                throw c
+            } catch (x: IOException) {
+                if (absent(x)) throw QualityMissing(exact!!) else throw x
+            }
         }
         val file = work.listFiles().orEmpty().filter {
             it.isFile && it.length() > 0 && it.extension.equals(plan.format.ext, ignoreCase = true) &&
@@ -147,14 +172,14 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         return Made(file, DownloadRepository.sanitize(file.nameWithoutExtension) + "." + ext, mime, label, title.takeIf { entity.videoId.contains("://") })
     }
 
-    /** The shorter side of the picture, as "1080" in 1080p. */
+    /** The quality as YouTube names it, "1080" in 1080p. */
     private fun measure(file: File): Int? = runCatching {
         val r = android.media.MediaMetadataRetriever()
         try {
             r.setDataSource(file.absolutePath)
             val w = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toInt()
             val h = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toInt()
-            if (w == null || h == null) null else minOf(w, h)
+            if (w == null || h == null) null else DashManifest.quality(w, h)
         } finally { r.release() }
     }.getOrNull()
 
@@ -162,10 +187,13 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val id = entity.id
         val details = container.youtube.video(entity.videoId, forceRefresh = true)
         val audio = pickAudio(details.audioStreams)
-        val video = if (entity.audioOnly) null else pickVideo(details.videoStreams, plan.height)
-        val muxed = if (!entity.audioOnly && (video == null || audio == null)) details.muxedStreams
-            .filter { it.mimeType.startsWith("video/mp4") && minOf(it.width, it.height) in 1..plan.height }
-            .maxByOrNull { minOf(it.width, it.height) } else null
+        // Exactly the best the video has within the choice. H.264 may stop short of it, and the one-piece stream is
+        // 360p: neither quietly takes its place, yt-dlp fetches the right one instead.
+        val wanted = if (entity.audioOnly) null else DownloadPlan.within(qualities(details), plan.height)
+        val video = wanted?.let { q -> pickVideo(details.videoStreams, q) }
+        val muxed = if (wanted != null && (video == null || audio == null)) details.muxedStreams
+            .firstOrNull { it.mimeType.startsWith("video/mp4") && DashManifest.quality(it.width, it.height) == wanted } else null
+        if (wanted != null && video == null && muxed == null) throw QualityMissing(wanted)
         if (!entity.audioOnly && muxed == null && (audio == null || video == null)) {
             throw IOException("Cannot combine picture and sound in the requested format")
         }
@@ -192,8 +220,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         withContext(Dispatchers.IO) { if (muxed != null) files[0].copyTo(merged, overwrite = true) else mux(files, merged) }
         val label = when {
             audioFile -> "Audio • ${audio?.bitrate?.div(1000) ?: 128} kbps"
-            muxed != null -> "${minOf(muxed.width, muxed.height)}p • MP4"
-            else -> "${minOf(video!!.width, video.height)}p • MP4"
+            else -> "${wanted}p • MP4"
         }
         return Made(merged, DownloadRepository.sanitize(details.title) + " [" + details.id + "].$ext", mime, label)
     }
@@ -229,11 +256,16 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 
     private fun pickVideo(list: List<MediaStream>, quality: Int): MediaStream? {
-        val h264 = list.filter { it.codec.startsWith("avc1") && it.width > 0 && it.height > 0 }
-        fun q(s: MediaStream) = minOf(s.width, s.height)
-        return h264.filter { q(it) <= quality }.maxWithOrNull(compareBy({ q(it) }, { it.fps }))
-
+        val h264 = list.filter { it.codec.startsWith("avc1") && DashManifest.quality(it.width, it.height) == quality }
+        return h264.maxWithOrNull(compareBy({ it.fps }, { it.bitrate }))
     }
+
+    private fun qualities(d: com.streamtube.app.data.model.VideoDetails): List<Int> =
+        (d.videoStreams + d.muxedStreams).filter { it.width > 0 && it.height > 0 }.map { DashManifest.quality(it.width, it.height) }.distinct()
+
+    /** The video has this quality, and it couldn't be had: said plainly, never replaced by a smaller one. */
+    private class QualityMissing(quality: Int) :
+        IOException("YouTube doesn't hand out this video in ${DashManifest.name(quality)} right now. Try again later, or choose another quality.")
 
     /** Several connections when the length is known; otherwise one, range after range. */
     private suspend fun fetch(s: MediaStream, out: File, onProgress: suspend (Long) -> Unit) = withContext(Dispatchers.IO) {

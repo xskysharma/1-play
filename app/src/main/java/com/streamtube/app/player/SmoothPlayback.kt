@@ -14,10 +14,17 @@ class SmoothPlayback {
 
     fun reset() { lastBad = NEVER; stalls.clear() }
 
-    /** [dropped] pictures were left out during [elapsedMs] of a video with [fps]. True: step down. */
-    fun dropped(dropped: Int, elapsedMs: Long, fps: Float, now: Long): Boolean {
+    /**
+     * [dropped] pictures were left out during [elapsedMs] of a video with [fps] played at [speed]. True: step down.
+     * What counts is what is still seen: 60 pictures a second at 2x are 120, half of which no 60 Hz screen could
+     * show anyway, so leaving those out is no stutter.
+     */
+    fun dropped(dropped: Int, elapsedMs: Long, fps: Float, now: Long, speed: Float = 1f): Boolean {
         if (elapsedMs < 500) return false
-        val share = dropped * 1000f / elapsedMs / (if (fps > 1f) fps else 30f)
+        val rate = (if (fps > 1f) fps else 30f)
+        val source = rate * speed.coerceAtLeast(0.1f)
+        val due = minOf(source, maxOf(rate, 60f))
+        val share = 1f - ((source - dropped * 1000f / elapsedMs) / due).coerceIn(0f, 1f)
         if (share < 0.12f) return false
         // Once can be a seek or another app starting; twice within half a minute is the video itself.
         if (now - lastBad in 1..30_000) { val worst = minOf(share, lastShare); reset(); slideshow = worst > 0.5f; return true }

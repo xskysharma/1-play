@@ -312,7 +312,7 @@ fun ChannelsScreen() {
 
 @Composable
 private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier) = Row(
-    modifier.fillMaxWidth().height(48.dp).relief(18.dp, field = true)
+    modifier.fillMaxWidth().height(48.dp).relief(18.dp)
         .padding(start = 16.dp, end = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {

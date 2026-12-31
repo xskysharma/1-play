@@ -58,6 +58,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -550,9 +551,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             // Only a black strip lies behind the bar over Shorts, and no bar lies over other pages: nothing to look through there.
             // Preserve the frosted appearance without recording/blur-rendering page layers while
             // an AndroidView video surface is entering, leaving, or playing.
-            val lowMemoryNavigation = remember(context) {
-                context.getSystemService(android.app.ActivityManager::class.java)?.let { it.isLowRamDevice || it.memoryClass in 1..128 } == true
-            }
+            val lowMemoryNavigation = com.streamtube.app.util.DeviceMemory.isSmall(context)
             val sees = NavigationStyle.useMobileBackdrop(settings.glassBar, floating, inShorts,
                 playing = hasPlayer || showPlayer, lowMemory = lowMemoryNavigation, sdk = android.os.Build.VERSION.SDK_INT)
             // These pages have a separate scrolling body. Record only that body,
@@ -699,7 +698,6 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     Box(Modifier.fillMaxSize().background(behindBar).padding(bottom = if (floating) height else 0.dp)) { content() }
                 CompositionLocalProvider(LocalShowButtons provides showButtons,
                     LocalBarInset provides if (floating) BarHeight + BarGap + navInset + miniRoom + seekRoom else miniRoom,
-                    LocalSeekLane provides (if (seekVisible) (if (seekRow) SeekSize * 2 + 20.dp else SeekSize + 18.dp) else 0.dp),
                     com.streamtube.app.ui.components.LocalNavigationBackdrop provides haze.takeIf { headerBackdrop }) {
                 val seeThrough = wall?.let {
                     val scheme = MaterialTheme.colorScheme
@@ -940,15 +938,16 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     )
                 }
 
-                if (!television && !overHalf && !sheet.fullscreen && !inShorts && dest != null &&
-                    !dest.hasRoute<DownloadsRoute>() && !dest.hasRoute<SearchRoute>() && !dest.hasRoute<WebSignInRoute>()) {
-                    com.streamtube.app.ui.components.DownloadActivity(
-                        Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 90.dp, bottom = barHeight + miniSpace + 14.dp)
-                    )
-                }
-                if (!television && !welcome && !overHalf && !sheet.fullscreen && !inShorts &&
-                    dest != null && !dest.hasRoute<WebSignInRoute>() && settings.checkUpdates) {
-                    com.streamtube.app.ui.components.UpdateBanner(container.updater, settings.updateLater, Modifier.align(Alignment.TopCenter))
+                // The update offer and the running transfers share the corner above the bar, clear of the search and voice buttons.
+                if (!television && !overHalf && !sheet.fullscreen && !inShorts && dest != null && !dest.hasRoute<WebSignInRoute>()) {
+                    val offer = !welcome && settings.checkUpdates && com.streamtube.app.ui.components.updateOffered(container.updater, settings.updateLater)
+                    Column(
+                        Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 90.dp, bottom = barHeight + miniSpace + 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (offer) com.streamtube.app.ui.components.UpdateBanner(container.updater, settings.updateLater, Modifier)
+                        if (!dest.hasRoute<DownloadsRoute>() && !dest.hasRoute<SearchRoute>()) com.streamtube.app.ui.components.DownloadActivity(Modifier, showUpdate = !offer)
+                    }
                 }
                 SnackbarHost(
                     snackbar,

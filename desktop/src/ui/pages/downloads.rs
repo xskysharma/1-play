@@ -178,9 +178,7 @@ fn hero(jobs: &[Job], graph: &[f64], dir: String, cx: &App) -> Div {
         .gap_3()
         .p_4()
         .rounded_2xl()
-        .bg(if p.light > 0. { p.wash(if p.dark { 0.14 } else { 0.08 }) } else { p.surface2.into() })
-        .border_1()
-        .border_color(p.rim())
+        .map(|d| p.relief(d))
         .child(
             div()
                 .flex()
@@ -209,7 +207,7 @@ fn hero(jobs: &[Job], graph: &[f64], dir: String, cx: &App) -> Div {
                             .child(
                                 div().flex().items_end().justify_end().gap(px(2.)).h(px(46.)).w(px(GRAPH_POINTS as f32 * 5.)).children(graph.iter().map(|v| {
                                     let h = fraction((*v / top) as f32);
-                                    div().w(px(3.)).h(px(3. + 43. * h)).rounded_full().bg(linear_gradient(0., linear_color_stop(p.accent2, 0.), linear_color_stop(p.accent, 1.)))
+                                    div().w(px(3.)).h(px(3. + 43. * h)).rounded_full().bg(p.accent)
                                 })),
                             ),
                     )
@@ -225,9 +223,9 @@ fn hero(jobs: &[Job], graph: &[f64], dir: String, cx: &App) -> Div {
                     .rounded_full()
                     .overflow_hidden()
                     .when(video > 0, |d| d.child(div().h_full().w(relative(video as f32 / whole)).rounded_full().bg(p.accent)))
-                    .when(audio > 0, |d| d.child(div().h_full().w(relative(audio as f32 / whole)).rounded_full().bg(p.accent2))),
+                    .when(audio > 0, |d| d.child(div().h_full().w(relative(audio as f32 / whole)).rounded_full().bg(p.text.opacity(0.55)))),
             )
-            .child(div().flex().gap_6().child(legend(p.accent, "Videos", video)).child(legend(p.accent2, "Audio", audio)))
+            .child(div().flex().gap_6().child(legend(p.accent, "Videos", video)).child(legend(p.text.opacity(0.55), "Audio", audio)))
         })
         .child(
             div()

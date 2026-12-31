@@ -20,6 +20,9 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.foundation.background
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.test.core.app.ApplicationProvider
@@ -302,7 +305,8 @@ class ScreenSizesTest {
             }
         }
         settle(2_500)
-        compose.onNodeWithText("42%").assertIsDisplayed()
+        // The track says how far it is to a screen reader; the note itself names no number.
+        compose.onNode(androidx.compose.ui.test.hasProgressBarRangeInfo(androidx.compose.ui.semantics.ProgressBarRangeInfo(0.42f, 0f..1f))).assertExists()
         compose.onRoot().captureRoboImage("screenshots/size_notice_rims.png")
     }
 
@@ -318,9 +322,53 @@ class ScreenSizesTest {
     @Test @Config(qualifiers = PHONE) fun flyoutSubscriptions() = flyout("flyout_subs", "Subscriptions")
     @Test @Config(qualifiers = PHONE) fun flyoutYou() = flyout("flyout_you", "You", light = true)
 
-    /** The lens is accepted by the system's own shader compiler. */
-    @Test @Config(qualifiers = PHONE) fun lensCompiles() { com.streamtube.app.ui.components.lensEffect(800f, 180f, 90f, 3f, true) }
 
+    /** Buttons under the video can be hidden, moved and brought back; the way to do it never goes. */
+    @Test @Config(qualifiers = PHONE) fun watchButtonsAreTheUsersOwn() {
+        runBlocking { c.settings.resetWatchButtons() }
+        playing(); show("watch_buttons")
+        try {
+            compose.onNodeWithText("Share").assertExists()
+            // By hand: a scroll to a node waits for a clock that stands still here.
+            val y = compose.onNodeWithText("Share").fetchSemanticsNode().boundsInRoot.center.y
+            for (i in 1..12) {
+                if (compose.onAllNodesWithText("Edit").fetchSemanticsNodes().any { it.boundsInRoot.width > 0f && it.boundsInRoot.right < 1_000f }) break
+                compose.onRoot().performTouchInput { down(androidx.compose.ui.geometry.Offset(width * 0.85f, y)); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(-width * 0.08f, 0f)) }; up() }
+                settle(400)
+            }
+            compose.onNodeWithText("Edit").performClick(); settle(1_500)
+            shotTop("watch_buttons_edit")
+            runBlocking { c.settings.showWatchButton(com.streamtube.app.data.prefs.WatchButton.Share, false) }
+            settle(500)
+            compose.onAllNodesWithText("Share").assertCountEquals(1)
+        } finally { runBlocking { c.settings.resetWatchButtons() } }
+    }
+
+    /** A short message is solid: whatever lies under it, its ground stays the one plain colour its words were chosen for. */
+    @Test @Config(qualifiers = PHONE) fun messageIsSolid() {
+        val s = c.settings.settings.value
+        compose.setContent {
+            com.streamtube.app.ui.theme.StreamTubeTheme(s) {
+                androidx.compose.runtime.CompositionLocalProvider(com.streamtube.app.ui.LocalContainer provides c, com.streamtube.app.ui.LocalSettings provides s) {
+                    androidx.compose.foundation.layout.Column {
+                        for (page in listOf(androidx.compose.ui.graphics.Color.White, androidx.compose.ui.graphics.Color.Black, androidx.compose.ui.graphics.Color.Red))
+                            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(page).padding(vertical = 20.dp)) {
+                                com.streamtube.app.ui.components.MessagePanel("No more notifications from HindiHits24", "Undo") { }
+                            }
+                    }
+                }
+            }
+        }
+        compose.onRoot().captureRoboImage("screenshots/size_message.png")
+        // Pictures are only written when they are asked for (-Proborazzi.test.record=true).
+        org.junit.Assume.assumeTrue(java.io.File("screenshots/size_message.png").exists())
+        val picture = android.graphics.BitmapFactory.decodeFile("screenshots/size_message.png")
+        val rows = compose.onAllNodesWithText("Undo").fetchSemanticsNodes().map { it.boundsInRoot }
+        org.junit.Assert.assertEquals(3, rows.size)
+        // Just above the words, inside the panel.
+        val grounds = rows.map { picture.getPixel((picture.width * 0.4f).toInt(), (it.top - 10f).toInt()) }
+        org.junit.Assert.assertEquals("$grounds", 1, grounds.toSet().size)
+    }
     /** Share asks for the moment, and the link says it. */
     @Test @Config(qualifiers = PHONE) fun sharePhone() {
         playing(); show("watch_share")

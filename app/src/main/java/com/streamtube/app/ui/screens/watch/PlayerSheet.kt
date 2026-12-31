@@ -93,7 +93,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material.icons.rounded.Forward5
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
+import androidx.compose.material.icons.rounded.Replay5
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -114,8 +116,11 @@ import com.streamtube.app.ui.components.rememberBranding
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// Includes the gap above and below the 60 dp docked pill.
-internal val DockedPlayerHeight = 76.dp
+// Includes the gap above and below the 88 dp docked pill.
+internal val DockedPlayerHeight = 104.dp
+
+/** What one tap on the small player's seek buttons moves. */
+private const val MINI_SEEK_MS = 5_000L
 
 /** Where the player sheet is: 1 = full watch page, 0 = mini player above the bottom bar. */
 @Stable
@@ -240,6 +245,7 @@ fun PlayerSheet(
     val density = LocalDensity.current
     var showSettings by remember { mutableStateOf(false) }
     var openSpeed by remember { mutableStateOf(false) }
+    var openQuality by remember { mutableStateOf(false) }
     var zoom by remember(settings.zoomToFill) { mutableStateOf(settings.zoomToFill) }
     var stretch by remember(settings.stretchFullscreen) { mutableStateOf(settings.stretchFullscreen) }
     val translation by c.translator.state.collectAsState()
@@ -319,8 +325,10 @@ fun PlayerSheet(
         val floating = television || settings.miniPlayerStyle == "youtube"
         val miniH = DockedPlayerHeight
         val gutter = if (fullW < 340.dp) 8.dp else 12.dp
-        val previewH = minOf(48.dp, fullW * 0.14f)
-        val inset = gutter + (miniH - 16.dp - previewH) / 2
+        val previewH = minOf(56.dp, fullW * 0.15f)
+        val inset = gutter + 14.dp
+        // The line that shows how far it is lies under everything else in the pill.
+        val previewY = 8.dp + (miniH - 16.dp - 12.dp - previewH) / 2
         val miniW = previewH * 16f / 9f
         val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
         val previewStart = if (rtl) fullW - inset - miniW else inset
@@ -371,7 +379,7 @@ fun PlayerSheet(
         // Where everything stands when the player is [q] of the way open.
         val topPad = if (fs || television) 0.dp else statusTop
         fun videoXAt(q: Float) = lerp(if (floating) floatXAt() else previewStart, 0.dp, q)
-        fun videoYAt(q: Float) = if (floating) lerp(floatYAt(), topPad * q, q) else lerp((miniH - previewH) / 2, topPad, q)
+        fun videoYAt(q: Float) = if (floating) lerp(floatYAt(), topPad * q, q) else lerp(previewY, topPad, q)
         fun videoWAt(q: Float) = lerp(if (floating) floatW else miniW, videoWExpanded, q)
         fun videoHAt(q: Float) = lerp(if (floating) floatH else previewH, videoHExpanded, q)
         fun detailAt(q: Float) = ((q - 0.4f) / 0.6f).coerceIn(0f, 1f)
@@ -558,8 +566,7 @@ fun PlayerSheet(
                 Box(Modifier.fillMaxWidth().height(miniH)
                     .graphicsLayer { alpha = (1f - at.value * 4f).coerceIn(0f, 1f) }
                     .padding(horizontal = gutter, vertical = 8.dp)
-                    .relief(30.dp, if (television) Color(0xFF282B32) else Color(0xFF3E4652))
-                    .navigationSurface(RoundedCornerShape(30.dp), settings.glassBar))
+                    .navigationSurface(RoundedCornerShape(28.dp)))
             }
             if (topPad > 0.dp) Box(Modifier.fillMaxWidth().height(topPad).drawBehind { drawRect(Color.Black, size = androidx.compose.ui.geometry.Size(size.width, size.height * at.value), alpha = if (floating) at.value else 1f) })
 
@@ -650,8 +657,8 @@ fun PlayerSheet(
                     } else Modifier))
                     .graphicsLayer {
                         if (!floating && !fs && at.value < 1f) {
-                            // Concentric with the 30dp shell at rest, then flatten as the sheet opens.
-                            shape = RoundedCornerShape(previewH * (0.5f * (1f - at.value.coerceIn(0f, 1f))))
+                            // Concentric with the 28 dp shell at rest, then flatten as the sheet opens.
+                            shape = RoundedCornerShape(14.dp * (1f - at.value.coerceIn(0f, 1f)))
                             clip = true
                         }
                         val down = sheet.fsPull.coerceIn(0f, 1f)
@@ -700,8 +707,9 @@ fun PlayerSheet(
                             onToggleFullscreen = { sheet.fullscreen = !sheet.fullscreen },
                             stretched = stretch, onStretch = { stretch = !stretch; zoom = false },
                             onCollapse = { scope.launch { sheet.collapse() } },
-                            onOpenSettings = { openSpeed = false; showSettings = true },
-                            onOpenSpeed = { openSpeed = true; showSettings = true },
+                            onOpenSettings = { openSpeed = false; openQuality = false; showSettings = true },
+                            onOpenSpeed = { openSpeed = true; openQuality = false; showSettings = true },
+                            onOpenQuality = { openSpeed = false; openQuality = true; showSettings = true },
                             onOpenChapters = { sheet.panel = WatchPanel.Chapters },
                             onPip = onPip.takeIf { !state.audioOnly },
                             panel = sheet.panel, onPanel = { sheet.panel = it }, onStop = { manager.stop(); onClosed() },
@@ -811,26 +819,52 @@ fun PlayerSheet(
                 val line = MaterialTheme.colorScheme.primary
                 Box(Modifier.fillMaxWidth().height(miniH).graphicsLayer { alpha = (1f - at.value * 4f).coerceIn(0f, 1f) }) {
                     Row(
-                        Modifier.fillMaxSize().padding(start = inset + miniW, end = gutter + 6.dp, top = 8.dp, bottom = 8.dp).then(dragModifier).clickable(enabled = p < 0.1f) { scope.launch { sheet.expand() } },
+                        Modifier.fillMaxSize().padding(start = inset + miniW, end = gutter + 6.dp, top = 8.dp, bottom = 18.dp).then(dragModifier).clickable(enabled = p < 0.1f) { scope.launch { sheet.expand() } },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(Modifier.weight(1f).padding(start = 10.dp, end = 2.dp)) {
-                            Text(branding.title ?: current.title, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(current.channelName, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // A stream that keeps nothing has nowhere to go back to.
+                        val canSeek by remember { androidx.compose.runtime.derivedStateOf { progress.value.let { !it.live || it.canRewindLive } } }
+                        val buttons: @Composable () -> Unit = {
+                            if (canSeek) MiniButton(Icons.Rounded.Replay5, "Back 5 seconds") { manager.seekBy(-MINI_SEEK_MS) }
+                            IconButton(onClick = { manager.togglePlay() }, modifier = Modifier.size(width = 48.dp, height = 44.dp)) {
+                                androidx.compose.animation.AnimatedContent(
+                                    state.isPlaying,
+                                    transitionSpec = { (androidx.compose.animation.scaleIn(initialScale = 0.6f) + androidx.compose.animation.fadeIn()) togetherWith (androidx.compose.animation.scaleOut(targetScale = 0.6f) + androidx.compose.animation.fadeOut()) },
+                                    label = "miniPlay",
+                                ) { playing -> Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play", tint = Color.White, modifier = Modifier.size(30.dp)) }
+                            }
+                            if (canSeek) MiniButton(Icons.Rounded.Forward5, "Forward 5 seconds") { manager.seekBy(MINI_SEEK_MS) }
                         }
-                        IconButton(onClick = { manager.togglePlay() }, modifier = Modifier.size(48.dp)) {
-                            androidx.compose.animation.AnimatedContent(
-                                state.isPlaying,
-                                transitionSpec = { (androidx.compose.animation.scaleIn(initialScale = 0.6f) + androidx.compose.animation.fadeIn()) togetherWith (androidx.compose.animation.scaleOut(targetScale = 0.6f) + androidx.compose.animation.fadeOut()) },
-                                label = "miniPlay",
-                            ) { playing -> Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play", tint = Color.White) }
+                        val close: @Composable () -> Unit = { MiniButton(Icons.Filled.Close, "Close", 22.dp) { manager.stop(); onClosed() } }
+                        val title = branding.title ?: current.title
+                        if (fullW >= 520.dp) {
+                            Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
+                                Text(title, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(current.channelName, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.82f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            buttons()
+                            close()
+                        } else {
+                            // On a phone the title keeps a line of its own, and the buttons have the one under it.
+                            // The row starts at the picture's edge: on a 320 dp phone its four buttons need all of it.
+                            Column(Modifier.weight(1f)) {
+                                Text(title, Modifier.padding(start = 12.dp, end = 10.dp), color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    buttons()
+                                    Spacer(Modifier.weight(1f))
+                                    close()
+                                }
+                            }
                         }
-                        IconButton(onClick = { manager.stop(); onClosed() }, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Close, "Close", tint = Color.White) }
                     }
-                    // Only drawn again as the time moves, not laid out.
-                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = inset + miniW + 10.dp, end = gutter + 32.dp, bottom = 14.dp).height(2.dp).clip(RoundedCornerShape(1.dp)).background(Color.White.copy(alpha = 0.18f)).drawBehind {
+                    // How far it is. Only drawn again as the time moves, not laid out.
+                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = inset, end = inset, bottom = 17.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.26f)).drawBehind {
                         val now = progress.value
-                        if (now.durationMs > 0) drawRect(line, size = androidx.compose.ui.geometry.Size(size.width * (now.positionMs.toFloat() / now.durationMs).coerceIn(0f, 1f), size.height))
+                        val end = if (now.live) now.railEndMs else now.durationMs
+                        val share = if (now.live && now.atLiveEdge) 1f else if (end > 0) (now.positionMs.toFloat() / end).coerceIn(0f, 1f) else 0f
+                        if (share > 0f) drawRect(if (now.live) Color(0xFFFF3B4E) else line,
+                            topLeft = androidx.compose.ui.geometry.Offset(if (rtl) size.width * (1f - share) else 0f, 0f),
+                            size = androidx.compose.ui.geometry.Size(size.width * share, size.height))
                     })
                 }
             }
@@ -838,8 +872,13 @@ fun PlayerSheet(
     }
 
     if (showSettings) {
-        PlayerSettingsSheet(manager, state, zoom && !stretch, { stretch = false; zoom = it }, stretch, { stretch = it; zoom = false }, stats, { stats = it }, openSpeed = openSpeed) { showSettings = false }
+        PlayerSettingsSheet(manager, state, zoom && !stretch, { stretch = false; zoom = it }, stretch, { stretch = it; zoom = false }, stats, { stats = it }, openSpeed = openSpeed, openQuality = openQuality) { showSettings = false }
     }
+}
+
+@Composable
+private fun MiniButton(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, glyph: androidx.compose.ui.unit.Dp = 26.dp, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(width = 48.dp, height = 44.dp)) { Icon(icon, name, tint = Color.White, modifier = Modifier.size(glyph)) }
 }
 
 /** Where the floating player may go, as the screen is now. */
@@ -958,8 +997,13 @@ private fun FloatingOverlay(manager: PlayerManager, playing: Boolean, controls: 
                 IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).size(36.dp)) {
                     Icon(Icons.Filled.Close, "Close", tint = Color.White, modifier = Modifier.size(20.dp))
                 }
-                IconButton(onClick = { manager.togglePlay() }, modifier = Modifier.align(Alignment.Center).size(44.dp)) {
-                    Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play", tint = Color.White, modifier = Modifier.size(32.dp))
+                Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
+                    val canSeek = !progress.live || progress.canRewindLive
+                    if (canSeek) MiniButton(Icons.Rounded.Replay5, "Back 5 seconds") { manager.seekBy(-MINI_SEEK_MS) }
+                    IconButton(onClick = { manager.togglePlay() }, modifier = Modifier.size(48.dp)) {
+                        Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play", tint = Color.White, modifier = Modifier.size(32.dp))
+                    }
+                    if (canSeek) MiniButton(Icons.Rounded.Forward5, "Forward 5 seconds") { manager.seekBy(MINI_SEEK_MS) }
                 }
                 if (onPip != null) IconButton(onClick = onPip, modifier = Modifier.align(Alignment.BottomEnd).size(36.dp)) {
                     Icon(androidx.compose.material.icons.Icons.Rounded.PictureInPictureAlt, "Small window over other apps", tint = Color.White, modifier = Modifier.size(19.dp))
@@ -967,6 +1011,8 @@ private fun FloatingOverlay(manager: PlayerManager, playing: Boolean, controls: 
             }
         }
         val frac = if (progress.durationMs > 0) progress.positionMs.toFloat() / progress.durationMs else 0f
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(frac.coerceIn(0f, 1f)).height(3.dp).background(MaterialTheme.colorScheme.primary))
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.3f))) {
+            Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).height(4.dp).background(MaterialTheme.colorScheme.primary))
+        }
     }
 }

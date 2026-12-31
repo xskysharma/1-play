@@ -54,11 +54,12 @@ object MediaSources {
         MediaCache.register(d)
         // A fresh URL alone cannot fix an unsupported adaptive track or a bad byte index.
         if (alternate && !audioOnly) {
-            d.muxedStreams.filter { it.url.isNotBlank() }.maxByOrNull { it.height }?.let {
-                return ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(base.setUri(it.url).build())
-            }
+            // HLS has every quality to choose from; the muxed stream is 360p.
             d.hlsUrl?.takeIf { it.isNotBlank() }?.let {
                 return HlsMediaSource.Factory(dataSourceFactory).createMediaSource(base.setUri(it).build())
+            }
+            d.muxedStreams.filter { it.url.isNotBlank() }.maxByOrNull { it.height }?.let {
+                return ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(base.setUri(it.url).build())
             }
         }
         val video = if (audioOnly) emptyList() else d.videoStreams.filter { it.hasIndex }
@@ -71,7 +72,9 @@ object MediaSources {
             return DashMediaSource.Factory(cachedFactory).createMediaSource(manifest, item)
         }
 
-        // Older or unusual videos: a muxed progressive stream, then YouTube's own manifests.
+        // Older or unusual videos.
+        // A manifest with every quality comes before one stream of a single, mostly small, size.
+        if (!audioOnly) d.hlsUrl?.let { return HlsMediaSource.Factory(dataSourceFactory).createMediaSource(base.setUri(it).build()) }
         d.muxedStreams.maxByOrNull { it.height }?.let { s ->
             return ProgressiveMediaSource.Factory(cachedFactory).createMediaSource(base.setUri(s.url).build())
         }

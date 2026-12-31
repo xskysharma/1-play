@@ -80,13 +80,7 @@ val LocalGlassUsers = androidx.compose.runtime.staticCompositionLocalOf<androidx
  */
 object GlassLook {
     /** The share of the glass's own colour, by the "Glass look" setting. */
-    fun tint(look: String) = when (look) { "clear" -> 0.84f; "solid" -> 0.96f; else -> 0.90f }
-
-    /** How much of the accent the glass takes on. */
-    fun accent(look: String) = when (look) { "clear" -> 0.05f; "solid" -> 0.05f; else -> 0.06f }
-
-    /** The light that falls on its upper part. */
-    fun sheen(dark: Boolean) = if (dark) 0.05f else 0.30f
+    fun tint(look: String) = when (look) { "clear" -> 0.86f; "solid" -> 0.98f; else -> 0.96f }
 
     /** Grey text is lifted towards the main colour: the usual grey would sink into a bright picture. */
     fun secondaryText(dark: Boolean) = if (dark) Color(0xFFE6E6EA) else Color(0xFF303034)
@@ -105,15 +99,12 @@ object GlassLook {
     }
 
     /** What the glass looks like with [behind] under it, at its brightest or darkest spot. */
-    fun over(behind: Color, base: Color, accent: Color, look: String, dark: Boolean): Color {
-        val glass = accent.copy(alpha = accent(look)).compositeOver(base.copy(alpha = tint(look)).compositeOver(behind))
-        return if (dark) Color.White.copy(alpha = sheen(true)).compositeOver(glass) else glass
-    }
+    fun over(behind: Color, base: Color, look: String): Color =
+        base.copy(alpha = tint(look)).compositeOver(behind)
 }
 
 /**
- * Frosted glass in [shape] over whatever [state] sees: a deep blur, the glass's own colour with a
- * breath of the accent, light falling on its upper part, and a rim that catches it at two corners.
+ * Frosted glass in [shape] over whatever [state] sees: a deep blur, the glass's own neutral colour and a fine outline.
  */
 @Composable
 fun Modifier.glass(state: HazeState, shape: Shape, base: Color = MaterialTheme.colorScheme.surfaceContainer): Modifier {
@@ -124,8 +115,6 @@ fun Modifier.glass(state: HazeState, shape: Shape, base: Color = MaterialTheme.c
     val users = LocalGlassUsers.current
     if (blurs && users != null && state === LocalGlass.current) androidx.compose.runtime.DisposableEffect(users) { users.intValue++; onDispose { users.intValue-- } }
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val glow = StreamTubeTheme.extra.glow
-    val light = Color.White.copy(alpha = GlassLook.sheen(dark))
     val own = if (blurs) GlassLook.tint(look) else 0.94f
     val filled = if (blurs) clip(shape).hazeEffect(state) {
         blurRadius = if (look == "clear") 26.dp else 36.dp
@@ -133,45 +122,18 @@ fun Modifier.glass(state: HazeState, shape: Shape, base: Color = MaterialTheme.c
         // Blurred at a third of the size: it looks the same, for a ninth of the work in every frame of scrolling.
         inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(0.33f)
         backgroundColor = base
-        tints = listOf(HazeTint(base.copy(alpha = own)), HazeTint(glow.first().copy(alpha = GlassLook.accent(look))))
+        // neutral in every theme: a wash of the accent over dark glass only looked muddy
+        tints = listOf(HazeTint(base.copy(alpha = own)))
         // Before Android 12 there is no blur, so the glass is nearly solid.
         fallbackTint = HazeTint(base.copy(alpha = 0.96f))
-    } else clip(shape).background(base.copy(alpha = own)).background(Brush.linearGradient(glow.map { it.copy(alpha = 0.10f) }))
-    return filled.drawWithCache {
-        val sheen = Brush.verticalGradient(
-            0f to light, 0.32f to light.copy(alpha = light.alpha * 0.35f),
-            1f to Color.Transparent, endY = minOf(size.height, 160.dp.toPx()).coerceAtLeast(1f),
-        )
-        onDrawBehind { drawRect(sheen) }
-    }.border(1.dp, glassRim(dark, glow.last()), shape)
+    } else clip(shape).background(base.copy(alpha = own))
+    return filled.border(1.dp, hairline(dark), shape)
 }
 
-
-/** A cached bevel for scrolling cards. No backdrop sampling or extra layout passes. */
+/** Outlines a card, or shows in the accent that it is the chosen one. */
 @Composable
-internal fun Modifier.faceted(shape: Shape, active: Boolean = false): Modifier {
-    val colors = MaterialTheme.colorScheme
-    if (!LocalSettings.current.glassTheme) return this
-    val dark = colors.background.luminance() < 0.5f
-    return drawWithCache {
-        val edge = Brush.verticalGradient(
-            0f to Color.White.copy(alpha = if (dark) 0.12f else 0.48f),
-            0.18f to Color.White.copy(alpha = if (dark) 0.03f else 0.12f),
-            0.6f to Color.Transparent,
-            1f to Color.Black.copy(alpha = if (dark) 0.10f else 0.035f),
-        )
-        onDrawBehind { drawRect(edge) }
-    }.border(1.dp, if (active) Brush.linearGradient(StreamTubeTheme.extra.glow) else glassRim(dark, colors.primary), shape)
-}
-
-/** The lit edge: bright where the light comes from, faint along the sides, a glint of the accent opposite. */
-fun glassRim(dark: Boolean, accent: Color): Brush = Brush.linearGradient(
-    0f to Color.White.copy(alpha = if (dark) 0.38f else 0.98f),
-    0.32f to (if (dark) Color.White else Color.Black).copy(alpha = 0.12f),
-    0.70f to (if (dark) Color.White else Color.Black).copy(alpha = 0.09f),
-    0.86f to accent.copy(alpha = 0.23f),
-    1f to Color.White.copy(alpha = if (dark) 0.23f else 0.88f),
-)
+internal fun Modifier.faceted(shape: Shape, active: Boolean = false): Modifier =
+    if (active) border(1.5.dp, MaterialTheme.colorScheme.primary, shape) else border(1.dp, hairline(StreamTubeTheme.extra.isDark), shape)
 
 /** Text colours for things written on glass. */
 @Composable
@@ -181,7 +143,7 @@ internal fun OnGlass(content: @Composable () -> Unit) {
     val look = LocalSettings.current.glassLook
     val dark = scheme.background.luminance() < 0.5f
     val primary = remember(scheme.primary, look, dark) {
-        GlassLook.readable(scheme.primary, GlassLook.over(if (dark) Color.White else Color.Black, scheme.surfaceContainer, scheme.primary, look, dark))
+        GlassLook.readable(scheme.primary, GlassLook.over(if (dark) Color.White else Color.Black, scheme.surfaceContainer, look))
     }
     MaterialTheme(
         colorScheme = scheme.copy(onSurfaceVariant = GlassLook.secondaryText(dark), primary = primary),
@@ -201,26 +163,12 @@ fun sidePanels(): Boolean {
 
 internal val TvLight = listOf(Color(0xFF6FA8FF), Color(0xFF8C9BFF))
 
-/**
- * What every sheet, dialog and menu is made of: frosted glass with the glass theme, and otherwise a
- * solid surface with the accent's light in its upper corners. Both have the same lit rim.
- */
+/** What every sheet, dialog and menu is made of: frosted glass with the glass theme, and otherwise one solid colour. */
 @Composable
 internal fun Modifier.panel(shape: Shape): Modifier {
     LocalGlass.current?.let { return glass(it, shape) }
-    val scheme = MaterialTheme.colorScheme
-    val dark = scheme.background.luminance() < 0.5f
-    // On the TV a panel takes its light from the pages' blue, or it would look like a warning.
-    val glow = if (com.streamtube.app.ui.screens.tv.LocalTvWallpaper.current != null) TvLight else StreamTubeTheme.extra.glow
-    val base = scheme.surfaceContainerHigh
-    return clip(shape).drawWithCache {
-        val reach = maxOf(minOf(size.width, 420.dp.toPx()), 1f)
-        val left = Brush.radialGradient(listOf(glow.first().copy(alpha = if (dark) 0.15f else 0.12f), Color.Transparent), androidx.compose.ui.geometry.Offset.Zero, reach)
-        val right = Brush.radialGradient(listOf(glow.last().copy(alpha = if (dark) 0.11f else 0.10f), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width, 0f), reach * 0.8f)
-        onDrawBehind { drawRect(base); drawRect(left); drawRect(right) }
-    }.border(1.dp, glassRim(dark, glow.last()), shape)
+    return clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).border(1.dp, hairline(StreamTubeTheme.extra.isDark), shape)
 }
-
 /** Text on a panel: on glass its greys and accent are lifted. */
 @Composable
 internal fun OnPanel(content: @Composable () -> Unit) {
@@ -390,22 +338,20 @@ fun ChoicePanel(title: String, note: String?, options: List<String>, notes: List
     }
 }
 
-/** The short message at the foot of the screen: a small panel, with its action as a lit pill. */
+/** The short message at the foot of the screen. It is solid on every theme, so what is behind it never shows through the words. */
 @Composable
 fun MessagePanel(message: String, action: String?, modifier: Modifier = Modifier, onAction: () -> Unit) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
-    OnPanel {
-        Row(modifier.padding(horizontal = 14.dp).widthIn(max = 520.dp).panel(shape).heightIn(min = 48.dp).padding(start = 18.dp, end = if (action != null) 7.dp else 18.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Text(message, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            if (action != null) Box(
-                Modifier.padding(start = 14.dp).pressable(onClick = onAction, sink = 0.94f, corner = 18.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(Brush.linearGradient(StreamTubeTheme.extra.glow)).heightIn(min = 36.dp).padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) { androidx.compose.material3.Text(action, color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
-        }
+    Row(modifier.padding(horizontal = 14.dp).widthIn(max = 520.dp).shadow(6.dp, shape).navigationSurface(shape).heightIn(min = 52.dp)
+        .padding(start = 20.dp, end = if (action != null) 8.dp else 20.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.Text(message, Modifier.weight(1f, fill = false), color = NavigationInk, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        if (action != null) Box(
+            Modifier.padding(start = 14.dp).pressable(onClick = onAction, sink = 0.94f, corner = 18.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(NavigationInk).heightIn(min = 36.dp).padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center,
+        ) { androidx.compose.material3.Text(action, color = Color(com.streamtube.app.ui.NavigationStyle.solidArgb), style = MaterialTheme.typography.labelLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
     }
 }
-
 /** A notice may show a percentage only when its caller knows which file it describes. */
 @Composable
 fun DownloadNotice(message: String, progress: Float?, onView: () -> Unit) {
@@ -415,7 +361,7 @@ fun DownloadNotice(message: String, progress: Float?, onView: () -> Unit) {
     }
 }
 
-/** A slim track with a soft top reflection. Only unknown, running transfers need a repeating animation. */
+/** A slim, flat track. Only unknown, running transfers need a repeating animation. */
 @Composable
 internal fun DownloadTrack(
     progress: Float?, modifier: Modifier = Modifier, ink: Color = MaterialTheme.colorScheme.onSurface,
@@ -433,7 +379,6 @@ internal fun DownloadTrack(
         else -> Modifier.progressSemantics(fraction)
     }
     Box(modifier.then(range).clip(androidx.compose.foundation.shape.CircleShape).drawWithCache {
-        val shine = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.24f), Color.Transparent, Color.Black.copy(alpha = 0.08f)))
         val accent = Brush.horizontalGradient(colors)
         val radius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
         val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -444,24 +389,23 @@ internal fun DownloadTrack(
             val origin = androidx.compose.ui.geometry.Offset(size.width * (if (rtl) 1f - start - length else start), 0f)
             val fill = androidx.compose.ui.geometry.Size(size.width * length, size.height)
             if (length > 0f) drawRoundRect(accent, origin, fill, radius)
-            drawRect(shine)
         }
     })
 }
 
 /** Compact transfer dock. Media and updates have their own destinations. */
 @Composable
-internal fun DownloadActivity(modifier: Modifier) {
+internal fun DownloadActivity(modifier: Modifier, showUpdate: Boolean = true) {
     val c = com.streamtube.app.ui.LocalContainer.current
     val actions = com.streamtube.app.ui.LocalActions.current
     val rows = remember(c) { c.db.downloads().transfers() }.collectAsState(emptyList()).value
-    val state = c.updater.state.collectAsState().value
+    val state = c.updater.state.collectAsState().value.let { if (showUpdate) it else UpdateState.Idle }
     val update = state as? UpdateState.Downloading
     if (rows.isEmpty() && update == null && state !is UpdateState.Ready) return
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
     val colours = MaterialTheme.colorScheme
     Column(modifier.widthIn(max = 256.dp).shadow(7.dp, shape)
-        .background(colours.surface.copy(alpha = 0.97f)).faceted(shape)) {
+        .clip(shape).background(cardFace).border(1.dp, hairline(StreamTubeTheme.extra.isDark), shape)) {
         if (rows.isNotEmpty()) {
             val first = rows.first()
             val saving = first.status == com.streamtube.app.data.db.DownloadEntity.MERGING
@@ -492,19 +436,6 @@ internal fun DownloadActivity(modifier: Modifier) {
             }
         }
     }
-}
-
-/** Shared smoked surface. Cache the rim to avoid a blur layer per scrolling row. */
-@Composable
-internal fun Modifier.smoked(shape: Shape): Modifier {
-    if (!LocalSettings.current.glassTheme) return background(Color(0xFF262F38), shape)
-    val face = androidx.compose.runtime.remember {
-        Brush.verticalGradient(listOf(Color(0xDF455461), Color(0xED26313B), Color(0xEB1E242C)))
-    }
-    val edge = androidx.compose.runtime.remember {
-        Brush.linearGradient(listOf(Color(0x99FFFFFF), Color(0x22FFFFFF), Color(0x55D0DFEA)))
-    }
-    return background(face, shape).border(0.9.dp, edge, shape)
 }
 
 @Composable

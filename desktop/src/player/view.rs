@@ -279,9 +279,26 @@ fn quality_label(q: u32, fps: f64) -> String {
     format!("{q}p{}{badge}", fps_suffix(fps))
 }
 
+/// What stands on the quality button: "4K60", "1080p60", "720p".
+fn quality_chip(q: u32, fps: f64) -> String {
+    match q {
+        4320.. => format!("8K{}", fps_suffix(fps)),
+        2160.. => format!("4K{}", fps_suffix(fps)),
+        _ => format!("{q}p{}", fps_suffix(fps)),
+    }
+}
+
 #[cfg(test)]
 mod quality_label_tests {
-    use super::{fps_suffix, quality_label};
+    use super::{fps_suffix, quality_chip, quality_label};
+
+    #[test]
+    fn the_button_names_what_plays() {
+        assert_eq!(quality_chip(4320, 60.0), "8K60");
+        assert_eq!(quality_chip(2160, 24.0), "4K");
+        assert_eq!(quality_chip(1440, 59.94), "1440p60");
+        assert_eq!(quality_chip(720, 30.0), "720p");
+    }
 
     #[test]
     fn marks_high_frame_rates_and_resolutions() {
@@ -2179,10 +2196,13 @@ impl PlayerView {
         let pl_speed = pl.speed;
         let pl_audio_only = pl.audio_only;
         let decoded = if !pl_audio_only && pl.video_size.0 >= 100. && pl.video_size.1 >= 100. {
-            Some(quality_label(pl.current_height(), pl.current_fps()))
+            Some(quality_chip(pl.current_height(), pl.current_fps()))
         } else {
             None
         };
+        // Always on the bar: what plays now, else what was asked for while it loads.
+        let quality_button = (!pl_audio_only && !pl.available_qualities().is_empty())
+            .then(|| decoded.unwrap_or_else(|| if pl.quality > 0 { quality_chip(pl.quality, 0.) } else { translate("Auto").to_string() }));
         let has_captions = pl.streams.as_ref().map(|s| !s.captions.is_empty()).unwrap_or(false);
         let storyboard = pl.storyboard.clone();
         let st = store::settings_snapshot();
@@ -2580,11 +2600,7 @@ impl PlayerView {
                         .children(catch_up),
                 )
             })
-            .when_some(decoded.filter(|_| bar_w >= 1080.), |d, label| {
-                d.child(div().flex_none().rounded_full().px_2().py_1()
-                    .border_1().border_color(hsla(0., 0., 1., 0.28)).bg(hsla(0.61, 0.3, 0.08, 0.73))
-                    .text_xs().font_weight(FontWeight::SEMIBOLD).text_color(white()).child(label))
-            })
+
             .when_some(chapter_title.filter(|_| !narrow && !store::settings_snapshot().hide_chapters), |d, c| {
                 d.child(
                     div()
@@ -2799,6 +2815,37 @@ impl PlayerView {
                 }))),
             };
         }
+        // The quality is one click away and never hidden behind the settings menu.
+        let right = right.when_some(quality_button.filter(|_| bar_w <= 0. || bar_w >= 340.), |d, label| {
+            d.child(
+                div()
+                    .id("c-quality")
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .h(ctl_h)
+                    .min_w(if compact { px(46.) } else { px(56.) })
+                    .px_2()
+                    .rounded_full()
+                    .bg(white().opacity(0.13))
+                    .border_1().border_color(white().opacity(0.20))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
+                    .text_color(white())
+                    .text_size(if compact { px(12.) } else { px(13.) })
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .whitespace_nowrap()
+                    .child(label)
+                    .when(self.menu.is_none(), |b| b.tooltip(|window, cx| component::tooltip::Tooltip::new(translate("Quality")).build(window, cx)))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let just_closed = this.menu_closed_at.elapsed() < std::time::Duration::from_millis(400);
+                        this.menu = if matches!(this.menu, Some(Menu::Quality)) || just_closed { None } else { Some(Menu::Quality) };
+                        this.poke(cx);
+                        cx.notify();
+                    })),
+            )
+        });
         let right = right.child(ctl_btn("c-settings", "settings").when(self.menu.is_none(), |b| b.tooltip(|window, cx| component::tooltip::Tooltip::new(translate("Settings")).build(window, cx))).on_click(cx.listener(|this, _, _, cx| {
                 // a mouse-down here already closed an open menu (outside click); don't reopen it
                 let just_closed = this.menu_closed_at.elapsed() < std::time::Duration::from_millis(400);
@@ -3054,7 +3101,8 @@ impl PlayerView {
             .right_3()
             .bottom(px(70.))
             .w({ let w = self.root_bounds.get().size.width; if w > px(0.) { (w - px(24.)).max(px(1.)).min(px(300.)) } else { px(300.) } })
-            .max_h(px(380.))
+            // as tall as the player has room for, so that little of it is ever below the fold
+            .max_h({ let h = self.root_bounds.get().size.height; if h > px(0.) { (h - px(96.)).max(px(120.)).min(px(520.)) } else { px(380.) } })
             .overflow_y_scroll()
             .py_2()
             .rounded_2xl()
@@ -3097,11 +3145,13 @@ impl PlayerView {
                 let rotation = pl.rotation;
                 let has_annotations = !pl.annotations.is_empty();
                 let audio_track = pl.audio_track.clone();
-                // youtube.com's order, top to bottom: Ambient mode, Annotations, Audio track,
-                // Subtitles/CC, Playback speed, Quality. The app's own audio options go
-                // first, where youtube.com has Stable Volume; Loop, Stats for nerds and the
-                // rest are in the right-click menu, as on youtube.com.
+                // What is changed most comes first: a small player shows only the top of this
+                // list, and nobody looks for the quality below its edge. Loop, Stats for nerds
+                // and the rest are in the right-click menu, as on youtube.com.
                 panel = panel
+                    .when(!audio_only, |d| d.child(row("m-q".into(), Some("settings"), translate("Quality").into(), Some(q.clone()), false).on_click(cx.listener(|t, _, _, cx| { t.menu = Some(Menu::Quality); cx.notify() }))))
+                    .when(!live, |d| d.child(row("m-s".into(), Some("gauge"), translate("Playback speed").into(), Some(speed_label(speed)), false).on_click(cx.listener(|t, _, _, cx| { t.menu = Some(Menu::Speed); cx.notify() }))))
+                    .child(row("m-c".into(), Some("captions"), translate("Subtitles/CC").into(), Some(caption), false).on_click(cx.listener(|t, _, _, cx| { t.menu = Some(Menu::Captions); cx.notify() })))
                     .child(
                         row("m-ao".into(), Some("headphones"), translate("Audio only (background)").into(), Some(translate(if audio_only { "On" } else { "Off" }).into()), false)
                             .on_click(cx.listener(|t, _, _, cx| { t.menu = Some(Menu::AudioOnly); cx.notify() })),
@@ -3132,12 +3182,9 @@ impl PlayerView {
                         let cur = audio_track.unwrap_or_else(|| translate("Default").into());
                         d.child(row("m-a".into(), Some("languages"), translate("Audio track").into(), Some(cur), false).on_click(cx.listener(|t, _, _, cx| { t.menu = Some(Menu::Audio); cx.notify() })))
                     })
-                    .child(row("m-c".into(), Some("captions"), translate("Subtitles/CC").into(), Some(caption), false).on_click(cx.listener(|t, _, _, cx| { t.menu = Some(Menu::Captions); cx.notify() })))
-                    .when(!live, |d| d.child(row("m-s".into(), Some("gauge"), translate("Playback speed").into(), Some(speed_label(speed)), false).on_click(cx.listener(|t, _, _, cx| { t.menu = Some(Menu::Speed); cx.notify() }))))
                     .when(!audio_only, |d| d.child(row("m-picture".into(), Some("contrast"), translate("Picture").into(), Some(String::new()), false).on_click(cx.listener(|t, _, _, cx| { t.menu = Some(Menu::Picture); cx.notify() }))))
                     .child(row("m-more-controls".into(), Some("ellipsis"), translate("More player controls").into(), Some(String::new()), false).on_click(cx.listener(|t, _, _, cx| { t.menu = Some(Menu::MoreControls); cx.notify() })))
-                    .child(row("m-controls".into(), Some("sliders-horizontal"), translate("Customize player controls").into(), Some(String::new()), false).on_click(cx.listener(|t, _, _, cx| { t.menu = Some(Menu::Controls); cx.notify() })))
-                    .child(row("m-q".into(), Some("sliders-horizontal"), translate("Quality").into(), Some(q), false).on_click(cx.listener(|t, _, _, cx| { t.menu = Some(Menu::Quality); cx.notify() })));
+                    .child(row("m-controls".into(), Some("sliders-horizontal"), translate("Customize player controls").into(), Some(String::new()), false).on_click(cx.listener(|t, _, _, cx| { t.menu = Some(Menu::Controls); cx.notify() })));
             }
             Menu::Quality => {
                 let cur = pl.quality;

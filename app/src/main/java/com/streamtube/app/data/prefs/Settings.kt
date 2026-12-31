@@ -169,6 +169,9 @@ data class AppSettings(
     val stretchFullscreen: Boolean = false,
     val hiddenPlayerControls: Set<String> = emptySet(),
     val playerToolbarOrder: String = "",
+    /** The buttons under a video, see [WatchButton]. */
+    val watchButtonOrder: String = "",
+    val hiddenWatchButtons: Set<String> = emptySet(),
     val zoomToFill: Boolean = false,
     /** Music always plays at 1x, whatever the default or channel speed. */
     val musicNormalSpeed: Boolean = true,
@@ -356,6 +359,8 @@ object K {
     val stretchFullscreen = booleanPreferencesKey("stretch_fullscreen")
     val hiddenPlayerControls = stringSetPreferencesKey("hidden_player_controls")
     val playerToolbarOrder = stringPreferencesKey("player_toolbar_order")
+    val watchButtonOrder = stringPreferencesKey("watch_button_order")
+    val hiddenWatchButtons = stringSetPreferencesKey("hidden_watch_buttons")
     val zoomToFill = booleanPreferencesKey("zoom_to_fill")
     val musicNormalSpeed = booleanPreferencesKey("music_normal_speed")
     val skipSilence = booleanPreferencesKey("skip_silence")
@@ -527,6 +532,8 @@ fun Preferences.toSettings(): AppSettings {
         stretchFullscreen = this[K.stretchFullscreen] ?: d.stretchFullscreen,
         hiddenPlayerControls = this[K.hiddenPlayerControls] ?: d.hiddenPlayerControls,
         playerToolbarOrder = this[K.playerToolbarOrder] ?: d.playerToolbarOrder,
+        watchButtonOrder = this[K.watchButtonOrder] ?: d.watchButtonOrder,
+        hiddenWatchButtons = this[K.hiddenWatchButtons] ?: d.hiddenWatchButtons,
         zoomToFill = this[K.zoomToFill] ?: d.zoomToFill,
         musicNormalSpeed = this[K.musicNormalSpeed] ?: d.musicNormalSpeed,
         skipSilence = this[K.skipSilence] ?: d.skipSilence,
@@ -622,6 +629,24 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         store.edit { prefs ->
             prefs.remove(K.hiddenPlayerControls)
             prefs.remove(K.playerToolbarOrder)
+        }
+    }
+
+    suspend fun showWatchButton(button: WatchButton, visible: Boolean) {
+        store.edit { prefs ->
+            val hidden = prefs[K.hiddenWatchButtons].orEmpty()
+            prefs[K.hiddenWatchButtons] = if (visible) hidden - button.key else hidden + button.key
+        }
+    }
+
+    suspend fun moveWatchButton(button: WatchButton, delta: Int) {
+        store.edit { prefs -> prefs[K.watchButtonOrder] = WatchButton.move(prefs[K.watchButtonOrder].orEmpty(), button, delta) }
+    }
+
+    suspend fun resetWatchButtons() {
+        store.edit { prefs ->
+            prefs.remove(K.watchButtonOrder)
+            prefs.remove(K.hiddenWatchButtons)
         }
     }
 

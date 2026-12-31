@@ -2,7 +2,6 @@ package com.streamtube.app.ui.screens.tv
 
 import com.streamtube.app.ui.LocalSettings
 import com.streamtube.app.ui.components.clearEdge
-import com.streamtube.app.ui.components.glassInk
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -201,8 +200,7 @@ private fun TvBarIcon(lens: TvLens, place: TvPlace, chosen: Boolean, modifier: M
                 .pressable(onClick = place.open, corner = 19.dp, highlight = false, ring = false).semantics { contentDescription = place.label; selected = chosen },
             contentAlignment = Alignment.Center,
         ) {
-            if (place.key == "search") com.streamtube.app.ui.components.SearchOrbit(Modifier.size(23.dp))
-            else Icon(place.icon, null, Modifier.glassInk().size(22.dp), tint = lensInk(focused, rest))
+            Icon(place.icon, null, Modifier.size(22.dp), tint = lensInk(focused, rest))
         }
         if (focused) Tip(place.label)
     }

@@ -30,6 +30,11 @@ struct LiveChat {
 }
 
 const CHAT_KEEP: usize = 250;
+
+/// How long to wait after so many misses in a row, in milliseconds.
+fn chat_pause(failures: u32) -> u64 {
+    (1500u64 << failures.saturating_sub(1).min(4)).min(20_000)
+}
 const MAX_RELATED_PAGES: u8 = 12;
 
 /// A comment or reply being written (the Shorts panel uses it too).
@@ -368,9 +373,42 @@ impl WatchPage {
         chat.messages.clear();
         chat.error = None;
         let generation = chat.generation;
-        let mut token = if chat.top { top_tok } else { all_tok };
+        let top = chat.top;
+        let mut token = if top { top_tok } else { all_tok };
+        let video = self.info.ready().map(|w| w.id.clone()).unwrap_or_default();
         cx.spawn(async move |this, cx| {
+            // A lost connection, a token out of date and an answer without a chat are all met the same way:
+            // what was read stays, and the chat is joined anew. It ends only when YouTube, asked afresh,
+            // twice says that there is none any more.
+            let (mut failures, mut gone, mut rejoin) = (0u32, 0u32, false);
             loop {
+                if rejoin {
+                    let id = video.clone();
+                    match blocking(move || innertube::chat_tokens(&id)).await {
+                        Ok(Some((t, a))) => {
+                            token = if top { t } else { a };
+                            rejoin = false;
+                        }
+                        Ok(None) => gone += 1,
+                        Err(_) => failures += 1,
+                    }
+                    if rejoin {
+                        let over = gone >= 2;
+                        let here = this
+                            .update(cx, |this, cx| {
+                                let Some(chat) = this.chat.as_mut().filter(|c| c.generation == generation) else { return false };
+                                chat.error = Some(if over { "Chat has ended" } else { "Could not load chat, retrying…" }.into());
+                                cx.notify();
+                                true
+                            })
+                            .unwrap_or(false);
+                        if over || !here {
+                            break;
+                        }
+                        cx.background_executor().timer(std::time::Duration::from_millis(chat_pause(failures))).await;
+                        continue;
+                    }
+                }
                 let t = token.clone();
                 let res = blocking(move || innertube::live_chat(&t)).await;
                 let mut wait = 5000;
@@ -388,6 +426,8 @@ impl WatchPage {
                         let go = match res {
                             Ok(b) => {
                                 chat.error = None;
+                                (failures, gone) = (0, 0);
+                                chat.messages.retain(|m| !b.takes_away(m));
                                 let seen: std::collections::HashSet<String> = chat.messages.iter().rev().take(300).map(|m| m.id.clone()).collect();
                                 chat.messages.extend(b.messages.into_iter().filter(|m| m.id.is_empty() || !seen.contains(&m.id)));
                                 if chat.messages.len() > CHAT_KEEP {
@@ -396,20 +436,20 @@ impl WatchPage {
                                 }
                                 wait = b.timeout_ms.clamp(1000, 10000);
                                 match b.next {
-                                    Some(n) => {
-                                        token = n;
-                                        true
-                                    }
-                                    None => {
-                                        chat.error = Some("Chat has ended".into());
-                                        false
-                                    }
+                                    Some(n) => token = n,
+                                    None => rejoin = true,
                                 }
+                                true
                             }
-                            Err(e) => {
-                                let _ = e;
-                                chat.error = Some("Could not load chat, retrying…".into());
-                                wait = 10000;
+                            Err(_) => {
+                                failures += 1;
+                                // a single miss shows as nothing: the next answer brings what was said meanwhile
+                                if failures >= 2 {
+                                    chat.error = Some("Could not load chat, retrying…".into());
+                                }
+                                // the place in the chat may be what fails
+                                rejoin = failures >= 2;
+                                wait = chat_pause(failures);
                                 true
                             }
                         };
@@ -2413,7 +2453,8 @@ impl Render for WatchPage {
             .children(chat_panel)
             .children(queue_panel)
             .children(related);
-        // ambient mode: a soft glow in the picture's colours around the player
+        // ambient mode: a soft glow in the picture's colours around the player. It falls downwards: the page
+        // ends at the header, and light that reached up there was cut off in a hard line
         let glow = (!theater && settings.ambient_mode)
             .then(|| crate::player::controller::player(cx).read(cx).ambient)
             .flatten()
@@ -2432,7 +2473,7 @@ impl Render for WatchPage {
             .child(crate::ui::slot::scroll_probe())
             .when(full_height, |d| d.w_full().h_full())
             .when_some(glow, |d, color| {
-                d.shadow(vec![BoxShadow { color, offset: point(px(0.), px(0.)), blur_radius: px(90.), spread_radius: px(12.), inset: false }])
+                d.shadow(vec![BoxShadow { color, offset: point(px(0.), px(28.)), blur_radius: px(48.), spread_radius: px(-4.), inset: false }])
             })
             .child(crate::ui::slot::player_slot(cx));
 

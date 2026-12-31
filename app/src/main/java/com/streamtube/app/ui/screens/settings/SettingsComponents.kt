@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -128,9 +129,17 @@ internal fun CardRow(first: Boolean, last: Boolean, picked: Boolean = false, con
     val color by androidx.compose.animation.animateColorAsState(
         if (picked) androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.primary, 0.14f) else MaterialTheme.colorScheme.surfaceContainer, label = "cardRow",
     )
+    val line = com.streamtube.app.ui.components.hairline(StreamTubeTheme.extra.isDark)
+    val top = if (first) 20.dp else 0.dp; val foot = if (last) 20.dp else 0.dp
+    // rows of one group stand together, parted by a fine line that starts where the words do
     Column(
-        Modifier.padding(start = 14.dp, end = 14.dp, top = if (first) 7.dp else 5.dp, bottom = if (last) 8.dp else 5.dp)
-            .fillMaxWidth().relief(21.dp, color),
+        Modifier.padding(start = 14.dp, end = 14.dp, top = if (first) 7.dp else 0.dp, bottom = if (last) 8.dp else 0.dp)
+            .fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(top, top, foot, foot))
+            .background(com.streamtube.app.ui.components.reliefFace(color, MaterialTheme.colorScheme.background))
+            .drawWithContent {
+                drawContent()
+                if (!last) drawRect(line, androidx.compose.ui.geometry.Offset(18.dp.toPx(), size.height - 1f), androidx.compose.ui.geometry.Size(size.width - 36.dp.toPx(), 1f))
+            },
     ) { content() }
 }
 
@@ -193,11 +202,8 @@ private fun ToggleRow(p: PrefItem.Toggle) {
 
 @Composable
 internal fun PrefIcon(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
-    // Neutral glass: the accent is kept for what is switched on or chosen.
-    val plain = tint == MaterialTheme.colorScheme.onSurfaceVariant
-    Box(Modifier.size(40.dp).navigationSurface(androidx.compose.foundation.shape.RoundedCornerShape(13.dp), LocalSettings.current.glassBar), contentAlignment = Alignment.Center) {
-        Icon(icon, null, Modifier.size(21.dp), tint = if (plain) Color.White else Color(0xFFFFA8A8))
-    }
+    // Only the line icon: the accent is kept for what is switched on or chosen.
+    Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(23.dp), tint = tint) }
 }
 
 @Composable
@@ -211,7 +217,7 @@ private fun ChoiceRow(p: PrefItem.Choice) {
     val current = p.options.getOrNull(p.selected).orEmpty()
     BaseRow(
         p.title, p.summary ?: p.description, p.enabled, onClick = { open = true },
-        leading = { if (p.leading != null) Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { ColorDot(p.leading) } else PrefIcon(p.icon ?: settingIcon(p.title)) },
+        leading = { if (p.leading != null) Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { ColorDot(p.leading) } else PrefIcon(p.icon ?: settingIcon(p.title)) },
         role = Role.DropdownList,
         trailing = {
             Box {

@@ -1768,6 +1768,10 @@ pub struct AppView {
     search: Entity<InputState>,
     suggestions: Vec<String>,
     history_suggestions: Vec<String>,
+    /// The videos last watched, offered while the search box is empty.
+    watch_again: Vec<VideoItem>,
+    spot_scroll: ScrollHandle,
+    spot_sel: std::cell::Cell<Option<usize>>,
     show_suggestions: bool,
     suggestion_serial: u64,
     sel_suggestion: Option<usize>,
@@ -2221,6 +2225,9 @@ impl AppView {
             search,
             suggestions: Vec::new(),
             history_suggestions: Vec::new(),
+            watch_again: Vec::new(),
+            spot_scroll: ScrollHandle::new(),
+            spot_sel: Default::default(),
             show_suggestions: false,
             suggestion_serial: 0,
             sel_suggestion: None,
@@ -2644,6 +2651,7 @@ impl AppView {
         self.show_suggestions = false;
         self.sel_suggestion = None;
         self.history_suggestions.clear();
+        self.watch_again.clear();
         self.suggestions.clear();
         self.pending_watch_sync = None;
         if let Some(pip) = crate::ui::pip::handle(cx) {
@@ -2693,9 +2701,7 @@ impl AppView {
 
     /// The account's avatar, or the "Sign in" button (just its icon when `compact`).
     fn account_button(&mut self, compact: bool, cx: &mut Context<Self>) -> AnyElement {
-        let dark = liquid::on_backdrop(pal(cx).bg);
-        let ink = liquid::navigation_ink(dark);
-        let nav_glass = store::settings_snapshot().navigation_glass;
+        let ink = pal(cx).text;
         if crate::incognito::active() {
             return div()
                 .id("account-incognito")
@@ -2703,11 +2709,10 @@ impl AppView {
                 .flex_none()
                 .items_center()
                 .justify_center()
-                .size(rems(CAPSULE))
+                .size(rems(2.5))
                 .rounded_full()
-                .map(|d| liquid::navigation_chrome(d, nav_glass, dark))
                 .cursor_pointer()
-                .hover(move |s| s.border_color(ink.opacity(0.24)))
+                .hover(move |s| s.bg(ink.opacity(0.10)))
                 .child(icon("incognito").size_5().text_color(ink))
                 .on_click(|ev, window, cx| {
                     let items = vec![
@@ -2727,16 +2732,15 @@ impl AppView {
                 .items_center()
                 .justify_center()
                 .gap_2()
-                .h(rems(CAPSULE))
-                .when(compact, |d| d.w(rems(CAPSULE)))
-                .when(!compact, |d| d.pl_3().pr_4())
+                .h(rems(2.5))
+                .when(compact, |d| d.w(rems(2.5)))
+                .when(!compact, |d| d.pl_3().pr_4().border_1().border_color(ink.opacity(0.18)))
                 .rounded_full()
-                .map(|d| liquid::navigation_chrome(d, nav_glass, dark))
                 .text_sm()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(ink)
                 .cursor_pointer()
-                .hover(move |s| s.border_color(ink.opacity(0.24)))
+                .hover(move |s| s.bg(ink.opacity(0.10)))
                 .child(icon("circle-user").size_5().text_color(ink))
                 .when(!compact, |d| d.child(t("Sign in")))
                 .when(compact, |d| d.tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(t("Sign in")).build(window, cx)))
@@ -2750,11 +2754,10 @@ impl AppView {
             .flex_none()
             .items_center()
             .justify_center()
-            .size(rems(CAPSULE))
+            .size(rems(2.5))
             .rounded_full()
-            .map(|d| liquid::navigation_chrome(d, nav_glass, dark))
             .cursor_pointer()
-            .hover(move |s| s.border_color(ink.opacity(0.24)))
+            .hover(move |s| s.bg(ink.opacity(0.10)))
             .child(crate::ui::avatar(acc.avatar.as_deref(), px(30.), &acc.name, cx))
             .on_click(move |ev, window, cx| open_account_menu(ev.position(), window, cx))
             .into_any_element()
@@ -3310,12 +3313,10 @@ impl AppView {
         }
     }
 
-    fn search_capacity(&self, window: &Window, cx: &App) -> usize {
-        let height = f32::from(window.viewport_size().height);
-        let available = height - (height * 0.14).min(140.) - if self.search.read(cx).value().trim().is_empty() { 286. } else { 154. };
-        (available / (f32::from(window.rem_size()) * 2.75)).max(1.) as usize
+    /// How many suggestions there are to choose from. The panel scrolls to the chosen one, so they need not all fit.
+    fn search_capacity(&self, _window: &Window, cx: &App) -> usize {
+        if self.search.read(cx).value().trim().is_empty() { 5 } else { 10 }
     }
-
     fn all_suggestions(&self) -> Vec<String> {
         rank_suggestions(&self.history_suggestions, &self.suggestions)
     }
@@ -3326,6 +3327,17 @@ impl AppView {
         let serial = self.suggestion_serial;
         self.suggestions.clear();
         self.history_suggestions.clear();
+        if q.trim().is_empty() && !crate::incognito::active() {
+            cx.spawn(async move |this, cx| {
+                let seen = blocking(|| store::history_list("", 4)).await;
+                let _ = this.update(cx, |a, cx| {
+                    if a.show_suggestions && !crate::incognito::active() {
+                        a.watch_again = seen.into_iter().map(|h| h.video).collect();
+                        cx.notify();
+                    }
+                });
+            }).detach();
+        }
         // Avoid a database read on the window thread for each key event.
         if !crate::incognito::active() && store::settings_snapshot().search_history_enabled {
             let prefix = q.clone();
@@ -3917,7 +3929,7 @@ impl AppView {
 
     fn render_dl_button(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let p = pal(cx);
-        let ink = liquid::navigation_ink(p.dark);
+        let ink = p.text;
         let (active, prog) = crate::downloads::summary(cx);
         let open = self.dl_panel;
         let mut btn = div()
@@ -3927,7 +3939,7 @@ impl AppView {
             .flex_none()
             .items_center()
             .justify_center()
-            .size(rems(CAPSULE - 0.5))
+            .size(rems(2.25))
             .rounded_full()
             .cursor_pointer()
             .when(open, |d| d.bg(ink.opacity(0.15)))
@@ -3959,7 +3971,7 @@ impl AppView {
                 )
                 .child(notices::badge(active, cx));
         } else {
-            btn = btn.child(liquid::navigation_mark("download", px(19.), p.dark));
+            btn = btn.child(icon("download").size(px(19.)).text_color(ink));
         }
         btn.into_any_element()
     }
@@ -4546,16 +4558,17 @@ impl AppView {
 
     // ───── chrome ─────
 
-    fn spotlight(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    /// The search panel: the field, Sky, the places people go to, what was watched and searched last.
+    fn spotlight(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let p = pal(cx);
         let vp = window.viewport_size();
         let narrow = vp.width < px(530.);
-        let roomy = !narrow && vp.height >= px(390.);
-        let top = (vp.height * 0.14).min(px(140.));
+        let top = (vp.height * 0.13).min(px(120.));
         let mut suggestions = if self.show_suggestions { self.all_suggestions() } else { Vec::new() };
         suggestions.truncate(self.search_capacity(window, cx));
-        let empty_query = self.search.read(cx).value().trim().is_empty();
-        let hist = &self.history_suggestions;
+        let query = self.search.read(cx).value().trim().to_string();
+        let empty_query = query.is_empty();
+        let hist = self.history_suggestions.clone();
         let sel = self.sel_suggestion;
         let close = cx.listener(|this, _: &MouseDownEvent, window, cx| {
             this.show_suggestions = false;
@@ -4563,117 +4576,140 @@ impl AppView {
             cx.stop_propagation();
             cx.notify();
         });
-        let waiting = !empty_query && suggestions.is_empty();
-        let list = div().id("suggestions").min_h_0().overflow_y_scroll().pb_2()
-                            .child(div().flex().items_center().justify_between().mx_3().px_1().py_2()
-                                .border_b_1().border_color(p.border)
-                                .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text)
-                                    .child(if empty_query { t("Go to") } else if waiting { t("Search") } else { t("Suggestions") }))
-                                .when(!narrow, |d| d.child(div().text_xs().text_color(p.text2).child("↑  ↓    Enter    Esc"))))
-                             .when(waiting, |d| d.child(div().id("search-now").mx_3().my_2().px_3().py_2().rounded(px(14.))
-                                .flex().items_center().gap_3().bg(p.wash(0.16)).cursor_pointer().hover(move |s| s.bg(p.hover))
-                                .child(icon("search").size_5().text_color(p.text))
-                                .child(div().flex_1().min_w_0().truncate().text_color(p.text).child(self.search.read(cx).value().to_string()))
-                                .child(div().text_sm().text_color(p.text2).child("Enter"))
-                                .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| {
-                                    let query = this.search.read(cx).value().to_string();
-                                    this.submit_search(query, window, cx);
-                                }))))
-                            .when(empty_query, |d| d.child(
-                                div().flex().gap_2().px_3().py_2().children(
-                                    [("quick-history", "history", "History", Route::History),
-                                     ("quick-downloads", "download", "Downloads", Route::Downloads),
-                                     ("quick-subs", "tv", "Subscriptions", Route::Subscriptions),
-                                     ("quick-library", "list-video", "Playlists", Route::Library)]
-                                    .into_iter().take(if roomy { 4 } else { 2 }).map(|(id, glyph, title, route)| {
-                                        div().id(id).flex().flex_col().items_center().flex_1().min_w_0().gap_2().rounded(px(18.))
-                                            .px_3().py_2().bg(p.wash(0.12)).cursor_pointer()
-                                            .hover(move |h| h.bg(p.hover))
-                                            .child(div().size_10().rounded_full().flex().items_center().justify_center().bg(p.well()).child(icon(glyph).size_5().text_color(p.text)))
-                                            .child(div().max_w_full().text_sm().font_weight(FontWeight::SEMIBOLD).truncate().text_color(p.text).child(t(title)))
-                                            .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| {
-                                                this.show_suggestions = false;
-                                                window.focus(&this.focus, cx);
-                                                this.go(route.clone(), window, cx);
-                                            }))
-                                    })
-                                )
-                            ))
-                            .when(empty_query && !hist.is_empty(), |d| d.child(
-                                div().px_4().py_1().text_xs().font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(p.text2).child(t("Recent searches"))))
-                                    .children(suggestions.into_iter().enumerate().map(|(i, s)| {
-                                        let is_hist = hist.contains(&s);
-                                        let s2 = s.clone();
-                                        let s3 = s.clone();
-                                        div()
-                                            .id(SharedString::from(format!("sug-{i}")))
-                                            .flex()
-                                            .items_center()
-                                            .gap_3()
-                                            .px_4()
-                                            .py_2()
-                                            .mx_3()
-                                            .rounded(px(liquid::LENS_RADIUS))
-                                            .border_1().border_color(transparent_black())
-                                            .cursor_pointer()
-                                            .when(sel == Some(i), |d| d.bg(p.wash(0.24)).border_1().border_color(p.link))
-                                            .hover(move |st| st.bg(p.hover))
-                                            .child(div().flex_none().flex().items_center().justify_center().size_6().rounded(px(8.))
-                                                .map(|d| p.relief(d))
-                                                .child(icon(if is_hist { "history" } else { "search" }).size_4().text_color(p.text2)))
-                                            // one line, cut with "…", so long queries stay inside the list (#574)
-                                            .child(div().flex_1().min_w_0().truncate().text_color(p.text).font_weight(FontWeight::MEDIUM).child(s))
-                                            .when(is_hist, |d| {
-                                                d.child(
-                                                    div()
-                                                        .id(SharedString::from(format!("sugx-{i}")))
-                                                        .flex_none()
-                                                        .text_xs()
-                                                        .text_color(p.link)
-                                                        .child(t("Remove"))
-                                                        .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, _, cx| {
-                                                            cx.stop_propagation();
-                                                            store::search_history_remove(&s3);
-                                                            let q = this.search.read(cx).value().to_string();
-                                                            this.update_suggestions(q, cx);
-                                                        })),
-                                                )
-                                            })
-                                            .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| {
-                                                this.submit_search(s2.clone(), window, cx);
-                                            }))
-                                    }));
-        div().absolute().inset_0().occlude().flex().flex_col().items_center().pt(top)
-            .child(div().absolute().inset_0().bg(black().opacity(0.38)).on_mouse_down(MouseButton::Left, close))
-            .child(p.float(div().relative().occlude().flex().flex_col().overflow_hidden()
-                .w((vp.width - px(24.)).max(px(1.)).min(px(760.)))
-                .max_h((vp.height - top - px(16.)).max(px(64.))).rounded(px(26.)))
-                .when(vp.height >= px(350.), |d| d.child(div().flex().flex_none()
-                    .items_center().px_5().pt_4().pb_2().gap_3().child(liquid::search_orbit(42.))
-                    .child(div().flex().flex_col().gap_1().min_w_0()
-                        .child(div().text_size(px(22.)).text_color(p.text).child("Hi, I'm Sky"))
-                        .child(div().truncate().text_sm().text_color(p.text2).child(t("What would you like to watch?"))))))
-                .child(div().flex().flex_none().items_center().px_4().gap_3().h(px(50.))
-                    .mx_3().my_1p5().map(|d| liquid::navigation_chrome(d, true, liquid::on_backdrop(p.bg)))
-                    .child(liquid::search_orbit(24.))
-                    .child(div().flex_1().min_w_0().overflow_hidden().child(Input::new(&self.search).appearance(false).cleanable(true)))
-                    .when(!narrow, |d| d.child(liquid::voice_bead("spotlight-mic", 2.375, cx)
-                        .on_click(cx.listener(|this, _, window, cx| {
+        let ask = |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+            this.show_suggestions = false;
+            window.focus(&this.focus, cx);
+            window.defer(cx, open_voice);
+        };
+        let title = |text: &str| div().flex_none().px_6().pt_3().pb_1().text_sm().font_weight(FontWeight::MEDIUM).text_color(p.text2).child(t(text).to_string());
+        let line = || div().flex_none().h(px(1.)).mx_5().bg(p.text.opacity(0.10));
+        // a small tile behind each line's icon, the size of a video's picture beside it
+        let tile = |name: &'static str| div().flex_none().size(px(34.)).rounded(px(9.)).flex().items_center().justify_center()
+            .bg(p.text.opacity(0.09)).child(icon(name).size(px(17.)).text_color(p.text));
+        let row = |id: SharedString, on: bool| div().id(id).flex().flex_none().items_center().gap_3().mx_3().px_3().h(px(50.)).rounded(px(14.))
+            .cursor_pointer().when(on, |d| d.bg(p.text.opacity(0.14))).hover(move |s| s.bg(p.text.opacity(if on { 0.14 } else { 0.08 })));
+
+        let mut rows: Vec<AnyElement> = Vec::new();
+        if empty_query {
+            if vp.height >= px(420.) {
+                rows.push(div().id("sky").flex().flex_none().items_center().gap_5().mx_3().px_3().py_3().rounded(px(18.)).cursor_pointer()
+                    .hover(move |s| s.bg(p.text.opacity(0.06)))
+                    .child(liquid::sky_ring(48.))
+                    .child(div().flex().flex_col().min_w_0()
+                        .child(div().text_size(px(22.)).line_height(px(30.)).font_weight(FontWeight::MEDIUM).text_color(p.text).child("Hi, I'm Sky"))
+                        .child(div().truncate().text_sm().text_color(p.text2).child(t("Tap me and say what you would like to watch"))))
+                    .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| ask(this, window, cx)))
+                    .into_any_element());
+            }
+            rows.push(div().flex().flex_none().gap_2().px_5().pt_1().pb_4().children(
+                [("quick-history", "history", "History", Route::History),
+                 ("quick-downloads", "download", "Downloads", Route::Downloads),
+                 ("quick-subs", "tv", "Subscriptions", Route::Subscriptions),
+                 ("quick-library", "list-video", "Playlists", Route::Library)]
+                .into_iter().take(if narrow { 2 } else { 4 }).map(|(id, glyph, name, route)| {
+                    div().id(id).flex().flex_1().min_w_0().items_center().justify_center().gap_2().h(px(42.)).px_3().rounded_full()
+                        .bg(p.text.opacity(0.08)).cursor_pointer().hover(move |h| h.bg(p.text.opacity(0.14)))
+                        .child(icon(glyph).size(px(17.)).text_color(p.link))
+                        .child(div().text_sm().font_weight(FontWeight::MEDIUM).truncate().text_color(p.text).child(t(name)))
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| {
                             this.show_suggestions = false;
                             window.focus(&this.focus, cx);
-                            window.defer(cx, open_voice);
+                            this.go(route.clone(), window, cx);
+                        }))
+                })).into_any_element());
+            if !self.watch_again.is_empty() {
+                rows.push(line().into_any_element());
+                rows.push(title("Watch again").into_any_element());
+                for (i, v) in self.watch_again.iter().enumerate() {
+                    let route = if v.is_short { Route::Shorts(Some(v.id.clone())) } else { Route::Watch { id: v.id.clone(), playlist: None, start: None } };
+                    let picture = v.compact_thumbnail.clone().unwrap_or_else(|| v.thumbnail.clone());
+                    rows.push(row(SharedString::from(format!("again-{i}")), false)
+                        .child(div().flex_none().w(px(60.)).h(px(34.)).rounded(px(8.)).overflow_hidden().bg(p.chip)
+                            .child(img(picture).size_full().rounded(px(8.)).object_fit(ObjectFit::Cover)))
+                        .child(div().flex().flex_col().flex_1().min_w_0()
+                            .child(div().truncate().text_size(px(15.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM).text_color(p.text).child(v.title.clone()))
+                            .child(div().truncate().text_xs().text_color(p.text2).child(v.channel_name.clone())))
+                        .children(v.duration_text.clone().map(|d| div().flex_none().text_xs().text_color(p.text2).child(d)))
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| {
+                            this.show_suggestions = false;
+                            window.focus(&this.focus, cx);
+                            this.go(route.clone(), window, cx);
+                        }))
+                        .into_any_element());
+                }
+            }
+            if !suggestions.is_empty() {
+                rows.push(title("Recent searches").into_any_element());
+            }
+        } else if suggestions.is_empty() {
+            // what was typed can be searched for before any suggestion has arrived
+            rows.push(row("search-now".into(), true).child(tile("search"))
+                .child(div().flex_1().min_w_0().truncate().text_color(p.text).font_weight(FontWeight::MEDIUM).child(query))
+                .child(div().flex_none().text_sm().text_color(p.text2).child("↵"))
+                .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| {
+                    let query = this.search.read(cx).value().to_string();
+                    this.submit_search(query, window, cx);
+                }))
+                .into_any_element());
+        }
+        let before = rows.len();
+        for (i, s) in suggestions.into_iter().enumerate() {
+            let is_hist = hist.contains(&s);
+            let (chosen, gone) = (s.clone(), s.clone());
+            rows.push(row(SharedString::from(format!("sug-{i}")), sel == Some(i))
+                .child(tile(if is_hist { "history" } else { "search" }))
+                // one line, cut with "…", so long queries stay inside the list (#574)
+                .child(div().flex_1().min_w_0().truncate().text_size(px(15.)).text_color(p.text).font_weight(FontWeight::MEDIUM).child(s))
+                .when(sel == Some(i), |d| d.child(div().flex_none().text_sm().text_color(p.text2).child("↵")))
+                .when(is_hist, |d| d.child(
+                    div().id(SharedString::from(format!("sugx-{i}"))).flex_none().size(px(28.)).rounded_full().flex().items_center().justify_center()
+                        .hover(move |s| s.bg(p.text.opacity(0.12)))
+                        .child(icon("x").size(px(15.)).text_color(p.text2))
+                        .tooltip(|window, cx| component::tooltip::Tooltip::new(t("Remove")).build(window, cx))
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            store::search_history_remove(&gone);
+                            let q = this.search.read(cx).value().to_string();
+                            this.update_suggestions(q, cx);
                         }))))
-                    .child(div().id("close-search").cursor_pointer().rounded(px(8.)).bg(p.well()).px_2().py_1().text_sm().text_color(p.text).child("Esc")
+                .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| {
+                    this.submit_search(chosen.clone(), window, cx);
+                }))
+                .into_any_element());
+        }
+        // the arrow keys bring their line into view
+        if self.spot_sel.replace(sel) != sel && let Some(i) = sel {
+            self.spot_scroll.scroll_to_item(before + i);
+        }
+        let key = |label: &'static str| div().flex_none().px_1p5().rounded(px(5.)).bg(p.text.opacity(0.88)).text_color(p.bg).text_size(px(11.)).line_height(px(17.)).font_weight(FontWeight::BOLD).child(label);
+        // the picture behind the sidebar, veiled the same way, is this panel's glass too
+        let glass = if p.dark { self.render_behind(26., cx) } else { None };
+        div().absolute().inset_0().occlude().flex().flex_col().items_center().pt(top)
+            .child(div().absolute().inset_0().bg(black().opacity(if p.dark { 0.46 } else { 0.26 })).on_mouse_down(MouseButton::Left, close))
+            .child(p.float(div().relative().occlude().flex().flex_col().overflow_hidden()
+                .w((vp.width - px(24.)).max(px(1.)).min(px(740.)))
+                .max_h((vp.height - top - px(16.)).max(px(64.))).rounded(px(26.)))
+                .children(glass)
+                .child(div().relative().flex().flex_none().items_center().pl_6().pr_4().gap_4().h(px(64.))
+                    .child(liquid::sky_ring(22.))
+                    .child(div().flex_1().min_w_0().overflow_hidden().text_size(px(20.)).child(Input::new(&self.search).appearance(false).cleanable(true).text_size(px(20.))))
+                    .when(!narrow, |d| d.child(liquid::bar_button("spotlight-mic", "mic-wave", p.text)
+                        .tooltip(|window, cx| component::tooltip::Tooltip::new(t("Search by voice")).build(window, cx))
+                        .on_click(cx.listener(move |this, _, window, cx| ask(this, window, cx)))))
+                    .child(div().id("close-search").flex().flex_none().items_center().gap_2().h(px(28.)).px_1p5().cursor_pointer().rounded(px(9.)).bg(p.text.opacity(0.10))
+                        .hover(move |s| s.bg(p.text.opacity(0.16)))
+                        .child(key("Esc"))
+                        .when(!narrow, |d| d.child(div().pr_1().text_sm().text_color(p.text).child(t("close"))))
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.show_suggestions = false;
                             window.focus(&this.focus, cx);
                             cx.notify();
                         }))))
-                .child(list).with_animation("spotlight-entry", Animation::new(std::time::Duration::from_millis(145)).with_easing(ease_out_quint()), |d, t| d.opacity(0.6 + 0.4 * t)))
+                .child(line().relative().mx_0())
+                .child(div().id("suggestions").relative().min_h_0().flex().flex_col().overflow_y_scroll().track_scroll(&self.spot_scroll).pt_2().pb_3().children(rows))
+                .with_animation("spotlight-entry", Animation::new(std::time::Duration::from_millis(160)).with_easing(ease_out_quint()), |d, k| d.opacity(0.4 + 0.6 * k).top(px(-10. * (1. - k)))))
             .into_any_element()
     }
-
     fn render_topbar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         localize_placeholder(&self.search, "Videos, channels or links", window, cx);
         let p = pal(cx);
@@ -4687,16 +4723,10 @@ impl AppView {
         let roomy = width >= rem * 66.;
         let wide = width >= rem * 60.;
         let narrow = narrow_bar(window);
-        // one capsule of glass for each group of buttons
-        let group = |d: Div| p.pane(d.flex().flex_none().items_center().gap(px(2.)).h(rems(CAPSULE)).px(rems(0.25)).rounded_full(), false);
-        let nav_glass = store::settings_snapshot().navigation_glass;
-        let ink = liquid::navigation_ink(p.dark);
-        let nav_group = |d: Div| liquid::navigation_chrome(d.flex().flex_none().items_center().gap(px(2.)).h(rems(CAPSULE)).px(rems(0.25)), nav_glass, p.dark);
+        // One quiet header: the buttons lie flat on it and only the search field is a shape of its own
+        let nav_group = |d: Div| d.flex().flex_none().items_center().gap(px(2.));
         let nav_tool = |id: &'static str, name: &'static str, tip: &'static str| {
-            liquid::navigation_button(id, name, p.dark).size(rems(CAPSULE - 0.5)).tooltip(move |window, cx| component::tooltip::Tooltip::new(t(tip)).build(window, cx))
-        };
-        let tool = |id: &'static str, name: &'static str, tip: &'static str, cx: &App| {
-            icon_button(id, name, cx).size(rems(CAPSULE - 0.5)).tooltip(move |window, cx| component::tooltip::Tooltip::new(t(tip)).build(window, cx))
+            liquid::bar_button(id, name, p.text).tooltip(move |window, cx| component::tooltip::Tooltip::new(t(tip)).build(window, cx))
         };
         let tool_slots = SwipeSlots::default();
         let bar = div()
@@ -4708,8 +4738,8 @@ impl AppView {
             .pl(px(liquid::GAP))
             .bg(p.pane)
             .child(
-                group(div())
-                    .child(tool("menu", "menu", "Menu", cx).on_click(cx.listener(|this, _, window, cx| {
+                nav_group(div())
+                    .child(nav_tool("menu", "menu", "Menu").on_click(cx.listener(|this, _, window, cx| {
                         if this.menu_is_drawer(window) {
                             this.drawer_open ^= true;
                         } else {
@@ -4718,19 +4748,7 @@ impl AppView {
                             store::kv_set_later("sidebar_open", ui.sidebar_open.to_string());
                         }
                         cx.refresh_windows();
-                    })))
-                    .child(tool("back", "arrow-left", "Back", cx).when(!can_back, |d| d.opacity(0.4)).on_click(cx.listener(|this, _, window, cx| this.back(window, cx))))
-                    .when(!narrow, |d| {
-                        d.child(
-                            tool("forward", "arrow-right", "Forward", cx)
-                                .when(!can_forward, |d| d.opacity(0.4))
-                                .on_click(cx.listener(|this, _, window, cx| this.forward(window, cx))),
-                        )
-                    })
-                    .when(roomy, |d| d.child(tool("refresh", "rotate-cw", "Reload", cx).on_click(cx.listener(|this, _, window, cx| this.refresh(window, cx)))))
-                    // like a browser's home button, after reload: back to the home page
-                    .when(!narrow, |d| d.child(tool("home", "house", "Home", cx).on_click(|_, window, cx| navigate(Route::Home, window, cx))))
-                    .when(roomy, |d| d.child(tool("new-tab", "plus", "New tab", cx).on_click(cx.listener(|this, _, window, cx| this.new_tab(Route::Home, true, window, cx))))),
+                    }))),
             )
             .when(!narrow, |d| {
                 d.child(
@@ -4739,40 +4757,62 @@ impl AppView {
                         .flex()
                         .flex_none()
                         .items_center()
-                        .gap_1p5()
-                        .mx_3()
+                        .gap_2()
+                        .ml_1()
+                        .mr_4()
                         .cursor_pointer()
                         .on_click(Self::open_route_click(Route::Home, cx))
                         .on_aux_click(Self::middle_click_new_tab(Route::Home, cx))
                         .child(crate::ui::logo(px(28.)))
-                        .when(wide, |d| d.child(
-                            div().flex().flex_col().items_start()
-                                .child(crate::ui::wordmark(cx).line_height(px(21.)))
-                                .child(crate::ui::premium_badge(cx).text_size(px(10.)).line_height(px(12.)).py_0())
-                        )),
+                        .when(wide, |d| d.child(crate::ui::wordmark(cx)).child(crate::ui::premium_mark(cx))),
                 )
             })
+            .child(
+                nav_group(div())
+                    .child(nav_tool("back", "arrow-left", "Back").when(!can_back, |d| d.opacity(0.4)).on_click(cx.listener(|this, _, window, cx| this.back(window, cx))))
+                    .when(!narrow, |d| {
+                        d.child(
+                            nav_tool("forward", "arrow-right", "Forward")
+                                .when(!can_forward, |d| d.opacity(0.4))
+                                .on_click(cx.listener(|this, _, window, cx| this.forward(window, cx))),
+                        )
+                    })
+                    .when(roomy, |d| d.child(nav_tool("refresh", "rotate-cw", "Reload").on_click(cx.listener(|this, _, window, cx| this.refresh(window, cx)))))
+                    // like a browser's home button, after reload: back to the home page
+                    .when(!narrow, |d| d.child(nav_tool("home", "house", "Home").on_click(|_, window, cx| navigate(Route::Home, window, cx))))
+                    .when(roomy, |d| d.child(nav_tool("new-tab", "plus", "New tab").on_click(cx.listener(|this, _, window, cx| this.new_tab(Route::Home, true, window, cx))))),
+            )
             // Native caption hit testing must leave the controls clickable.
             .child(drag_gap("drag-l").flex_1().min_w(px(8.)))
             .child(
+                // search and the microphone share one field
                 div()
-                    .relative()
                     .flex()
                     .items_center()
-                    .flex_shrink(1.).min_w(px(92.)).w(px(if narrow { 146. } else { 244. }))
-                    .child(liquid::navigation_chrome(div().id("search-btn").flex().flex_1().min_w_0().h(rems(CAPSULE))
-                        .rounded_full().items_center().px_3().gap_2().cursor_pointer(), nav_glass, p.dark)
+                    .flex_shrink(1.)
+                    .min_w(px(92.))
+                    .w(px(if narrow { 146. } else if roomy { 440. } else { 280. }))
+                    .h(rems(2.5))
+                    .rounded_full()
+                    .bg(p.text.opacity(0.07))
+                    .border_1()
+                    .border_color(p.text.opacity(0.10))
+                    .hover(move |s| s.bg(p.text.opacity(0.10)).border_color(p.text.opacity(0.20)))
+                    .child(div().id("search-btn").flex().flex_1().min_w_0().h_full().rounded_full().items_center().pl_4().pr_3().gap_3().cursor_pointer()
                         .on_click(cx.listener(|this, _, window, cx| this.focus_search(window, cx)))
-                        .child(liquid::search_orbit(20.))
-                        .child(div().flex_1().min_w_0().truncate().text_sm().text_color(ink)
+                        .child(liquid::search_mark(17., p.text))
+                        .child(div().flex_1().min_w_0().truncate().text_sm().text_color(if self.search.read(cx).value().trim().is_empty() { p.text.opacity(0.78) } else { p.text })
                             .child(if self.search.read(cx).value().trim().is_empty() {
                                 t("Search").to_string()
                             } else { self.search.read(cx).value().to_string() }))
-                        .tooltip(|window, cx| component::tooltip::Tooltip::new("Search · Ctrl K").build(window, cx)))
-                    .when(!narrow, |d| d.child(liquid::navigation_squircle("voice-btn", "mic-wave", nav_glass, p.dark)
-                        .size(rems(CAPSULE)).ml_1()
-                        .tooltip(|window, cx| component::tooltip::Tooltip::new(t("Search by voice")).build(window, cx))
-                        .on_click(|_, window, cx| window.defer(cx, open_voice)))),
+                        .when(roomy, |d| d.child(div().flex_none().text_xs().text_color(p.text.opacity(0.70)).child("Ctrl K")))
+                        // the field names its own shortcut where there is room for it
+                        .when(!roomy && !self.show_suggestions, |d| d.tooltip(|window, cx| component::tooltip::Tooltip::new("Search · Ctrl K").build(window, cx))))
+                    .when(!narrow, |d| d
+                        .child(div().flex_none().w(px(1.)).h(px(18.)).bg(p.text.opacity(0.16)))
+                        .child(liquid::bar_button("voice-btn", "mic-wave", p.text).mx(px(2.))
+                            .tooltip(|window, cx| component::tooltip::Tooltip::new(t("Search by voice")).build(window, cx))
+                            .on_click(|_, window, cx| window.defer(cx, open_voice)))),
             )
             .child(drag_gap("drag-r").flex_1().min_w(px(8.)))
             .child(
@@ -5059,8 +5099,9 @@ impl AppView {
     }
 
     fn render_nav_swipe(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let dark = liquid::on_backdrop(pal(cx).bg);
         let s = self.nav_swipe.as_ref().filter(|s| s.active())?;
+        // the bar at the foot is always dark, the header has the colours of the page
+        let ink = if s.dock { white() } else { pal(cx).text };
         // The tiny gaps between unequal toolbar slots must not blink the lens off.
         let index = swipe_index(&s.slots, s.position).or_else(|| {
             let first = s.slots.iter().map(|(_, b)| b.origin.x).reduce(|a,b| a.min(b))?;
@@ -5078,7 +5119,7 @@ impl AppView {
             let hi = s.slots.iter().map(|(_, b)| b.origin.x + b.size.width).fold(b.origin.x + b.size.width, |a, x| a.max(x));
             let left = (s.position.x - b.size.width / 2.).max(lo).min(hi - b.size.width);
             div().absolute().left(left).top(b.origin.y).w(b.size.width).h(b.size.height)
-                .rounded_full().bg(liquid::navigation_lens(dark)).border_1().border_color(liquid::navigation_ink(dark).opacity(0.20))
+                .rounded_full().bg(ink.opacity(if s.dock { 0.18 } else { 0.12 })).border_1().border_color(ink.opacity(0.20))
         });
         let mut layer = div().absolute().inset_0().children(lens);
         if s.mouse {
@@ -5140,7 +5181,7 @@ impl AppView {
         // the lens glides to the chosen place once, then nothing moves
         let lens = chosen.filter(|_| !self.nav_swipe.as_ref().is_some_and(|s| s.dock && s.active())).map(|_| {
             div().absolute().top_0().bottom_0().w(relative(1. / n as f32)).rounded_full().bg(liquid::navigation_lens(dark))
-                .border_1().border_color(white().opacity(0.27)).with_animation(
+                .with_animation(
                 SharedString::from(format!("bar-lens-{from}-{to}")),
                 Animation::new(std::time::Duration::from_millis(if from == to { 1 } else { 195 })).with_easing(ease_out_quint()),
                 move |d, k| d.left(relative((from as f32 + (to as f32 - from as f32) * k) / n as f32)),
@@ -5152,7 +5193,7 @@ impl AppView {
             let on = chosen == Some(i);
             let size = px(22.);
             let mark = if id == "dock-search" {
-                liquid::search_orbit(22.).into_any_element()
+                liquid::search_mark(22., ink).into_any_element()
             } else if id == "b-you" {
                 let account = crate::api::auth::account();
                 if let Some(acc) = account.as_ref().filter(|a| a.avatar.is_some()) {
@@ -5349,16 +5390,6 @@ impl AppView {
             .px_2p5()
             .pt_2p5()
             .pb_4()
-            .child(heading("Search").id("sidebar-search").pr_2().justify_between().rounded(px(10.))
-                .bg(p.well()).border_1().border_color(p.rim())
-                .cursor_pointer().hover(move |s| s.bg(p.hover).text_color(p.text))
-                .child(div().flex().items_center().gap_1().child(icon("search").size_4().text_color(p.text2))
-                    .child(div().text_xs().text_color(p.text2).child("Ctrl K")))
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.drawer_open = false;
-                    this.close_fly(cx);
-                    this.focus_search(window, cx);
-                })))
             .child(entry("s-home", "home", "Home", Route::Home, route == Route::Home, cx))
             .when(!s.hide_shorts, |d| d.child(entry("s-shorts", "shorts", "Shorts", Route::Shorts(None), matches!(route, Route::Shorts(_)), cx)));
         let active = route == Route::Subscriptions;
@@ -6786,29 +6817,33 @@ fn drag_gap(id: &'static str) -> Stateful<Div> {
     gap
 }
 
-/// Minimize / maximize / close, drawn in the top bar. The OS handles the clicks
+/// Minimise, maximise and close: three coloured lights as on a Mac, at the right like the rest of Windows.
+/// Their signs show while the pointer is over the group. The OS handles the clicks
 /// (WindowControlArea), so Snap Layouts on the maximize button work as usual.
-fn window_controls(maximized: bool, narrow: bool, cx: &App) -> impl IntoElement {
-    let p = pal(cx);
-    let btn = |id: &'static str, icon_name: &'static str, area: WindowControlArea, close: bool| {
+fn window_controls(maximized: bool, narrow: bool, _cx: &App) -> impl IntoElement {
+    let btn = |id: &'static str, icon_name: &'static str, area: WindowControlArea| {
+        let (face, edge) = match area {
+            WindowControlArea::Min => (0xfebc2e, 0xd9981b),
+            WindowControlArea::Max => (0x28c840, 0x1aa52f),
+            _ => (0xff5f57, 0xdf433b),
+        };
         div()
             .id(id)
             .flex()
             .flex_none()
             .items_center()
             .justify_center()
-            .w(rems(if narrow { 1.75 } else { 2.0 }))
-            .h(rems(2.625)).rounded_full().cursor_pointer()
+            // the light is small, what can be pressed is not
+            .w(px(if narrow { 24. } else { 28. }))
+            .h(rems(2.5)).cursor_pointer()
             .relative()
-            .text_color(p.text)
             .window_control_area(area)
             .child(control_rect(area))
-            .hover(move |s| s.bg(p.hover))
-            .active(move |s| s.bg(p.pressed()))
-            .child(div().size(px(15.)).rounded_full().flex().items_center().justify_center()
-                .border_1().border_color(black().opacity(0.14))
-                .bg(if close { rgb(0xff7069) } else if area == WindowControlArea::Min { rgb(0xffca58) } else { rgb(0x54d88a) })
-                .child(icon(icon_name).size(px(10.)).text_color(black().opacity(0.72))))
+            .active(|s| s.opacity(0.7))
+            .child(div().size(px(15.)).rounded_full().flex().flex_none().items_center().justify_center()
+                .bg(rgb(face)).border_1().border_color(rgb(edge))
+                .child(div().opacity(0.).group_hover("win-lights", |s| s.opacity(1.))
+                    .child(icon(icon_name).size(px(if area == WindowControlArea::Max { 8. } else { 10. })).text_color(black().opacity(0.72)))))
             // Handle the click ourselves too: Windows only routes it to the caption button
             // when its hit test caught up with the cursor, which isn't always the case.
             // Stopping propagation keeps Windows from acting on it a second time.
@@ -6831,11 +6866,11 @@ fn window_controls(maximized: bool, narrow: bool, cx: &App) -> impl IntoElement 
     };
     div()
         .flex()
-        .items_center().flex_none().mr_1().rounded_full()
-        .px_1()
-        .child(btn("win-min", "minus", WindowControlArea::Min, false))
-        .child(btn("win-max", if maximized { "copy" } else { "square" }, WindowControlArea::Max, false))
-        .child(btn("win-close", "x", WindowControlArea::Close, true))
+        .group("win-lights")
+        .items_center().flex_none().ml_1().mr_3()
+        .child(btn("win-min", "minus", WindowControlArea::Min))
+        .child(btn("win-max", if maximized { "copy" } else { "square" }, WindowControlArea::Max))
+        .child(btn("win-close", "x", WindowControlArea::Close))
 }
 
 fn build_page(route: &Route, window: &mut Window, cx: &mut App) -> AnyView {

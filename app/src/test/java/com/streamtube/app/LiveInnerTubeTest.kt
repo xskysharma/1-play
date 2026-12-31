@@ -42,13 +42,18 @@ class LiveInnerTubeTest {
         assertTrue("next page", more.items.isNotEmpty())
     }
 
+    @Test fun aChannelsLiveAddressLeadsToItsStream() = runBlocking {
+        assertNotNull(YouTubeWeb.liveNow("https://www.youtube.com/@NASA/live"))
+    }
+
     @Test fun shortsFeed() = runBlocking {
         val (first, token) = YouTubeWeb.shortsFeed(null, null)
-        assertTrue("shorts: $first", first.size >= 3)
+        // The first Short comes alone so that it can play at once; the sequence behind it brings the rest.
+        assertTrue("shorts: $first", first.isNotEmpty())
         assertTrue(first.all { it.isShort && it.id.length == 11 })
         assertNotNull(token)
         val (next, _) = YouTubeWeb.shortsFeed(token, null)
-        assertTrue("more shorts", next.isNotEmpty())
+        assertTrue("more shorts: $next", (first + next).distinctBy { it.id }.size >= 3)
         val (seeded, _) = YouTubeWeb.shortsFeed(null, first.first().id)
         assertTrue("seeded shorts", seeded.isNotEmpty())
     }
@@ -113,5 +118,35 @@ class LiveInnerTubeTest {
         }
         println("LIVE-REACH $reach")
         org.junit.Assert.assertTrue("$reach", reach.any { (_, r) -> r is Pair<*, *> && (r.second as Long) >= 60 })
+    }
+
+    /**
+     * YouTube sometimes stops handing out the far-reaching address. A live stream must then still open from
+     * its other manifest, be known as live, and offer real qualities to choose from.
+     */
+    @Test fun liveStreamsAlwaysOpenWithQualities() = runBlocking {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<StreamTubeApp>().container
+        val live = app.youtube.search("news live 24/7", com.streamtube.app.data.SearchFilter.All).items
+            .filterIsInstance<com.streamtube.app.data.model.VideoItem>().filter { it.isLive }.take(4)
+        assertTrue("the search shows live streams as live", live.isNotEmpty())
+        val seen = live.map { v ->
+            val d = runCatching { app.youtube.video(v.id, forceRefresh = true) }.getOrElse { return@map "${v.id} failed ${it.message}" to false }
+            val hls = d.hlsUrl?.let { u -> com.streamtube.app.data.net.Http.mediaClient.newCall(okhttp3.Request.Builder().url(u).build()).execute().use { it.body.string() } }.orEmpty()
+            val heights = Regex("RESOLUTION=\\d+x(\\d+)").findAll(hls).map { it.groupValues[1].toInt() }.toSortedSet()
+            "${v.id} live=${d.isLive} dash=${d.dashUrl != null} hls=$heights" to (d.isLive && com.streamtube.app.player.MediaSources.playable(d) && (heights.size > 1 || d.dashUrl != null))
+        }
+        println("LIVE-QUALITIES ${seen.map { it.first }}")
+        assertTrue("${seen.map { it.first }}", seen.any { it.second })
+    }
+
+    /** A 4K upload has to come with every quality that YouTube lists for it, for playing and for saving. */
+    @Test fun aFourKVideoOffersEveryQuality() = runBlocking {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<StreamTubeApp>().container
+        val seen = listOf("LXb3EKWsInQ", "aqz-KE-bpKQ").map { id ->
+            val d = runCatching { app.youtube.video(id, forceRefresh = true) }.getOrElse { return@map "$id failed ${it.message}" to 0 }
+            "$id ${d.videoStreams.map { it.height }.toSortedSet()} indexed ${d.videoStreams.filter { it.hasIndex }.map { it.height }.toSortedSet()}" to (d.videoStreams.maxOfOrNull { it.height } ?: 0)
+        }
+        println("QUALITIES ${seen.map { it.first }}")
+        assertTrue("${seen.map { it.first }}", seen.any { it.second >= 2160 })
     }
 }

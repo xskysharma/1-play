@@ -76,10 +76,6 @@ pub fn veil_strength(look: &str) -> f32 {
 }
 const VEIL_CLEAR: f32 = 0.54;
 
-fn edge(color: Hsla, x: f32, y: f32) -> BoxShadow {
-    BoxShadow { color, offset: point(px(x), px(y)), blur_radius: px(0.), spread_radius: px(0.), inset: true }
-}
-
 /// The lower edge of the white pill, and what is written on it.
 const PILL_LOW: Hsla = Hsla { h: 0., s: 0., l: 0.93, a: 1. };
 pub(super) const PILL_TEXT: Hsla = Hsla { h: 0., s: 0., l: 0.07, a: 1. };
@@ -94,41 +90,29 @@ fn soft(color: Hsla, y: f32, blur: f32, spread: f32) -> BoxShadow {
 }
 
 impl Pal {
-    // Resolve translucent theme colours over the page before adding the bevel.
-    // Both gradient stops also participate in the palette's text contrast checks.
+    // Resolve translucent theme colours over the page: one flat colour, a step away from it.
+    // It also takes part in the palette's text contrast checks.
     fn tile_face(&self) -> [Hsla; 2] {
         let ground = over(self.surface, self.bg);
-        let shadow = if self.dark { black().opacity(0.08) } else { hsla(0.60, 0.28, 0.36, 0.04) };
-        [over(white().opacity(if self.dark { 0.045 } else { 0.48 }), ground), over(shadow, ground)]
+        [over(white().opacity(if self.dark { 0.045 } else { 0.48 }), ground); 2]
     }
 
-    /// Raised matte surface. The light comes from the top left. Shadows
-    /// paint outside the card without changing the virtual list's measurements.
+    /// The fine line that keeps one flat surface apart from the next, in black themes too.
+    fn hairline(&self) -> Hsla {
+        if self.dark { white().opacity(0.12) } else { black().opacity(0.10) }
+    }
+
+    /// A flat card with a hairline. The line is drawn inside, so it changes no measurement of the virtual list.
     pub(super) fn relief<E: Styled>(&self, d: E) -> E {
-        let highlight = white().opacity(if self.dark { 0.12 } else { 0.88 });
-        let shade = if self.dark { black().opacity(0.46) } else { hsla(0.60, 0.28, 0.36, 0.23) };
-        let [top, base] = self.tile_face();
-        let d = d.bg(linear_gradient(155., linear_color_stop(top, 0.), linear_color_stop(base, 1.)));
-        // Build only the rim on compact PCs. Most feed frames draw many tiles.
-        if crate::memory::compact() {
-            return d.shadow(vec![edge(highlight, 1., 1.)]);
-        }
-        d.shadow(vec![
-            BoxShadow { offset: point(px(2.), px(4.)), ..soft(shade, 4., 9., -2.) },
-            edge(highlight, 1., 1.),
-            BoxShadow { offset: point(px(-2.), px(-3.)), ..soft(highlight, -3., 8., -2.) },
-        ])
+        d.bg(self.tile_face()[0]).shadow(vec![ring(self.hairline(), 1.)])
     }
 
     /// Opaque, rounded floating player with one short shadow. Do not tint the
     /// video itself, or add expensive shadows in compact mode.
     pub(super) fn floating_player<E: Styled>(&self, d: E) -> E {
-        let base = over(self.surface, self.bg);
-        let top = over(white().opacity(if self.dark { 0.06 } else { 0.42 }), base);
-        let d = d.bg(linear_gradient(160., linear_color_stop(top, 0.), linear_color_stop(base, 1.)))
-            .border_1().border_color(self.border);
+        let d = d.bg(self.tile_face()[0]).border_1().border_color(self.hairline());
         if crate::memory::compact() { d } else {
-            d.shadow(vec![soft(black().opacity(if self.dark { 0.42 } else { 0.19 }), 5., 14., -3.), edge(white().opacity(if self.dark { 0.2 } else { 0.8 }), 1., 1.)])
+            d.shadow(vec![soft(black().opacity(if self.dark { 0.42 } else { 0.19 }), 5., 14., -3.)])
         }
     }
 
@@ -136,92 +120,43 @@ impl Pal {
         if self.dark { white() } else { black() }
     }
 
-    /// Light caught by the rim at two corners, and the shadow the pane throws.
+    /// The shadow a floating pane throws. The pane itself is flat.
     pub(super) fn depth(&self, deep: bool) -> Vec<BoxShadow> {
-        let (lit, low) = if self.dark { (0.26, 0.12) } else { (0.95, 0.55) };
-        let mut all = vec![edge(white().opacity(lit), 1., 1.), edge(white().opacity(low), -1., -1.)];
         let k = if self.dark { 0.42 } else { 0.13 };
-        if deep {
-            all.push(soft(black().opacity(k), 14., 38., -6.));
-        } else {
-            all.push(soft(black().opacity(k * 0.6), 4., 14., -3.));
-        }
-        all
+        vec![if deep { soft(black().opacity(k), 14., 38., -6.) } else { soft(black().opacity(k * 0.6), 4., 14., -3.) }]
     }
 
-    /// A button cut from thick glass: light from above on its body, a bright upper edge, a dark
-    /// lower one, a fine groove inside the rim, and a small shadow on the page.
+    /// An ordinary button: flat, with a hairline.
     pub fn cut<E: Styled>(&self, d: E) -> E {
-        if self.light == 0. { return d.bg(self.surface2); }
-        let [top, low] = self.cut_body();
-        d.bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(low, 1.))).shadow(self.cut_edges(false))
+        d.bg(self.cut_body()[0]).shadow(vec![ring(self.hairline(), 1.)])
     }
 
-    /// The same under the pointer: more light on it.
+    /// The same under the pointer.
     pub(super) fn cut_lit<E: Styled>(&self, d: E) -> E {
-        if self.light == 0. { return d.bg(self.hover); }
-        let [top, _] = self.cut_body();
-        let glow = if self.light > 0. { self.hover } else { over(self.accent.opacity(0.06), self.hover) };
-        d.bg(linear_gradient(180., linear_color_stop(if self.dark { glow } else { top }, 0.), linear_color_stop(glow, 1.))).shadow(self.cut_edges(true))
+        d.bg(self.hover).shadow(vec![ring(self.ink().opacity(0.22), 1.)])
     }
 
-    /// The same while it is held down: pressed into the page, dark where the light no longer reaches.
+    /// The same while it is held down.
     pub(super) fn cut_in<E: Styled>(&self, d: E) -> E {
-        if self.light == 0. { return d.bg(self.pressed()); }
-        let (deep, shallow) = if self.dark { (0.42, 0.12) } else { (0.13, 0.05) };
-        d.bg(linear_gradient(180., linear_color_stop(black().opacity(deep), 0.), linear_color_stop(black().opacity(shallow), 1.))).shadow(self.engraved())
+        d.bg(self.pressed()).shadow(self.engraved())
     }
 
     fn cut_body(&self) -> [Hsla; 2] {
-        match (self.light > 0., self.dark) {
-            (true, true) => [hsla(0., 0., 1., 0.145), hsla(0., 0., 1., 0.05)],
-            (true, false) => [white().opacity(0.96), hsla(0.65, 0.12, 0.93, 0.80)],
-            (false, true) => [over(white().opacity(0.055), self.chip), over(black().opacity(0.20), self.chip)],
-            (false, false) => [white(), over(black().opacity(0.025), self.chip)],
-        }
+        [if self.light > 0. { if self.dark { white().opacity(0.10) } else { white().opacity(0.80) } } else { self.surface2 }; 2]
     }
 
-    fn cut_edges(&self, lit: bool) -> Vec<BoxShadow> {
-        let (up, down, groove, rim, below) = if self.dark {
-            (if lit { 0.50 } else { 0.30 }, 0.42, 0.16, if lit { 0.13 } else { 0.08 }, 0.34)
-        } else {
-            (1., if lit { 0.22 } else { 0.15 }, 0.025, if lit { 0.12 } else { 0.075 }, 0.13)
-        };
-        vec![
-            soft(black().opacity(below), 2., 5., -1.),
-            ring(black().opacity(groove), 2.),
-            ring(self.ink().opacity(rim), 1.),
-            edge(black().opacity(down), 0., -1.),
-            edge(white().opacity(up), 0., 1.),
-        ]
-    }
-
-    /// The solid button of its row, such as Subscribe: the same cut in the page's strongest colour.
+    /// The solid button of its row, such as Subscribe, in the page's strongest colour.
     pub(super) fn cut_solid<E: Styled>(&self, d: E, lit: bool) -> E {
-        if self.light == 0. { return d.bg(self.solid_body(lit)[0]).text_color(self.chip_active_fg); }
-        let [top, low] = self.solid_body(lit);
-        d.bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(low, 1.))).text_color(self.chip_active_fg).shadow(vec![
-            soft(black().opacity(if self.dark { 0.38 } else { 0.24 }), 2., 6., -1.),
-            edge(black().opacity(if self.dark { 0.30 } else { 0.55 }), 0., -1.),
-            edge(white().opacity(if self.dark { 1. } else { 0.34 }), 0., 1.),
-        ])
+        d.bg(self.solid_body(lit)[0]).text_color(self.chip_active_fg)
     }
 
     fn solid_body(&self, lit: bool) -> [Hsla; 2] {
-        if self.dark {
-            [white(), hsla(0.64, 0.10, if lit { 0.93 } else { 0.85 }, 1.)]
-        } else {
-            [hsla(0., 0., if lit { 0.30 } else { 0.22 }, 1.), hsla(0., 0., if lit { 0.12 } else { 0.05 }, 1.)]
-        }
+        [hsla(0., 0., match (self.dark, lit) { (true, false) => 0.96, (true, true) => 0.88, (false, false) => 0.10, (false, true) => 0.22 }, 1.); 2]
     }
 
-    /// The light on something pressed in: a shadow under its upper edge, a glint on the lower one.
+    /// The outline of something held down.
     pub(super) fn engraved(&self) -> Vec<BoxShadow> {
-        let (shade, glint) = if self.dark { (0.55, 0.20) } else { (0.24, 0.95) };
-        vec![
-            BoxShadow { color: black().opacity(shade), offset: point(px(0.), px(2.)), blur_radius: px(4.), spread_radius: px(0.), inset: true },
-            edge(white().opacity(glint), 0., -1.),
-        ]
+        vec![ring(self.ink().opacity(0.28), 1.)]
     }
 
     /// The shadow of a picture that is lifted a little off the page, under the pointer only.
@@ -230,16 +165,14 @@ impl Pal {
         vec![soft(black().opacity(k), 9., 20., -7.), soft(self.accent.opacity(if self.dark { 0.20 } else { 0.14 }), 3., 14., -4.)]
     }
 
-    /// The light along the upper edge of a chip or button.
+    /// The outline of a chip or button.
     pub fn lit(&self) -> BoxShadow {
-        edge(white().opacity(if self.dark { 0.12 } else { 0.7 }), 0., 1.)
+        ring(self.hairline(), 1.)
     }
 
     fn glass_body(&self, tint: f32) -> Background {
         let base: Hsla = if self.dark { rgb(0x15161b).into() } else { rgb(0xf7f7fa).into() };
-        let base = over(self.accent.opacity(0.04), base).opacity(tint);
-        let sheen = white().opacity(if self.dark { 0.08 } else { 0.55 });
-        linear_gradient(180., linear_color_stop(over(sheen, base), 0.), linear_color_stop(base, 0.7))
+        over(self.accent.opacity(0.04), base).opacity(tint).into()
     }
 
     /// A pane that floats on the window's backdrop: the sidebar, the capsules of the top bar.
@@ -252,7 +185,8 @@ impl Pal {
     /// A pane that floats over a page, whose pictures must not disturb what stands on it.
     pub fn float<E: Styled>(&self, d: E) -> E {
         if self.light == 0. { return d.bg(self.surface).border_1().border_color(self.border); }
-        d.bg(self.glass_body(if self.light == 0. { 1. } else { 0.96 })).border_1().border_color(self.rim()).shadow(self.depth(true))
+        // dark writing on a page shows through light glass, so in the light themes it is solid
+        d.bg(self.glass_body(if self.dark { 0.97 } else { 1. })).border_1().border_color(self.rim()).shadow(self.depth(true))
     }
 
     /// The glass's own colour over the picture behind it.
@@ -264,16 +198,12 @@ impl Pal {
     /// The light on that glass, which does not fade with its colour.
     pub(super) fn veil_rim<E: Styled>(&self, d: E) -> E {
         if self.light == 0. { return d; }
-        let mut rim = self.depth(false);
-        rim.truncate(2);
-        d.shadow(rim)
+        d.shadow(vec![ring(self.hairline(), 1.)])
     }
 
     /// The solid mark of the chosen place in the sidebar, with dark writing in both themes.
     pub(super) fn pill<E: Styled>(&self, d: E) -> E {
-        if self.light == 0. { return d.bg(white()); }
-        d.bg(linear_gradient(180., linear_color_stop(white(), 0.), linear_color_stop(PILL_LOW, 1.)))
-            .shadow(vec![soft(black().opacity(if self.dark { 0.35 } else { 0.16 }), 3., 10., -2.), edge(white(), 0., 1.)])
+        d.bg(white()).shadow(vec![ring(black().opacity(0.08), 1.)])
     }
 
     /// The icon on it: the accent, dark enough to see.
@@ -290,9 +220,7 @@ impl Pal {
     /// The mark of the chosen place: a neutral lens with a breath of the accent.
     pub fn lens<E: Styled>(&self, d: E) -> E {
         if self.light == 0. { return d.bg(self.surface2); }
-        let [top, low] = self.lens_colors();
-        d.bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(low, 1.)))
-            .shadow(vec![edge(white().opacity(if self.dark { 0.22 } else { 0.8 }), 1., 1.), edge(self.ink().opacity(0.07), -1., -1.)])
+        d.bg(self.lens_colors()[0])
     }
 
     pub fn lens_colors(&self) -> [Hsla; 2] {
@@ -302,18 +230,12 @@ impl Pal {
 
     /// A bead of the accent's own light: the microphone, and nothing else but what matters most.
     pub fn bead<E: Styled>(&self, d: E) -> E {
-        if self.light == 0. { return d.bg(self.fill).text_color(self.on_accent); }
-        d.bg(self.sheen()).shadow(vec![
-            edge(white().opacity(0.55), 1., 1.),
-            edge(white().opacity(0.18), -1., -1.),
-            soft(self.accent.opacity(if self.dark { 0.45 } else { 0.35 }), 2., 14., 0.),
-        ])
+        d.bg(self.fill).text_color(self.on_accent)
     }
 
     /// The main button of a dialog or card.
     pub fn filled<E: Styled>(&self, d: E) -> E {
-        if self.light == 0. { return d.bg(self.fill).text_color(self.on_accent); }
-        d.bg(self.sheen()).text_color(self.on_accent).shadow(vec![edge(black().opacity(0.20), 0., -1.), edge(white().opacity(0.42), 0., 1.), soft(self.accent.opacity(0.28), 3., 12., -2.)])
+        d.bg(self.fill).text_color(self.on_accent)
     }
 
     /// A field one can write in, set into the glass.
@@ -374,28 +296,23 @@ fn readable_under(c: Hsla, text: Hsla, towards: Hsla) -> Hsla {
     readable(c, &[text], towards)
 }
 
-/// The polished edge of a picture: bright above, dark below. It lies over the picture and takes no
-/// room. In a `group` it is brighter, in the accent, while the pointer is on the card, and turns
-/// into an engraved one while the card is held down. Nothing here is blurred or animated, so a page
-/// full of them costs no more to scroll than plain borders.
+/// The hairline around a picture. It lies over the picture and takes no room. In a `group` it takes
+/// the accent while the pointer is on the card. Nothing here is blurred or animated, so a page full
+/// of them costs no more to scroll than plain borders.
 pub fn rim(radius: impl Into<AbsoluteLength>, group: Option<SharedString>, cx: &App) -> Stateful<Div> {
     let p = pal(cx);
-    let edges = |up: f32, down: f32| vec![edge(black().opacity(down), 0., -1.), edge(white().opacity(up), 0., 1.)];
     let d = div()
         .id("rim")
         .absolute()
         .inset_0()
         .rounded(radius.into())
         .border_1()
-        .border_color(if p.dark { white().opacity(0.10) } else { black().opacity(0.07) })
-        .shadow(edges(if p.dark { 0.30 } else { 0.62 }, 0.34));
+        .border_color(p.hairline());
     match group {
         None => d,
-        Some(group) => {
-            let sheen = linear_gradient(180., linear_color_stop(white().opacity(0.13), 0.), linear_color_stop(white().opacity(0.), 0.42));
-            d.group_hover(group.clone(), move |s| s.border_color(p.accent.opacity(0.75)).bg(sheen).shadow(edges(0.85, 0.45)))
-                .group_active(group, move |s| s.border_color(p.accent.opacity(0.55)).bg(black().opacity(0.16)).shadow(p.engraved()))
-        }
+        Some(group) => d
+            .group_hover(group.clone(), move |s| s.border_color(p.accent.opacity(0.85)))
+            .group_active(group, move |s| s.border_color(p.accent.opacity(0.55)).bg(black().opacity(0.16))),
     }
 }
 
@@ -442,74 +359,46 @@ pub fn tile(name: &str, size: f32, cx: &App) -> Div {
         .child(icon(name).size(rems(size * 0.54)).text_color(p.on_accent))
 }
 
-/// Shared neutral backdrop for the dock, settings and downloads.
+/// The one material of the dock, the top bar and the controls that float over pages: the same smoked
+/// graphite in every theme, with white marks on it. It is not mixed from the page's colour, which on
+/// a pink or cream page gave a muddy mauve.
+fn navigation_body(glass: bool) -> Hsla {
+    Hsla::from(rgb(0x2a2a30)).opacity(if glass { 0.94 } else { 1. })
+}
+
+/// The same material for settings and downloads.
 pub fn smoked<E: Styled>(d: E) -> E {
-    d.rounded_full()
-        .bg(linear_gradient(180.,
-            linear_color_stop(Hsla::from(rgb(0x3e434c)).opacity(0.96), 0.),
-            linear_color_stop(Hsla::from(rgb(0x252932)).opacity(0.90), 1.)))
-        .border_1().border_color(white().opacity(0.24))
+    navigation_chrome(d, false, true)
 }
-
-// These are the fallback stops on render targets that disallow copying.
-fn navigation_body(glass: bool, dark: bool) -> [Hsla; 2] {
-    if glass {
-        [black().opacity(0.20), black().opacity(0.28)]
-    } else if dark {
-        [rgb(0x242429).into(), rgb(0x101014).into()]
-    } else {
-        [rgb(0xffffff).into(), rgb(0xf0f1f3).into()]
-    }
-}
-
 pub fn on_backdrop(ground: Hsla) -> bool {
     contrast(white(), ground) >= contrast(black(), ground)
 }
 
-pub fn navigation_ink(dark: bool) -> Hsla {
-    if dark { white() } else { black() }
+/// What is written or drawn on that material.
+pub fn navigation_ink(_dark: bool) -> Hsla {
+    white()
 }
 
-/// Moving imagery has no stable background colour. A one-pixel opposing
-/// contour keeps the path readable when it crosses from dark to bright.
-pub fn search_orbit(size: f32) -> Div {
-    div().relative().flex().flex_none().size(px(size)).rounded_full().items_center().justify_center()
-        .border(px(1.)).border_color(rgb(0xa4ecff)).shadow(vec![edge(black().opacity(0.68), 0., 1.)])
-        .child(div().size(px(size - 3.)).rounded_full().border(px(3.)).border_color(rgb(0x159ee0)))
-        .child(div().absolute().top(px(1.)).left(px(size * 0.30)).w(px(size * 0.4))
-            .h(px(1.5)).rounded_full().bg(white().opacity(0.84)))
+/// The magnifier, in the colour of what is around it.
+pub fn search_mark(size: f32, ink: Hsla) -> Div {
+    div().flex().flex_none().size(px(size)).items_center().justify_center().child(icon("search").size_full().text_color(ink))
 }
 
-/// Use opposing edges for the icon over a moving feed.
 pub fn navigation_mark(name: &str, size: impl Into<Length> + Clone, dark: bool) -> Div {
-    let ink = navigation_ink(dark).backdrop_ink(false);
-    let rim = navigation_ink(!dark).backdrop_ink(true);
-    let mut d = div().flex().relative().flex_none().size(size);
-    for (x,y) in [(0., -1.), (1., 0.), (0., 1.), (-1., 0.)] {
-        d = d.child(icon(name).absolute().left(px(x)).top(px(y)).size_full().text_color(rim));
-    }
-    d.child(icon(name).size_full().text_color(ink))
+    div().flex().relative().flex_none().size(size).child(icon(name).size_full().text_color(navigation_ink(dark)))
 }
 
-pub fn navigation_lens(dark: bool) -> Background {
-    let ink = if dark { white() } else { Hsla::from(rgb(0xe3ecff)) };
-    linear_gradient(180., linear_color_stop(ink.opacity(0.25), 0.), linear_color_stop(ink.opacity(0.12), 1.))
+/// The pill under the chosen place.
+pub fn navigation_lens(_dark: bool) -> Background {
+    white().opacity(0.18).into()
 }
 
-/// Independently toggle glass on the dock and top-right controls in any page theme.
+/// `glass` lets a trace of the page through; both are readable over anything.
 pub fn navigation_chrome<E: Styled>(d: E, glass: bool, dark: bool) -> E {
-    let [top, bottom] = navigation_body(glass, dark);
-    let rim = navigation_ink(dark).opacity(if glass { 0.25 } else { 0.16 });
-    let fill = linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(bottom, 1.));
-    let d = d.rounded_full().border_1()
-        .bg(if glass { fill.with_liquid_backdrop() } else { fill })
-        .border_color(rim).text_color(navigation_ink(dark));
-    // The renderer adds the rim. Compact systems skip the outer shadow.
-    if glass && !crate::memory::compact() {
-        d.shadow(vec![soft(black().opacity(if dark { 0.26 } else { 0.15 }), 4., 14., -2.)])
-    } else { d }
+    let d = d.rounded_full().border_1().bg(navigation_body(glass)).border_color(white().opacity(0.15)).text_color(navigation_ink(dark));
+    // Compact systems skip the outer shadow.
+    if glass && !crate::memory::compact() { d.shadow(vec![soft(black().opacity(0.22), 4., 14., -2.)]) } else { d }
 }
-
 pub fn navigation_button(id: impl Into<ElementId>, name: &str, dark: bool) -> Stateful<Div> {
     let ink = navigation_ink(dark);
     div().id(id.into()).flex().flex_none().items_center().justify_center()
@@ -519,6 +408,15 @@ pub fn navigation_button(id: impl Into<ElementId>, name: &str, dark: bool) -> St
         .child(navigation_mark(name, px(19.), dark))
 }
 
+/// A flat button of the header, in the colours of the page.
+pub fn bar_button(id: impl Into<ElementId>, name: &str, ink: Hsla) -> Stateful<Div> {
+    div().id(id.into()).flex().flex_none().items_center().justify_center()
+        .size(rems(2.25)).rounded_full().cursor_pointer().text_color(ink)
+        .hover(move |s| s.bg(ink.opacity(0.10)))
+        .active(move |s| s.bg(ink.opacity(0.16)))
+        .child(icon(name).size(px(19.)).text_color(ink))
+}
+
 /// Independent rounded-square control over the page, with a constant-contrast material.
 pub fn navigation_squircle(id: impl Into<ElementId>, name: &str, glass: bool, dark: bool) -> Stateful<Div> {
     let ink = navigation_ink(dark);
@@ -526,7 +424,7 @@ pub fn navigation_squircle(id: impl Into<ElementId>, name: &str, glass: bool, da
         .size(rems(3.)).cursor_pointer().text_color(ink), glass, dark)
         .rounded_full()
         .hover(move |s| s.border_color(ink.opacity(0.24))).active(move |s| s.border_color(ink.opacity(0.45)))
-        .child(if name == "search" { search_orbit(23.) } else { navigation_mark(name, rems(1.45), dark) })
+        .child(navigation_mark(name, rems(1.35), dark))
 }
 
 pub fn glass_tile(name: &str, size: f32, _cx: &App) -> Div {
@@ -571,6 +469,17 @@ pub fn arrive(el: Div, id: impl Into<SharedString>, nth: u64) -> impl IntoElemen
     })
 }
 
+/// Sky's mark: a ring of blue light. It stands still, so it costs nothing while it is on screen.
+pub fn sky_ring(size: f32) -> Div {
+    let blue: Hsla = rgb(0x1ea0f2).into();
+    let line = (size * 0.13).max(2.);
+    div().relative().flex().flex_none().size(px(size)).rounded_full()
+        .border(px(line)).border_color(blue).bg(rgb(0x0c2c4d))
+        .shadow(vec![soft(blue.opacity(0.55), 0., size * 0.42, 0.), soft(blue.opacity(0.35), 0., size * 0.14, 1.)])
+        // the lighter edge inside the ring is what makes it look lit
+        .child(div().absolute().inset_0().rounded_full().border(px((size * 0.045).max(1.))).border_color(rgb(0x9be0ff)))
+}
+
 /// The round button of the microphone.
 pub fn voice_bead(id: &'static str, size: f32, cx: &App) -> Stateful<Div> {
     let p = pal(cx);
@@ -612,24 +521,20 @@ mod tests {
     }
 
     #[test]
-    fn navigation_is_legible_on_both_page_themes() {
+    fn navigation_is_legible_over_every_page() {
         for glass in [true, false] {
-            for dark in [true, false] {
-                let ink = navigation_ink(dark);
-                if glass { assert_eq!(navigation_body(true, true), navigation_body(true, false)); }
-                for behind in [white(), black(), rgb(0x808080).into(), rgb(0xff92bc).into(), rgb(0x08bde5).into()] {
-                    for stop in navigation_body(glass, dark) {
-                        assert_eq!(stop.a < 1., glass);
-                        let ground = over(stop, behind);
-                        // Include stacked gesture and hover tints, not just resting controls.
-                        for tint in [0., 0.08, 0.11, 0.12, 0.15, 0.22] {
-                            let active = over(ink.opacity(tint), ground);
-                            let foreground = if glass { navigation_ink(on_backdrop(active)) } else { ink };
-                            assert!(contrast(foreground, active) >= 4.5, "navigation glass={glass}, dark={dark}: {}", contrast(foreground, active));
-                            assert!(contrast(ink, navigation_ink(!dark)) >= 20.);
-                        }
-                    }
+            let body = navigation_body(glass);
+            assert_eq!(body.a < 1., glass);
+            for behind in [white(), black(), rgb(0x808080).into(), rgb(0xff92bc).into(), rgb(0x08bde5).into()] {
+                let ground = over(body, behind);
+                // the chosen pill and the hover tint on it, not just controls at rest
+                for tint in [0., 0.08, 0.11, 0.15, 0.18, 0.24] {
+                    let at = over(white().opacity(tint), ground);
+                    assert!(contrast(navigation_ink(true), at) >= 4.5, "glass={glass} tint={tint}: {}", contrast(navigation_ink(true), at));
                 }
+                // neutral on every page: no mauve on pink
+                let c = Rgba::from(ground);
+                assert!(c.r.max(c.g).max(c.b) - c.r.min(c.g).min(c.b) < 0.1, "{behind:?}");
             }
         }
     }

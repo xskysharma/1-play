@@ -129,6 +129,8 @@ import com.streamtube.app.ui.components.rememberRichText
 import com.streamtube.app.ui.components.shimmer
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import com.streamtube.app.util.Format
+import com.streamtube.app.data.prefs.WatchButton
+import androidx.compose.material.icons.outlined.Tune
 
 enum class WatchPanel { Description, Comments, Chapters, Queue, LiveChat, Transcript, Lyrics }
 
@@ -181,6 +183,12 @@ fun WatchDetails(
     val branding = rememberBranding(v)
     val listState = rememberLazyListState()
     val related = remember(d) { d?.related?.filterIsInstance<VideoItem>().orEmpty().distinctBy { it.id } }
+
+    var editing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (editing) WatchButtonsSheet { editing = false }
+    val buttons = remember(settings.watchButtonOrder, settings.hiddenWatchButtons) {
+        WatchButton.order(settings.watchButtonOrder).filter { it.key !in settings.hiddenWatchButtons }
+    }
 
     LazyColumn(modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "title") {
@@ -236,35 +244,38 @@ fun WatchDetails(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                item {
-                    GlowBox(active = cue?.like == true && rating != Rating.Liked, shape = CircleShape) {
-                        LikePill(
-                            likes = d?.likeCount?.takeIf { it >= 0 } ?: votes?.likes ?: -1,
-                            dislikes = if (settings.rydEnabled) votes?.dislikes ?: -1 else -1,
-                            percentage = settings.rydPercentage,
-                            rating = rating,
-                            onLike = { vm.toggleLike() },
-                            onDislike = { vm.toggleDislike() },
-                        )
+                for (button in buttons) when (button) {
+                    WatchButton.Rate -> item(button.key) {
+                        GlowBox(active = cue?.like == true && rating != Rating.Liked, shape = CircleShape) {
+                            LikePill(
+                                likes = d?.likeCount?.takeIf { it >= 0 } ?: votes?.likes ?: -1,
+                                dislikes = if (settings.rydEnabled) votes?.dislikes ?: -1 else -1,
+                                percentage = settings.rydPercentage,
+                                rating = rating,
+                                onLike = { vm.toggleLike() },
+                                onDislike = { vm.toggleDislike() },
+                            )
+                        }
                     }
-                }
-                // Next to the thumbs, so it is in reach without moving the row.
-                if (onPip != null) item { ActionPill(Icons.Rounded.PictureInPictureAlt, null, says = "Small window over other apps", onClick = onPip) }
-                item { ActionPill(Icons.AutoMirrored.Outlined.Reply, "Share", mirrorIcon = true) { actions.shareVideo(v, manager.sharePositionMs(v)) } }
-                if (!v.isLive) item { ActionPill(com.streamtube.app.ui.icons.AppIcons.Download, "Download", onClick = onDownload) }
-                item { ActionPill(Icons.AutoMirrored.Filled.PlaylistAdd, "Save", onClick = onSave) }
-                item {
-                    ActionPill(if (watchLater) Icons.Filled.WatchLater else Icons.Outlined.WatchLater, if (watchLater) "Saved" else "Watch later") {
-                        actions.toast(if (!watchLater) "Saved to Watch later" else "Removed from Watch later")
-                        vm.toggleWatchLater(v)
+                    WatchButton.Pip -> if (onPip != null) item(button.key) { ActionPill(Icons.Rounded.PictureInPictureAlt, null, says = "Small window over other apps", onClick = onPip) }
+                    WatchButton.Share -> item(button.key) { ActionPill(Icons.AutoMirrored.Outlined.Reply, "Share", mirrorIcon = true) { actions.shareVideo(v, manager.sharePositionMs(v)) } }
+                    WatchButton.Download -> if (!v.isLive) item(button.key) { ActionPill(com.streamtube.app.ui.icons.AppIcons.Download, "Download", onClick = onDownload) }
+                    WatchButton.Save -> item(button.key) { ActionPill(Icons.AutoMirrored.Filled.PlaylistAdd, "Save", onClick = onSave) }
+                    WatchButton.Later -> item(button.key) {
+                        ActionPill(if (watchLater) Icons.Filled.WatchLater else Icons.Outlined.WatchLater, if (watchLater) "Saved" else "Watch later") {
+                            actions.toast(if (!watchLater) "Saved to Watch later" else "Removed from Watch later")
+                            vm.toggleWatchLater(v)
+                        }
                     }
+                    WatchButton.Transcript -> if (d?.captions?.isNotEmpty() == true) item(button.key) { ActionPill(Icons.Outlined.Subtitles, "Transcript") { onPanel(WatchPanel.Transcript) } }
+                    WatchButton.Lyrics -> if (d != null && !v.isLive && (d.category.equals("Music", ignoreCase = true) || d.channelName.endsWith(" - Topic"))) item(button.key) { ActionPill(Icons.Outlined.Lyrics, "Lyrics") { onPanel(WatchPanel.Lyrics) } }
+                    WatchButton.Audio -> if (!v.isLive) item(button.key) {
+                        ActionPill(Icons.Outlined.Headphones, if (state.audioOnly) "Audio only: on" else "Audio only", selected = state.audioOnly) { manager.setAudioOnly(!state.audioOnly) }
+                    }
+                    WatchButton.Queue -> if (state.queue.size > 1) item(button.key) { ActionPill(Icons.AutoMirrored.Outlined.QueueMusic, "Queue ${state.queueIndex + 1}/${state.queue.size}") { onPanel(WatchPanel.Queue) } }
                 }
-                if (d?.captions?.isNotEmpty() == true) item { ActionPill(Icons.Outlined.Subtitles, "Transcript") { onPanel(WatchPanel.Transcript) } }
-                if (d != null && !v.isLive && (d.category.equals("Music", ignoreCase = true) || d.channelName.endsWith(" - Topic"))) item { ActionPill(Icons.Outlined.Lyrics, "Lyrics") { onPanel(WatchPanel.Lyrics) } }
-                if (!v.isLive) item {
-                    ActionPill(Icons.Outlined.Headphones, if (state.audioOnly) "Audio only: on" else "Audio only", selected = state.audioOnly) { manager.setAudioOnly(!state.audioOnly) }
-                }
-                if (state.queue.size > 1) item { ActionPill(Icons.AutoMirrored.Outlined.QueueMusic, "Queue ${state.queueIndex + 1}/${state.queue.size}") { onPanel(WatchPanel.Queue) } }
+                // Always there, so that a button which was hidden can be brought back.
+                item("edit") { ActionPill(Icons.Outlined.Tune, "Edit") { editing = true } }
             }
         }
         if (!settings.hideComments) item(key = "comments") {
@@ -274,8 +285,9 @@ fun WatchDetails(
                 val cs by ctrl.state.collectAsState()
                 CommentsTeaser(
                     count = cs.countText?.let { t -> t.filter(Char::isDigit).toLongOrNull()?.takeIf { t.none(Char::isLetter) }?.let { Format.compact(LocalResources.current, it) } ?: t } ?: cs.items.size.takeIf { it > 0 }?.let { if (cs.endReached) "$it" else "$it+" },
-                    first = cs.items.firstOrNull(), loading = cs.loading,
-                    disabled = cs.disabled, onClick = { onPanel(WatchPanel.Comments) },
+                    // A live stream has no comments either: until it is known to be one, nothing is said to be off.
+                    first = cs.items.firstOrNull(), loading = cs.loading || cs.disabled && d == null,
+                    disabled = cs.disabled && d != null, onClick = { onPanel(WatchPanel.Comments) },
                 )
             }
         }

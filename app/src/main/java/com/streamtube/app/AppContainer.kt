@@ -61,8 +61,6 @@ class AppContainer(val context: Context) {
         applyAutomaticLocale()
         proxyLogin
         com.streamtube.app.player.MediaCache.init(context, settings.current.mediaCacheMb)
-        // The other pages' icons are read once the first page is up and still.
-        scope.launch(Dispatchers.Default) { settled(); com.streamtube.app.ui.components.WovenPictures.warm(context.resources) }
         scope.launch {
             settings.settings.map { it.appVolume }.distinctUntilChanged().collect {
                 player.player.volume = it / 100f

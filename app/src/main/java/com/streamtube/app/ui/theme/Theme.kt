@@ -51,7 +51,7 @@ data class ExtraColors(
     val live: Color,
     val subscribe: Color,
     val onSubscribe: Color,
-    /** From the accent to its companion: progress, chosen things and graphs. */
+    /** The accent, twice: progress, chosen things and graphs are one flat colour, not a blend. */
     val glow: List<Color> = listOf(Color.Red, Color.Magenta),
 )
 
@@ -352,7 +352,7 @@ private fun AppColors(settings: AppSettings, dark: Boolean, content: @Composable
     val extra = ExtraColors(
         isDark = dark,
         textSecondary = scheme.onSurfaceVariant,
-        chip = if (dark) scheme.surfaceContainerHigh else scheme.surfaceContainerHigh,
+        chip = if (dark) scheme.surfaceContainerHigh else Color.Black.copy(alpha = 0.055f).compositeOver(scheme.surfaceContainerLowest),
         chipSelected = if (dark) Color(0xFFF3F6FF) else Color(0xFF0A0E19),
         onChipSelected = if (dark) Color(0xFF0A0E19) else Color.White,
         divider = if (dark) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.1f),
@@ -361,7 +361,7 @@ private fun AppColors(settings: AppSettings, dark: Boolean, content: @Composable
         live = Color(0xFFCC0000),
         subscribe = if (dark) Color(0xFFF3F6FF) else Color(0xFF0A0E19),
         onSubscribe = if (dark) Color(0xFF0A0E19) else Color.White,
-        glow = scheme.primary.let { listOf(it, companion(it)) },
+        glow = listOf(scheme.primary, scheme.primary),
     )
     val type = androidx.compose.runtime.remember(settings.interfaceFont) {
         val family = when (settings.interfaceFont) {

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.ClosedCaption
+import androidx.compose.material.icons.outlined.Hd
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Loop
@@ -74,6 +75,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
+import com.streamtube.app.player.DashManifest
 import com.streamtube.app.player.PlayerManager
 import com.streamtube.app.player.PlayerState
 import com.streamtube.app.player.SoundPreset
@@ -94,9 +96,10 @@ fun PlayerSettingsSheet(
     showStats: Boolean,
     onStats: (Boolean) -> Unit,
     openSpeed: Boolean = false,
+    openQuality: Boolean = false,
     onDismiss: () -> Unit,
 ) {
-    var page by remember { mutableStateOf(if (openSpeed && state.current?.isLive != true) Page.Speed else Page.Main) }
+    var page by remember { mutableStateOf(if (openQuality) Page.Quality else if (openSpeed && state.current?.isLive != true) Page.Speed else Page.Main) }
     val container = com.streamtube.app.ui.LocalContainer.current
     val settings = com.streamtube.app.ui.LocalSettings.current
     val actions = com.streamtube.app.ui.LocalActions.current
@@ -190,16 +193,17 @@ fun PlayerSettingsSheet(
                         }
                     }
                     Page.Cast -> {
-                        Header("Cast to 1-play", isLandscape) { page = Page.Main }
+                        Header("Cast", isLandscape) { page = Page.Main }
                         if (videoId != null) com.streamtube.app.ui.transfer.CastPanel(manager, videoId, onDismiss)
                     }
                     Page.Main -> {
-                        AppVolume(manager, settings.appVolume) { set(K.appVolume, it) }
-                        if (!com.streamtube.app.ui.LocalTelevision.current && videoId != null && Regex("[A-Za-z0-9_-]{11}").matches(videoId))
-                            MenuRow(Icons.Outlined.Cast, "Cast to 1-play", "TV or desktop", isLandscape) { page = Page.Cast }
-                        if (!state.audioOnly && state.qualities.isNotEmpty()) MenuRow(Icons.Outlined.Tune, "Quality", state.qualitySummary, isLandscape) { page = Page.Quality }
+                        // What people open this menu for comes first, and is always there.
+                        MenuRow(Icons.Outlined.Hd, "Quality", state.qualitySummary, isLandscape) { page = Page.Quality }
                         if (state.current?.isLive != true) MenuRow(Icons.Outlined.Speed, "Playback speed", if (state.speed == 1f) "Normal" else Format.speed(state.speed), isLandscape) { page = Page.Speed }
+                        if (!com.streamtube.app.ui.LocalTelevision.current && videoId != null && Regex("[A-Za-z0-9_-]{11}").matches(videoId))
+                            MenuRow(Icons.Outlined.Cast, "Cast", "Chromecast, TV or desktop", isLandscape) { page = Page.Cast }
                         MenuRow(Icons.Outlined.Tune, "Customize controls", "Show, hide & arrange", isLandscape) { page = Page.Controls }
+                        AppVolume(manager, settings.appVolume) { set(K.appVolume, it) }
                         MenuRow(Icons.Outlined.ClosedCaption, "Captions", state.captions.firstOrNull { it.id == state.selectedCaption }?.label ?: if (state.captions.isEmpty()) "Unavailable" else "Off", isLandscape) {
                             if (state.captions.isNotEmpty()) page = Page.Captions
                         }
@@ -237,13 +241,21 @@ fun PlayerSettingsSheet(
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (state.selectedQuality > 0 && state.playingQuality != state.selectedQuality) {
-                            val actual = if (state.playingQuality > 0) "Playing ${state.playingQuality}p" else "Waiting for video"
-                            val status = if (state.qualities.any { it.height == state.selectedQuality }) "requested" else "unavailable"
-                            Text("$actual, ${state.selectedQuality}p $status", Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                            val actual = if (state.playingQuality > 0) "Playing ${DashManifest.name(state.playingQuality)}" else "Waiting for the picture"
+                            val status = if (state.qualities.any { it.height == state.selectedQuality }) "is on its way" else "isn't offered for this video"
+                            if (!state.audioOnly) Text("$actual, ${DashManifest.name(state.selectedQuality)} $status", Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Choice("Auto", "Adjusts to your connection", state.selectedQuality == 0, isLandscape) { manager.pickQuality(0); onDismiss() }
-                        state.qualities.forEach { q ->
+                        if (state.audioOnly) {
+                            Text("Only the sound plays now, so there is no picture to choose a quality for.", Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (!silent) Choice("Show the picture", null, false, isLandscape) { manager.setAudioOnly(false) }
+                        } else if (state.qualities.isEmpty()) {
+                            Text(if (state.error != null) "The qualities appear once the video plays." else "Reading this video's qualities…", Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (!state.audioOnly) Choice("Auto", "Adjusts to your connection", state.selectedQuality == 0, isLandscape) { manager.pickQuality(0); onDismiss() }
+                        if (!state.audioOnly) state.qualities.forEach { q ->
                             Choice(q.label, if (q.height >= 4320) "8K" else if (q.height >= 2160) "4K" else if (q.height >= 1440) "2K" else if (q.height >= 720) "HD" else null, state.selectedQuality == q.height, isLandscape, q.height) {
                                 manager.pickQuality(q.height); onDismiss()
                             }

@@ -78,12 +78,19 @@ import com.streamtube.app.ui.LocalActions
 import com.streamtube.app.ui.LocalBarInset
 import com.streamtube.app.ui.LocalContainer
 import com.streamtube.app.ui.LocalTelevision
+import com.streamtube.app.ui.components.relief
 import com.streamtube.app.ui.components.BackTopBar
+import com.streamtube.app.ui.components.relief
 import com.streamtube.app.ui.components.Chip
+import com.streamtube.app.ui.components.relief
 import com.streamtube.app.ui.components.GlassMenu
+import com.streamtube.app.ui.components.relief
 import com.streamtube.app.ui.components.Poster
+import com.streamtube.app.ui.components.relief
 import com.streamtube.app.ui.components.StateMessage
+import com.streamtube.app.ui.components.relief
 import com.streamtube.app.ui.components.WovenIcon
+import com.streamtube.app.ui.components.relief
 import com.streamtube.app.ui.components.pressable
 import com.streamtube.app.ui.sideRoom
 import com.streamtube.app.ui.theme.StreamTubeTheme
@@ -226,12 +233,12 @@ private fun NoticeRow(n: Notice, onOpen: () -> Unit, onRemove: () -> Unit) {
     val time = Format.uploadTime(LocalResources.current, n.at, null)
     Row(
         Modifier.fillMaxWidth().pressable(onClick = onOpen, onLongClick = { menu = true }, corner = 20.dp, sink = 0.985f).clip(shape)
-            .background(MaterialTheme.colorScheme.background).background(if (n.seen) MaterialTheme.colorScheme.surfaceContainer else accent.copy(alpha = 0.08f))
+            .background(MaterialTheme.colorScheme.background).background(if (n.seen) com.streamtube.app.ui.components.cardFace else accent.copy(alpha = 0.08f))
             .semantics(mergeDescendants = true) { if (!n.seen) contentDescription = "New" }
             .heightIn(min = 76.dp).padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (n.image.isNotBlank()) Poster(n.image, Modifier.width(112.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(StreamTubeTheme.extra.chip))
+        if (n.image.isNotBlank()) Poster(n.image, Modifier.width(112.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh))
         else Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) { WovenIcon(if (n.kind == Notice.UPDATE) R.drawable.woven_about else if (n.kind == Notice.VIDEO) R.drawable.woven_subscriptions else R.drawable.woven_downloads, 46.dp) }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(n.title, style = MaterialTheme.typography.bodyMedium, fontWeight = if (n.seen) FontWeight.Medium else FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -277,7 +284,7 @@ private fun UpdateStrip() {
     val release = state.about ?: return
     val glow = StreamTubeTheme.extra.glow
     val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
-    Column(Modifier.padding(vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(14.dp)) {
+    Column(Modifier.padding(vertical = 6.dp).fillMaxWidth().relief(22.dp).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             WovenIcon(R.drawable.ic_logo_badge, 42.dp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -327,7 +334,7 @@ private fun PermissionCard() {
     // A TV has no notification shade to speak of: there the list here is what counts.
     if (allowed || LocalTelevision.current) return
     Row(
-        Modifier.padding(vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(14.dp),
+        Modifier.padding(vertical = 6.dp).fillMaxWidth().relief(22.dp).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         WovenIcon(R.drawable.woven_bells, 42.dp)

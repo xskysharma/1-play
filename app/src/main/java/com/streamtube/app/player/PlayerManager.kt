@@ -201,7 +201,7 @@ class PlayerManager(
                 .setBackBuffer(if (context.isTelevision()) 2_000 else 4_000, true)
                 // The buffer is part of the app's own memory, which a small TV box has little of:
                 // filling it leaves Android tidying up memory in the middle of the picture.
-                .setTargetBufferBytes((Runtime.getRuntime().maxMemory() / 4).coerceIn(24L shl 20, 112L shl 20).toInt())
+                .setTargetBufferBytes(com.streamtube.app.util.DeviceMemory.videoBytes(Runtime.getRuntime().maxMemory(), com.streamtube.app.util.DeviceMemory.isSmall(context)))
                 .build()
         )
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
@@ -244,6 +244,12 @@ class PlayerManager(
     private var pickedFor: String? = null
     /** The quality [stepDown] took for this video, so that it may go one lower still. */
     private var stepped = 0
+    /** What was selected before [stepDown] made room for a faster speed; it comes back with the normal speed. */
+    private var beforeSpeed: Int? = null
+    /** The video whose picture was called too much for this device. */
+    private var advisedFor: String? = null
+    /** Every ordinary way failed: the one-piece stream was taken, whatever its size. */
+    private var lastResort = false
     private var loadJob: Job? = null
     /** New addresses are on their way after an error: Play then only says that it should go on. */
     private var recovery: Job? = null
@@ -278,7 +284,10 @@ class PlayerManager(
         player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
             override fun onDroppedVideoFrames(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
                 val now = android.os.SystemClock.elapsedRealtime()
-                if (now - lastSeek > 5_000 && smooth.dropped(droppedFrames, elapsedMs, videoRate.value, now)) stepDown("this device", force = smooth.slideshow)
+                if (now - lastSeek > 5_000 && smooth.dropped(droppedFrames, elapsedMs, videoRate.value, now, player.playbackParameters.speed)) {
+                    // What somebody chose stays, always. They are told, once a video, what would play evenly.
+                    if (!stepDown("this device") && smooth.slideshow) adviseLower()
+                }
             }
         })
         player.addListener(object : Player.Listener {
@@ -348,6 +357,7 @@ class PlayerManager(
 
             override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
                 _state.update { it.copy(speed = playbackParameters.speed) }
+                if (playbackParameters.speed <= 1f) backToFull()
             }
 
             override fun onPlayerError(error: PlaybackException) = handleError(error)
@@ -597,6 +607,8 @@ class PlayerManager(
             )
         }
         stepped = 0
+        beforeSpeed = null
+        lastResort = false
         rescues = 0
         lineLost = false
         still.reset()
@@ -847,7 +859,7 @@ class PlayerManager(
     }
 
     /** Fetches new addresses for the video that plays and goes on where it was. */
-    private fun recover(why: Exception, engineFirst: Boolean = false, atStart: Boolean = false) {
+    private fun recover(why: Exception, engineFirst: Boolean = false, atStart: Boolean = false, onePiece: Boolean = false) {
         val d = _state.value.details ?: return
         if (recovery?.isActive == true) return
         if (recoveries >= MAX_RECOVERIES) { lineLost = offline(); _state.update { it.copy(error = friendlyError(why), loading = false) }; return }
@@ -862,7 +874,8 @@ class PlayerManager(
                     if (engineFirst) fromEngine(d.id)?.copy(storyboards = d.storyboards, related = d.related, chapters = d.chapters) else fetch(d.id, forceRefresh = true)
                 } ?: throw why
                 if (loadId != id) return@launch
-                val source = sourceOf(fresh, alternate = !engineFirst && !fresh.isLive)
+                // Fresh addresses of every quality. The one-piece stream is 360p: it is for when nothing else plays at all.
+                val source = sourceOf(fresh, alternate = onePiece && !fresh.isLive)
                 if (loadId != id) return@launch
                 _state.update { it.copy(details = fresh) }
                 // Someone who paused doesn't want it to start by itself once the stream is back.
@@ -916,6 +929,12 @@ class PlayerManager(
         if (d != null && (again || switchToHls || useEngine) && recoveries < MAX_RECOVERIES && !_state.value.offline) {
             retriedAfterError = true
             recover(java.io.IOException(error.localizedMessage), engineFirst = useEngine, atStart = d.isLive && (atEdge || switchToHls || useEngine))
+            return
+        }
+        if (!lastResort && !d.isLive && !_state.value.offline && !_state.value.audioOnly && !offline() && recoveries < MAX_RECOVERIES) {
+            lastResort = true
+            _events.tryEmit(PlayerEvent.Message("The higher qualities don't answer just now. Playing what does; reload to try them again."))
+            recover(java.io.IOException(error.localizedMessage), onePiece = true)
             return
         }
         lineLost = offline()
@@ -1223,18 +1242,38 @@ class PlayerManager(
         val s = _state.value
         if (s.offline || s.audioOnly) return false
         // [force]: it doesn't play at all as it is, so there is nothing of a choice to keep.
-        if (!force && (!settings.current.smooth || s.speed > 1f || !SmoothPlayback.may(s.selectedQuality, stepped, byHand = s.current?.id == pickedFor))) return false
+        if (!force && (!settings.current.smooth || !SmoothPlayback.may(s.selectedQuality, stepped, byHand = s.current?.id == pickedFor))) return false
         val now = player.videoFormat?.let { DashManifest.quality(it.width, it.height) }?.takeIf { it > 0 } ?: return false
         val heights = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { i -> g.getTrackFormat(i).let { DashManifest.quality(it.width, it.height) } } }
         val next = SmoothPlayback.lower(heights, now) ?: return false
+        if (s.speed > 1f && !force && beforeSpeed == null) beforeSpeed = s.selectedQuality
         stepped = next
         applyQuality(next, remember = false)
-        _events.tryEmit(PlayerEvent.Message("Playing in ${next}p, so that $why keeps up"))
+        _events.tryEmit(PlayerEvent.Message("Playing in ${DashManifest.name(next)}, so that $why keeps up"))
         return true
     }
 
+    /** The speed is normal again: so is the quality that was lowered for it. */
+    private fun backToFull() {
+        val was = beforeSpeed ?: return
+        beforeSpeed = null
+        if (_state.value.selectedQuality != stepped) return
+        stepped = 0
+        smooth.reset()
+        applyQuality(was, remember = false)
+    }
+
+    /** Says that a chosen quality is more than this device can show, and leaves it as it is. */
+    private fun adviseLower() {
+        val id = _state.value.current?.id ?: return
+        if (advisedFor == id || _state.value.offline || _state.value.audioOnly) return
+        advisedFor = id
+        val quality = _state.value.playingQuality.takeIf { it > 0 } ?: return
+        _events.tryEmit(PlayerEvent.Message("${DashManifest.name(quality)} is more than this device can show evenly. It stays as you chose; a lower quality would play smoothly."))
+    }
+
     /** A quality chosen in the player's menu. */
-    fun pickQuality(height: Int) { pickedFor = _state.value.current?.id?.takeIf { height > 0 }; applyQuality(height) }
+    fun pickQuality(height: Int) { beforeSpeed = null; stepped = 0; smooth.reset(); pickedFor = _state.value.current?.id?.takeIf { height > 0 }; applyQuality(height) }
 
     /** [height] 0 means automatic: adaptive within the available qualities. */
     fun applyQuality(height: Int, remember: Boolean = true) {

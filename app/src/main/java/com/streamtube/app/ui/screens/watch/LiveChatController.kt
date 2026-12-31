@@ -23,6 +23,8 @@ data class LiveChatState(
     val unavailable: Boolean = false,
     val error: String? = null,
     val sending: Boolean = false,
+    /** The connection was lost; what was read stays while it is joined again. */
+    val reconnecting: Boolean = false,
 )
 
 /** Reads a live stream's chat while it is open on the watch page, and sends to it. */
@@ -39,58 +41,104 @@ class LiveChatController(
     private var ownerId: String? = null
     private var job: Job? = null
 
+    /**
+     * Follows the chat for as long as the page is open. A lost connection, a token that went out of date and an
+     * answer without a chat are all met the same way: what was read stays on screen, and the chat is joined anew.
+     * It ends only when YouTube, asked afresh, twice says that there is none any more.
+     */
     fun start() {
         job?.cancel()
         job = scope.launch {
-            try {
-                var auth = c.account.webAuth()
-                val t = tokens ?: run {
-                    val fetched = try {
-                        LiveChat.tokens(videoId, auth)
-                    } catch (e: com.streamtube.app.data.innertube.InnerTube.ApiException) {
-                        if (auth != null && (e.status == 400 || e.status == 401 || e.status == 403)) {
-                            auth = null
-                            LiveChat.tokens(videoId)
-                        } else throw e
-                    }
-                    fetched.also { tokens = it }
+            var auth = runCatching { c.account.webAuth() }.getOrNull()
+            var failures = 0
+            var gone = 0
+            while (true) {
+                inSight()
+                val fetched = try {
+                    tokens ?: LiveChat.tokens(videoId, auth).also { tokens = it }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (auth != null && refused(e)) { auth = null; continue }
+                    failures++
+                    lost(e, failures)
+                    delay(pause(failures)); continue
                 }
-                if (t == null) { _state.update { it.copy(loading = false, unavailable = true) }; return@launch }
-                t.sendParams?.let { sendParams = it }
-                var token: String? = if (_state.value.top) t.top else t.all
-                var failures = 0
+                if (fetched == null) {
+                    // Never had one: turned off. Had one: the stream may be over, or YouTube slipped once.
+                    if (_state.value.messages.isEmpty() && gone == 0 && !joined) { _state.update { it.copy(loading = false, unavailable = true, error = null) }; return@launch }
+                    if (++gone >= 2) { _state.update { it.copy(loading = false, error = "The chat has ended", reconnecting = false) }; return@launch }
+                    delay(5_000); continue
+                }
+                fetched.sendParams?.let { sendParams = it }
+                var token: String? = if (_state.value.top) fetched.top else fetched.all
+                var first = true
                 while (token != null) {
                     // Nobody reads it while the app is out of sight.
-                    androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentStateFlow.first { it.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) }
+                    if (inSight()) { tokens = null; break }
                     val batch = try {
-                        LiveChat.poll(token, auth).also { failures = 0 }
+                        LiveChat.poll(token, auth)
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (e: com.streamtube.app.data.innertube.InnerTube.ApiException) {
-                        if (auth != null && (e.status == 400 || e.status == 401 || e.status == 403)) {
-                            auth = null
-                            continue
-                        }
-                        if (++failures >= 4) throw e
-                        delay(3000L * failures); continue
+                    } catch (e: com.streamtube.app.data.innertube.ChatEnded) {
+                        tokens = null; break
                     } catch (e: Exception) {
-                        if (++failures >= 4) throw e
-                        delay(3000L * failures); continue
+                        if (auth != null && refused(e)) { auth = null; continue }
+                        failures++
+                        lost(e, failures)
+                        delay(pause(failures))
+                        // The place in the chat may be what fails: after a few tries, a new one.
+                        if (failures % 3 == 0) { tokens = null; break }
+                        continue
                     }
+                    failures = 0; gone = 0; joined = true
                     batch.sendParams?.let { sendParams = it }
-                    if (batch.messages.isNotEmpty()) _state.update { s ->
-                        val seen = s.messages.mapTo(HashSet()) { it.id }
-                        s.copy(messages = (s.messages + batch.messages.filter { it.id.isEmpty() || seen.add(it.id) }).takeLast(MAX), loading = false, error = null)
-                    } else _state.update { it.copy(loading = false) }
+                    take(batch, atOnce = first)
+                    first = false
                     token = batch.next
-                    delay(batch.timeoutMs)
+                    if (token == null) tokens = null
                 }
-                _state.update { it.copy(loading = false, error = "The chat has ended") }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _state.update { it.copy(loading = false, error = describe(e)) }
+                delay(1_000)
             }
+        }
+    }
+
+    /** Whether the chat was ever there. */
+    private var joined = false
+
+    private fun refused(e: Exception) = (e as? com.streamtube.app.data.innertube.InnerTube.ApiException)?.status in listOf(400, 401, 403)
+
+    private fun pause(failures: Int): Long = (1_500L shl (failures - 1).coerceIn(0, 4)).coerceAtMost(20_000L)
+
+    private fun lost(e: Exception, failures: Int) {
+        // A single miss shows as nothing: the next answer brings what was said meanwhile.
+        if (failures >= 2) _state.update { it.copy(loading = false, reconnecting = true, error = if (it.messages.isEmpty()) describe(e) else null) }
+    }
+
+    /** Waits until the app is on screen. True: it was away for long enough that the place in the chat is out of date. */
+    private suspend fun inSight(): Boolean {
+        val life = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentStateFlow
+        if (life.value.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return false
+        val left = android.os.SystemClock.elapsedRealtime()
+        life.first { it.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) }
+        return android.os.SystemClock.elapsedRealtime() - left > 60_000
+    }
+
+    /** Shows a batch over the time until the next one, as it was written, instead of all in one jump. */
+    private suspend fun take(batch: com.streamtube.app.data.innertube.ChatBatch, atOnce: Boolean) {
+        val parts = if (atOnce || batch.messages.size < 2) listOf(batch.messages)
+            else batch.messages.chunked((batch.messages.size + STEPS - 1) / STEPS)
+        val each = batch.timeoutMs / parts.size.coerceAtLeast(1)
+        parts.forEachIndexed { i, part ->
+            _state.update { s ->
+                val seen = s.messages.mapTo(HashSet()) { it.id }
+                val fresh = part.filter { it.id.isEmpty() || seen.add(it.id) }
+                val kept = if (i > 0 || (batch.removed.isEmpty() && batch.removedAuthors.isEmpty())) s.messages
+                    else s.messages.filterNot { it.id in batch.removed || (it.authorId != null && it.authorId in batch.removedAuthors) }
+                if (fresh.isEmpty() && kept === s.messages && !s.loading && !s.reconnecting && s.error == null) s
+                else s.copy(messages = (kept + fresh).takeLast(MAX), loading = false, error = null, reconnecting = false, unavailable = false)
+            }
+            delay(each)
         }
     }
 
@@ -133,5 +181,5 @@ class LiveChatController(
         return runCatching { LiveChat.tokens(videoId) }.getOrNull()?.channelId?.also { ownerId = it }
     }
 
-    companion object { const val MAX = 250 }
+    companion object { const val MAX = 250; private const val STEPS = 8 }
 }

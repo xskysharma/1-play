@@ -7,6 +7,13 @@ use std::time::{Duration, Instant};
 const LOOK: Duration = Duration::from_secs(4);
 /// This much of the pictures left out is seen as stutter.
 const SHARE: f64 = 0.12;
+/// Sped up, this much of what the screen could show may be missing before it is seen as lag.
+const THIN: f64 = 0.35;
+
+/// The pictures a second that are due on the screen at `speed`: no more than a usual one shows.
+pub fn due_rate(fps: f64, speed: f64) -> f64 {
+    ((if fps > 1.0 { fps } else { 30.0 }) * speed).min(60.0)
+}
 
 #[derive(Default)]
 pub struct Smooth {
@@ -49,6 +56,26 @@ impl Smooth {
         true
     }
 
+    /// Faster than normal, leaving pictures out is part of the plan, so the count above says nothing.
+    /// What counts is how many of the pictures a screen can show did arrive: `shown` so far in all,
+    /// where `rate` a second were due. True: step down.
+    pub fn thin(&mut self, shown: f64, rate: f64, now: Instant) -> bool {
+        let Some((at, before)) = self.last.replace((now, shown)) else { return false };
+        let secs = now.duration_since(at).as_secs_f64();
+        if secs > 12.0 || secs < 1.0 || shown < before || rate < 1.0 {
+            self.bad = 0;
+            return false;
+        }
+        let share = 1.0 - (shown - before) / secs / rate;
+        self.bad = if share >= THIN { self.bad + 1 } else { 0 };
+        // two looks: sped up, a stutter is noticed sooner
+        if self.bad < 2 {
+            return false;
+        }
+        self.reset();
+        true
+    }
+
     /// The video had to wait for the connection. True on the third time in ninety seconds: step down.
     pub fn stalled(&mut self, now: Instant) -> bool {
         self.stalls.push_back(now);
@@ -68,6 +95,10 @@ pub fn lower(heights: &[u32], now: u32) -> Option<u32> {
     heights.iter().copied().filter(|h| (480..now).contains(h)).max()
 }
 
+/// Whether the default quality is somebody's own choice, which plays as it is at normal speed.
+pub fn default_stays(chosen: u32, shipped: u32, rate: f64) -> bool {
+    chosen != shipped && rate <= 1.0
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -87,6 +118,21 @@ mod tests {
     }
 
     #[test]
+    fn double_speed_is_judged_by_what_is_shown() {
+        let t = Instant::now();
+        let at = |s: u64| t + Duration::from_secs(s);
+        assert_eq!(due_rate(60., 2.), 60.);
+        assert_eq!(due_rate(24., 2.), 48.);
+        assert_eq!(due_rate(0., 1.5), 45.);
+        let mut s = Smooth::default();
+        // half of a 1080p60's pictures are left out at 2x, and all sixty a second are shown
+        assert!(!s.thin(0., 60., at(0)) && !s.thin(240., 60., at(4)) && !s.thin(470., 60., at(8)));
+        // twenty a second is lag
+        assert!(!s.thin(550., 60., at(12)));
+        assert!(s.thin(630., 60., at(16)));
+    }
+
+    #[test]
     fn waits_for_the_connection() {
         let t = Instant::now();
         let mut s = Smooth::default();
@@ -94,5 +140,12 @@ mod tests {
         assert!(s.stalled(t + Duration::from_secs(120)));
         assert_eq!(lower(&[2160, 1440, 1080, 480, 360], 1440), Some(1080));
         assert_eq!(lower(&[480, 360], 480), None);
+    }
+
+    #[test]
+    fn a_chosen_default_is_only_lowered_for_a_raised_speed() {
+        assert!(default_stays(2160, 1080, 1.0));
+        assert!(!default_stays(2160, 1080, 2.0));
+        assert!(!default_stays(1080, 1080, 1.0));
     }
 }

@@ -115,6 +115,8 @@ fun LiveChatContent(chat: LiveChatController, modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxSize()) {
         ChipRow(listOf("Top chat", "Live chat"), if (st.top) 0 else 1, { chat.setTop(it == 0) }, Modifier.padding(vertical = 6.dp))
+        if (st.reconnecting) Text("Reconnecting to the chat…", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 st.messages.isEmpty() && st.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -127,7 +129,7 @@ fun LiveChatContent(chat: LiveChatController, modifier: Modifier = Modifier) {
                     state = list, reverseLayout = true, modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(st.messages.asReversed(), key = { it.id.ifEmpty { it.hashCode().toString() } }) { m -> ChatRow(m) }
+                    items(st.messages.asReversed(), key = { it.id.ifEmpty { System.identityHashCode(it).toString() } }) { m -> ChatRow(m) }
                 }
             }
         }

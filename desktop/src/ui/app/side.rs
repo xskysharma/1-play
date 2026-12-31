@@ -239,7 +239,8 @@ impl AppView {
                 ))
                 .child(
                     p.veil(div().absolute().inset_0().rounded(r))
-                        .with_spring("behind-veil", fade_to(liquid::veil_strength(&s.glass_look)), |d, k| d.opacity(k)),
+                        .with_spring("behind-veil", // over a light page the picture is only a hint: any stronger and it turned the pane beige or grey
+                        fade_to(if p.dark { liquid::veil_strength(&s.glass_look) } else { 0.94 }), |d, k| d.opacity(k)),
                 )
                 .child(p.veil_rim(div().absolute().inset_0().rounded(r)))
                 .into_any_element(),
@@ -273,7 +274,7 @@ impl AppView {
             side.pill = Some((full, from, to));
             let way = (to - from).abs().max(1.);
             out.push(
-                bar().rounded_full().bg(rgb(0x425362)).border_1().border_color(white().opacity(0.24))
+                bar().rounded_full().bg(rgb(if p.dark { 0x45454e } else { 0x26262c })).border_1().border_color(white().opacity(0.24))
                     .with_spring(SharedString::from(format!("pill-{full}")), spring(to, 0.2), move |d, at| {
                         // longest halfway, like a drop that lets go and lands
                         let k = 1. - ((at - to).abs() / way).clamp(0., 1.);
