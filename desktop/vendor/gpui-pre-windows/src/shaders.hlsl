@@ -1183,6 +1183,7 @@ struct MonochromeSprite {
 
 struct MonochromeSpriteVertexOutput {
     nointerpolation uint pane: TEXCOORD2;
+    nointerpolation float4 ink_area: TEXCOORD3;
     float4 position: SV_Position;
     float2 tile_position: POSITION;
     nointerpolation float4 color: COLOR;
@@ -1191,6 +1192,7 @@ struct MonochromeSpriteVertexOutput {
 
 struct MonochromeSpriteFragmentInput {
     nointerpolation uint pane: TEXCOORD2;
+    nointerpolation float4 ink_area: TEXCOORD3;
     float4 position: SV_Position;
     float2 tile_position: POSITION;
     nointerpolation float4 color: COLOR;
@@ -1211,6 +1213,7 @@ MonochromeSpriteVertexOutput monochrome_sprite_vertex(uint vertex_id: SV_VertexI
 
     MonochromeSpriteVertexOutput output;
     output.pane = sprite.pad;
+    output.ink_area = float4(sprite.bounds.origin + 0.5 * sprite.bounds.size, sprite.bounds.size);
     output.position = device_position;
     output.tile_position = tile_position;
     output.color = color;
@@ -1226,15 +1229,17 @@ float4 monochrome_sprite_fragment(MonochromeSpriteFragmentInput input): SV_Targe
         t_liquid.GetDimensions(w, h);
         if (w > 0 && h > 0) {
             float2 origin = float2(input.pane & 65535u, (input.pane >> 16u) & 32767u) - 1.0;
-            float2 p = input.position.xy - origin;
+            // Match the fixed per-glyph sampling grid in fs_glass_icon.
+            float2 p = input.ink_area.xy - origin;
             float3 avg = 0.0;
-            [unroll] for (int j = -1; j <= 1; j++) {
-                [unroll] for (int i = -1; i <= 1; i++) {
-                    float2 uv = (p + float2(i,j) * 3.0) / float2(w,h);
+            [unroll] for (int j = 0; j < 4; j++) {
+                [unroll] for (int i = 0; i < 4; i++) {
+                    float2 tap = (float2(i,j) - 1.5) * 0.25;
+                    float2 uv = (p + input.ink_area.zw * tap) / float2(w,h);
                     avg += t_liquid.SampleLevel(s_sprite, uv, 0.0).rgb;
                 }
             }
-            float3 rgb = avg * (0.76 / 9.0);
+            float3 rgb = avg * (0.76 / 16.0);
             float3 linear_rgb = pow((rgb + 0.055) / 1.055, 2.4);
             bool light = dot(linear_rgb, float3(0.2126, 0.7152, 0.0722)) > 0.179;
             float ink = (light != ((input.pane >> 31u) != 0u)) ? 0.0 : 1.0;

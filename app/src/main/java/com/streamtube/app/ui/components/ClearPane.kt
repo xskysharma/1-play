@@ -110,6 +110,7 @@ private val reverseLuma = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
 @Composable
 internal fun Modifier.glassInk(): Modifier {
     val pane = LocalPane.current
+    val page = androidx.compose.material3.MaterialTheme.colorScheme.background
     val position = remember { arrayOfNulls<LayoutCoordinates>(1) }
     return onPlaced { position[0] = it }.drawWithCache {
         val bounds = Rect(Offset.Zero, size)
@@ -127,7 +128,17 @@ internal fun Modifier.glassInk(): Modifier {
                 canvas.saveLayer(bounds, mask)
                 drawContent()
                 canvas.saveLayer(bounds, sample)
-                translate(at.x, at.y) { drawLayer(pane.layer) }
+                // Resolve transparent regions (notably the top bar) against the page.
+                // Magnify just the softened centre sample within the icon-sized mask
+                // so lettering running behind the glyph cannot split it into stripes.
+                drawRect(page)
+                canvas.save()
+                canvas.clipRect(bounds)
+                canvas.translate(size.width * .5f, size.height * .5f)
+                canvas.scale(16f, 16f)
+                canvas.translate(at.x - size.width * .5f, at.y - size.height * .5f)
+                drawLayer(pane.layer)
+                canvas.restore()
                 canvas.restore()
                 canvas.restore()
             } else {

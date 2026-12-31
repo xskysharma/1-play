@@ -1225,6 +1225,7 @@ struct MonochromeSprite {
 
 struct MonoSpriteVarying {
     @location(2) @interpolate(flat) pane: u32,
+    @location(4) @interpolate(flat) ink_area: vec4<f32>,
     @builtin(position) position: vec4<f32>,
     @location(0) tile_position: vec2<f32>,
     @location(1) @interpolate(flat) color: vec4<f32>,
@@ -1238,6 +1239,7 @@ fn vs_mono_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
 
     var out = MonoSpriteVarying();
     out.pane = sprite.pad;
+    out.ink_area = vec4<f32>(sprite.bounds.origin + 0.5 * sprite.bounds.size, sprite.bounds.size);
     out.position = to_device_position_transformed(unit_vertex, sprite.bounds, sprite.transformation);
 
     out.tile_position = to_tile_position(unit_vertex, sprite.tile);
@@ -1407,16 +1409,18 @@ fn fs_glass_icon(input: MonoSpriteVarying) -> @location(0) vec4<f32> {
     let glyph = textureSample(t_sprite, s_sprite, input.tile_position).r;
     if (any(input.clip_distances < vec4<f32>(0.0))) { return vec4<f32>(0.0); }
     let origin = vec2<f32>(f32(input.pane & 65535u), f32((input.pane >> 16u) & 32767u)) - vec2<f32>(1.0);
-    let p = input.position.xy - origin;
+    // The whole glyph gets one contrast decision, even above a sharp text edge.
+    let p = input.ink_area.xy - origin;
     let dims = vec2<f32>(textureDimensions(glass_image));
     var avg = vec3<f32>(0.0);
-    for (var j = -1; j <= 1; j++) {
-        for (var i = -1; i <= 1; i++) {
-            let uv = (p + vec2<f32>(f32(i),f32(j)) * 3.0) / dims;
+    for (var j = 0; j < 4; j++) {
+        for (var i = 0; i < 4; i++) {
+            let tap = (vec2<f32>(f32(i),f32(j)) - vec2<f32>(1.5)) * 0.25;
+            let uv = (p + input.ink_area.zw * tap) / dims;
             avg += textureSampleLevel(glass_image, glass_sampler, uv, 0.0).rgb;
         }
     }
-    let rgb = avg * (0.76 / 9.0);
+    let rgb = avg * (0.76 / 16.0);
     let linear = pow((rgb + vec3<f32>(0.055)) / 1.055, vec3<f32>(2.4));
     let light = dot(linear, vec3<f32>(0.2126, 0.7152, 0.0722)) > 0.179;
     let ink = select(1.0, 0.0, light != ((input.pane >> 31u) != 0u));
