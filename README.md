@@ -10,7 +10,9 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 
 ## About 1-play
 
-**1-play is an independent YouTube player for Android, Android TV, Windows and Linux.** Follow channels without a Google account, rewind live streams when DVR is available, listen in the background and keep a video above other windows while you work. Your subscriptions can move between devices by QR code over your own Wi-Fi, without a cloud account.
+**1-play Premium is an independent YouTube player for Android, Android TV, Windows and Linux.** Follow channels without signing in, save videos for offline viewing and move subscriptions between devices with a QR code over your own Wi-Fi.
+
+Version 3.0.12 makes video titles easier to read on TV, rounds the mini-player preview and brings Sky search to the desktop. On compatible Android Auto hosts, you can listen to saved videos in audio-only mode.
 
 ## What’s new in 1-play Premium 3.0.12
 
