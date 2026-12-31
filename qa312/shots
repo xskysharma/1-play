@@ -24,7 +24,7 @@ for p in P('captures').glob(os.environ['group']+'.png'):
 PY
 git config user.name github-actions[bot]
 git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-branch=checks/hotfix-312-354a31d
+branch=checks/tv-verify-312-354a31d
 for i in 1 2 3 4;do
  git fetch --depth=1 --no-tags origin "refs/heads/$branch"
  work="screenshot-export-${1:-themes}-$i"
