@@ -1,12 +1,12 @@
 name: Verify 1-play Premium 3.0.12 packages
 on:
   push:
-    branches: [checks/hotfix-312-354a31d]
+    branches: [checks/android14-verify-312-354a31d]
     paths: [.github/workflows/check-tv-hotfix-312.yml]
 permissions:
   actions: read
   contents: write
-concurrency: oneplay-hotfix-312
+concurrency: oneplay-phone-verify-312
 jobs:
   verify:
     if: github.repository == 'xskysharma/1-play' && github.actor == 'xskysharma'
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [tv-34-311, tv-36-311, phone-37-311]
+        profile: [phone-34-311]
     env:
       SOURCE: 354a31de4babd3944c2b070378d458252e9730f2
       R: repos/xskysharma/1-play
