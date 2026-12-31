@@ -27,8 +27,8 @@ def field(n,s):
     return bytes([n*8+2,len(s)])+s
 def entry(name,value):
     return field(1,field(1,name)+field(2,field(5,value)))
-settings=entry(b'region',b'AU')+entry(b'content_language',b'en')+entry(b'theme',b'dark')
-pairs=[(b'region',b'AU'),(b'content_language',b'en'),(b'theme',b'dark')]
+settings=entry(b'region',b'AU')+entry(b'content_language',b'en')+entry(b'theme',b'dark')+entry(b'mini_player_style',b'classic')
+pairs=[(b'region',b'AU'),(b'content_language',b'en'),(b'theme',b'dark'),(b'mini_player_style',b'classic')]
 def check_data(name):
     con=snapshot(name)
     check(con.execute('pragma integrity_check').fetchone()==('ok',),'SQLite integrity failure')

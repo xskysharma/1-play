@@ -1,12 +1,12 @@
 name: Verify 1-play Premium 3.0.12 packages
 on:
   push:
-    branches: [checks/android14-verify-312-354a31d]
+    branches: [checks/phone-player-312-354a31d]
     paths: [.github/workflows/check-tv-hotfix-312.yml]
 permissions:
   actions: read
   contents: write
-concurrency: oneplay-phone-verify-312
+concurrency: oneplay-phone-player-312
 jobs:
   verify:
     if: github.repository == 'xskysharma/1-play' && github.actor == 'xskysharma'
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [phone-34-311, phone-34-ui-311]
+        profile: [phone-34-311]
     env:
       SOURCE: 354a31de4babd3944c2b070378d458252e9730f2
       R: repos/xskysharma/1-play
@@ -37,5 +37,5 @@ jobs:
           python3 -c "from PIL import Image" || python3 -m pip install pillow
           cp qa312/probe.mp4 .
           echo "75f84adfbbdfac6f9796a13c61a53283815c17663447ecb3c05fdd332b08fce6  probe.mp4" | sha256sum -c -
-      - name: Exercise upgrades, ART, player, recovery and frame presentation and display changes on independent AVDs
+      - name: Exercise upgrades, ART, player, recovery and frame presentation and classic dock replay
         run: bash qa312/run
