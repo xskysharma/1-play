@@ -25,7 +25,7 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 </tr>
 </table>
 
-### 1-play 3.0.8 on Windows and Linux
+<h3>1-play 3.0.13 on Android</h3><table><tr><td width="33%" valign="top" align="center"><strong>Home</strong><br><br><img src="docs/images/image-0056cac3.png" width="100%" alt="1-play 3.0.13 Android Home"></td><td width="33%" valign="top" align="center"><strong>About 3.0.13</strong><br><br><img src="docs/images/image-56234584.png" width="100%" alt="1-play 3.0.13 Android About"></td><td width="33%" valign="top" align="center"><strong>Search Sky</strong><br><br><img src="docs/images/image-3fa4d39f.png" width="100%" alt="1-play 3.0.13 Android Search Sky"></td></tr></table><h3>1-play 3.0.8 on Windows and Linux</h3>
 
 <table>
 <tr>
@@ -41,7 +41,7 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 </tr>
 </table>
 
-## What’s new in 3.0.8
+<h3>1-play 3.0.13 on Windows and Linux</h3><table><tr><td width="50%" valign="top" align="center"><strong>Home</strong><br><br><img src="docs/images/Screenshot_2027-01-01_011524.png" width="100%" alt="1-play 3.0.13 desktop Home"></td><td width="50%" valign="top" align="center"><strong>Search</strong><br><br><img src="docs/images/Screenshot_2027-01-01_011540.png" width="100%" alt="1-play 3.0.13 desktop Search"></td></tr><tr><td width="50%" valign="top" align="center"><strong>Player</strong><br><br><img src="docs/images/Screenshot_2027-01-01_011725.png" width="100%" alt="1-play 3.0.13 desktop Player"></td><td width="50%" valign="top" align="center"><strong>About</strong><br><br><img src="docs/images/Screenshot_2027-01-01_011745.png" width="100%" alt="1-play 3.0.13 desktop About"></td></tr></table><h2>What’s new in 3.0.8</h2>
 
 - **Phone and tablet navigation.** The floating bar stays dark in light and dark themes. Scroll down to shrink it, then scroll up or tap the active tab to expand it. This also works with Glass theme and Glass navigation bar turned off.
 - **Fullscreen video.** Choose Stretch fullscreen in the Android player or Settings → Player to fill the display without cropping. This can change the picture’s proportions. On desktop, use Aspect ratio → Stretch.
