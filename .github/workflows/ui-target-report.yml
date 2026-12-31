@@ -23,8 +23,8 @@ jobs:
           lines=open("log", errors="ignore").read().lower()
           import re
           for row in lines.splitlines():
-            if ('am_anr' in row or 'am_crash' in row or 'mresumedactivity' in row or 'topresumedactivity' in row or 'timed out' in row) and ('app.bbmtube' in row or 'activity' in row) and 'http' not in row:
-              print('::notice::'+sys.argv[1]+' '+re.sub('[^a-z0-9_ .()-]',' ', row[28:])[:190])
+            if any(x in row for x in ('segmentation fault','process changed (expected','adb: device', 'error: device', 'error: closed','emulator api 34','emulator booted','emulator diagnostics follow','emulator exited')) and 'http' not in row:
+              print('::notice::'+sys.argv[1]+' '+re.sub('[^a-z0-9_ .()-]',' ', row[:170])[:190])
           tags=["emulator booted", "emulator not found", "emulator: error", "adb: error", "device disconnected", "android emulator version", "image not found", "process exited", "segmentation fault", "emulator api 34", "successfully installed", "emulator has not booted", "error: closed", "emulator failed", "device still authorizing", "no devices", 'device offline','device not found','emulator-5554 offline', 'app crash/anr recorded','uncaught exception','fatal exception','process changed (expected','could not verify emulator has no active network','required player ui (player) never appeared','required player ui (recovery) never appeared','required player ui (away) never appeared','java.lang.verifyerror','adb: failed to install','smoke route failed','timed out','emulator booted','network is unreachable']
           print('::notice::'+sys.argv[1]+' '+', '.join(t for t in tags if t in lines))
           PY
