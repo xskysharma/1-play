@@ -1,0 +1,55 @@
+name: Verify 1-play Premium 3.0.12 packages
+on:
+  push:
+    branches: [checks/hotfix-312-354a31d]
+    paths: [.github/workflows/check-tv-hotfix-312.yml]
+permissions:
+  actions: read
+  contents: write
+concurrency: oneplay-hotfix-312
+jobs:
+  verify:
+    if: github.repository == 'xskysharma/1-play' && github.actor == 'xskysharma'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: xskysharma/1-play
+      SOURCE: 354a31de4babd3944c2b070378d458252e9730f2
+      R: repos/xskysharma/1-play
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 1
+      - name: Verify exact run and artifact digests and encrypt for transfer
+        run: |
+          set -euo pipefail
+          fetch() {
+            local run="$1" id="$2" name="$3" archive="$4" hash="$5"
+            gh api "$R/actions/runs/$run" | jq -e --arg sha "$SOURCE" '
+              .head_sha==$sha and .head_branch=="release/tv-desktop-312" and (.conclusion=="success" or .status=="in_progress")'
+            gh api "$R/actions/artifacts/$id" | jq -e --argjson run "$run" --arg name "$name" --arg sha "sha256:$hash" '
+              .workflow_run.id==$run and .name==$name and .digest==$sha and (.expired|not)'
+            gh api "$R/actions/artifacts/$id/zip" > "$archive.zip"
+            echo "$hash  $archive.zip" | sha256sum -c -
+          }
+          fetch 52886671309 18296904697 unsigned android fc9ee504d39411c47b64decb198c05d1b8c945059fc11189548b1b10386875d8
+          mkdir -p sealed312
+          python3 - <<'PY'
+          from ctypes import CDLL,create_string_buffer
+          from ctypes.util import find_library
+          from pathlib import Path
+          lib=CDLL(find_library('sodium'))
+          assert lib.sodium_init()>=0
+          for kind in ['android']:
+              data=Path(kind+'.zip').read_bytes()
+              box=create_string_buffer(len(data)+48)
+              assert lib.crypto_box_seal(box,data,len(data),bytes.fromhex('633e82a9d0aea55df098e20ad6aa0ab2f5036eae330b69544684b12e896e8f25'))==0
+              for i in range(0,len(box),40*1024*1024):
+                  Path(f'sealed312/{kind}-{i:010d}').write_bytes(box[i:i+40*1024*1024])
+          PY
+          git config user.name github-actions[bot]
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f sealed312
+          git commit -m 'Transfer digest-checked encrypted artifacts to the original signing workspace'
+          git push origin HEAD:refs/heads/checks/hotfix-312-354a31d
