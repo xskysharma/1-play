@@ -1224,6 +1224,8 @@ struct MonochromeSprite {
 
 
 struct MonoSpriteVarying {
+    @location(2) @interpolate(flat) pane: u32,
+    @location(4) @interpolate(flat) ink_area: vec4<f32>,
     @builtin(position) position: vec4<f32>,
     @location(0) tile_position: vec2<f32>,
     @location(1) @interpolate(flat) color: vec4<f32>,
@@ -1236,6 +1238,8 @@ fn vs_mono_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
     let sprite = load_mono_sprite(instance_id);
 
     var out = MonoSpriteVarying();
+    out.pane = sprite.pad;
+    out.ink_area = vec4<f32>(sprite.bounds.origin + 0.5 * sprite.bounds.size, sprite.bounds.size);
     out.position = to_device_position_transformed(unit_vertex, sprite.bounds, sprite.transformation);
 
     out.tile_position = to_tile_position(unit_vertex, sprite.tile);
@@ -1359,4 +1363,66 @@ fn fs_surface(input: SurfaceVarying) -> @location(0) vec4<f32> {
         1.0);
 
     return ycbcr_to_RGB * y_cb_cr;
+}
+
+// The tile is the screen immediately beneath the capsule, before its own icons.
+fn glass_tap(uv: vec2<f32>) -> vec3<f32> {
+    return textureSampleLevel(t_sprite, s_sprite, clamp(uv, vec2<f32>(0.001), vec2<f32>(0.999)), 0.0).rgb;
+}
+
+@fragment
+fn fs_liquid(input: QuadVarying) -> @location(0) vec4<f32> {
+    if (any(input.clip_distances < vec4<f32>(0.0))) { return vec4<f32>(0.0); }
+    let b = load_quad(input.quad_id).bounds;
+    let r = min(b.size.x, b.size.y) * 0.5;
+    let p = input.position.xy - b.origin - b.size * 0.5;
+    let axis = max(b.size * 0.5 - vec2<f32>(r), vec2<f32>(0.0));
+    let delta = p - clamp(p, -axis, axis);
+    let n = delta / max(length(delta), 0.001);
+    let inset = r - length(delta);
+    let edge = 1.0 - smoothstep(0.0, r * 0.55, inset);
+    let dim = vec2<f32>(textureDimensions(t_sprite));
+    let bend = (input.position.xy - max(floor(b.origin), vec2<f32>(0.0)) - n * (r * 0.54 * edge * edge)) / dim;
+    let step_px = (r * 0.125) / dim;
+    var c = vec3<f32>(0.0);
+    for (var j = -2; j <= 2; j++) {
+        for (var i = -2; i <= 2; i++) {
+            let weight = f32((3 - abs(i)) * (3 - abs(j)));
+            c += glass_tap(bend + vec2<f32>(f32(i), f32(j)) * step_px) * weight;
+        }
+    }
+    c /= 81.0;
+    let grey = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
+    c = clamp(mix(vec3<f32>(grey), c, 1.4), vec3<f32>(0.0), vec3<f32>(1.0)) * 0.76;
+    let glint = abs(dot(n, vec2<f32>(0.7071)));
+    let rim = (1.0 - smoothstep(0.45, 1.55, inset)) * (0.16 + 0.62 * glint * glint);
+    c *= 1.0 - 0.23 * edge * max(n.y, 0.0);
+    c = mix(c, vec3<f32>(1.0), rim + 0.08 * edge * max(-n.y, 0.0));
+    return blend_color(vec4<f32>(c, 1.0), clamp(inset + 0.5, 0.0, 1.0));
+}
+
+@group(3) @binding(0) var glass_image: texture_2d<f32>;
+@group(3) @binding(1) var glass_sampler: sampler;
+
+@fragment
+fn fs_glass_icon(input: MonoSpriteVarying) -> @location(0) vec4<f32> {
+    let glyph = textureSample(t_sprite, s_sprite, input.tile_position).r;
+    if (any(input.clip_distances < vec4<f32>(0.0))) { return vec4<f32>(0.0); }
+    let origin = vec2<f32>(f32(input.pane & 65535u), f32((input.pane >> 16u) & 32767u)) - vec2<f32>(1.0);
+    // The whole glyph gets one contrast decision, even above a sharp text edge.
+    let p = input.ink_area.xy - origin;
+    let dims = vec2<f32>(textureDimensions(glass_image));
+    var avg = vec3<f32>(0.0);
+    for (var j = 0; j < 4; j++) {
+        for (var i = 0; i < 4; i++) {
+            let tap = (vec2<f32>(f32(i),f32(j)) - vec2<f32>(1.5)) * 0.25;
+            let uv = (p + input.ink_area.zw * tap) / dims;
+            avg += textureSampleLevel(glass_image, glass_sampler, uv, 0.0).rgb;
+        }
+    }
+    let rgb = avg * (0.76 / 16.0);
+    let linear = pow((rgb + vec3<f32>(0.055)) / 1.055, vec3<f32>(2.4));
+    let light = dot(linear, vec3<f32>(0.2126, 0.7152, 0.0722)) > 0.179;
+    let ink = select(1.0, 0.0, light != ((input.pane >> 31u) != 0u));
+    return blend_color(vec4<f32>(vec3<f32>(ink), input.color.a), glyph);
 }

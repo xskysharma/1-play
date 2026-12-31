@@ -229,7 +229,7 @@ val AppShapes = Shapes(
 @Composable
 fun isAppDark(settings: AppSettings): Boolean = when (if (LocalContext.current.isTelevision() && settings.tvBack != "app") settings.tvBack else settings.theme) {
     "dark", "night" -> true
-    "light", "mist" -> false
+    "light", "white", "cream", "mist", "off_white", "off_blue", "off_cream", "mustard" -> false
     else -> isSystemInDarkTheme()
 }
 
@@ -319,6 +319,25 @@ private fun AppColors(settings: AppSettings, dark: Boolean, content: @Composable
             surfaceContainerLow = dyn.surfaceContainerLow, surfaceContainerHighest = dyn.surfaceContainerHighest,
             surfaceVariant = dyn.surfaceVariant,
         )
+    }
+    // Presets tint the page and elevated surfaces together, while retaining
+    // the selected accent and the legible foreground of the light scheme.
+    val paper = when (settings.theme) {
+        "white" -> Color(0xFFFFFFFF)
+        "cream" -> Color(0xFFF8EFDD)
+        "mist" -> Color(0xFFE6EFFA)
+        "off_white" -> Color(0xFFF7F6F2)
+        "off_blue" -> Color(0xFFEDF6FF)
+        "off_cream" -> Color(0xFFFFFAED)
+        "mustard" -> Color(0xFFFFF0BC)
+        else -> null
+    }
+    if (!dark && paper != null) {
+        val soft = androidx.compose.ui.graphics.lerp(paper, Color.White, .46f)
+        val shade = androidx.compose.ui.graphics.lerp(paper, Color(0xFF1A2535), .065f)
+        scheme = scheme.copy(background = paper, surface = paper, surfaceContainerLowest = Color.White,
+            surfaceContainerLow = soft, surfaceContainer = soft, surfaceContainerHigh = shade,
+            surfaceContainerHighest = androidx.compose.ui.graphics.lerp(shade, Color.Black, .04f), surfaceVariant = shade)
     }
     // The TV's own look: an off-white, or a deep night, with one breath of blue through all of it.
     if (settings.tvBack != "app" && context.isTelevision()) scheme = if (dark) scheme.copy(

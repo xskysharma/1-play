@@ -298,7 +298,7 @@ private fun tvItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Group("Fit this screen"),
         sizeItem(s, e, "Text, pictures and buttons together. Pick a larger one for a sofa further away"),
         PrefItem.Choice("Video cards", cards.map { it.second }, idx(cards, s.tvCards), description = "Smaller cards put more videos in a row", icon = Icons.Outlined.GridView) { e.set(K.tvCards, cards[it].first) },
-        PrefItem.Choice("Screen edges", edges.map { if (it == 0) "Full screen" else "$it% free" }, s.tvEdge, description = "If the TV cuts off the menu or the sides, raise this until everything shows", icon = Icons.Outlined.FitScreen) { e.set(K.tvEdge, edges[it]) },
+        PrefItem.Choice("Screen edges", edges.map { if (it == 0) "Full screen" else "$it% free" }, s.tvEdge, description = "4% is recommended for TVs with overscan. Increase it if an edge is cut off.", icon = Icons.Outlined.FitScreen) { e.set(K.tvEdge, edges[it]) },
         PrefItem.Group("Pages"),
         PrefItem.Choice("Background", listOf("Bluish white", "Bluish dark", "Same as the app"), when (s.tvBack) { "mist" -> 0; "night" -> 1; else -> 2 }, description = "What every page lies on. The app's own theme is chosen in General", icon = Icons.Outlined.Palette) { e.set(K.tvBack, listOf("mist", "night", "app")[it]) },
         PrefItem.Toggle("Big picture on Home", "The chosen video fills the top of Home", "Home shows rows of videos only", s.tvHero, icon = Icons.Outlined.Wallpaper) { e.set(K.tvHero, it) },
@@ -317,7 +317,14 @@ private fun tvItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
 
 private fun generalItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
     val context = e.context
-    val themes = listOf("system" to R.string.settings_theme_system, "light" to R.string.settings_theme_light, "dark" to R.string.settings_theme_dark)
+    val themes = listOf("system" to R.string.settings_theme_system, "light" to R.string.settings_theme_light, "dark" to R.string.settings_theme_dark,
+        "white" to R.string.paper_white,
+        "cream" to R.string.paper_cream,
+        "mist" to R.string.paper_mist,
+        "off_white" to R.string.paper_off_white,
+        "off_blue" to R.string.paper_off_blue,
+        "off_cream" to R.string.paper_off_cream,
+        "mustard" to R.string.paper_mustard)
     val starts = listOf("home" to R.string.nav_home, "shorts" to R.string.nav_shorts, "subscriptions" to R.string.nav_subs, "library" to R.string.nav_you)
     val columns = listOf(context.getString(R.string.settings_automatic)) + (1..4).map {
         context.resources.getQuantityString(R.plurals.settings_column_count, it, it)
@@ -722,7 +729,7 @@ private fun updateItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf
                 Text(if (expanded) "Hide release notes" else "Changelog for " + BuildConfig.VERSION_NAME)
             }
             if (expanded) {
-                Text("• Videos, subscriptions, downloads and settings now have softly raised cards.\n• Search clears stale suggestions as you type.\n• The docked mini player now has a rounded preview and raised controls.\n• Refined glass controls. Slide across the bar and lift to choose a tab.\n• Returning from picture-in-picture on phones and tablets opens the regular watch page.",
+                Text("• TV tiles keep their text readable on light, dark and glass backgrounds.\n• TV navigation and video rows leave space around the edges of the screen.\n• Videos, subscriptions, downloads and settings now have softly raised cards.\n• Search clears stale suggestions as you type.\n• The docked mini player now has a rounded preview and raised controls.\n• Refined glass controls. Slide across the bar and lift to choose a tab.\n• Returning from picture-in-picture on phones and tablets opens the regular watch page.",
                     style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { e.actions.openUrl("https://github.com/xskysharma/1-play/releases") }) {
                     Text("All releases")

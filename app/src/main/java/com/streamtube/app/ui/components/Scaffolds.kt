@@ -38,6 +38,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,6 +71,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
@@ -209,7 +214,7 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
     val backdrop = LocalNavigationBackdrop.current
     val navInk = adaptiveNavigationInk()
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(start = 16.dp, end = 13.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).height(60.dp).padding(horizontal = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 320) 4.dp else 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val downloads by com.streamtube.app.ui.LocalContainer.current.downloads.downloads.collectAsState(emptyList())
@@ -237,7 +242,7 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
         // Search and the microphone are in the bar at the foot of the screen.
         val television = com.streamtube.app.ui.LocalTelevision.current
         val actionFace = if (television) 50.dp else NavigationStyle.mobileActionFaceDp.dp
-        val shape = RoundedCornerShape(actionFace / 2)
+        val shape = androidx.compose.foundation.shape.CircleShape
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val current by rememberUpdatedState(actions)
         var over by remember { mutableIntStateOf(-1) }
@@ -282,14 +287,15 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
         Box(Modifier.height(if (television) 50.dp else NavigationStyle.mobileActionTouchDp.dp)) {
             // Exact same four 48dp action cells and sweep track; only the visible shell is slimmer.
             val face = Modifier.align(Alignment.Center).width((48 * 4 + 6).dp).height(actionFace)
-            if (backdrop != null && navGlass) LiquidPane(backdrop, shape, actionFace / 2, face,
-                writing = false, navigation = true, adaptivePhone = true)
-            else Box(face.navigationSurface(shape, navGlass, adaptivePhone = true))
-            Row(Modifier.height(if (television) 50.dp else NavigationStyle.mobileActionTouchDp.dp).then(island).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { actions.openDownloads() }, Modifier.size(48.dp)) { Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Downloads", Modifier.size(if (television) 23.dp else 21.dp), tint = navInk) }
-                IconButton(onClick = { actions.moveChannels() }, Modifier.size(48.dp)) { Icon(Icons.Outlined.QrCodeScanner, "Move channels by QR code", Modifier.size(if (television) 22.dp else 20.dp), tint = navInk) }
-                NoticeBell()
-                IconButton(onClick = { actions.openSettings() }, Modifier.size(48.dp)) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings), Modifier.size(if (television) 22.dp else 20.dp), tint = navInk) }
+                .shadow(3.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = .25f),
+                    spotColor = Color.Black.copy(alpha = .28f))
+            ClearPane(face, shape, actionFace / 2, backdrop) {
+                Row(Modifier.height(if (television) 50.dp else NavigationStyle.mobileActionTouchDp.dp).then(island).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { actions.openDownloads() }, Modifier.size(48.dp)) { Icon(com.streamtube.app.ui.icons.AppIcons.Download, "Downloads", Modifier.glassInk().size(if (television) 23.dp else 21.dp), tint = navInk) }
+                    IconButton(onClick = { actions.moveChannels() }, Modifier.size(48.dp)) { Icon(Icons.Outlined.QrCodeScanner, "Move channels by QR code", Modifier.glassInk().size(if (television) 22.dp else 20.dp), tint = navInk) }
+                    NoticeBell()
+                    IconButton(onClick = { actions.openSettings() }, Modifier.size(48.dp)) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings), Modifier.glassInk().size(if (television) 22.dp else 20.dp), tint = navInk) }
+                }
             }
         }
     }
@@ -319,7 +325,7 @@ private fun NoticeBell() {
             },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(if (news > 0) Icons.Filled.Notifications else Icons.Outlined.Notifications, if (news > 0) "Notifications, $news new" else if (available) "Notifications, update available" else "Notifications", Modifier.size(if (getting != null) 18.dp else if (com.streamtube.app.ui.LocalTelevision.current) 22.dp else 20.dp), tint = navInk)
+            Icon(if (news > 0) Icons.Filled.Notifications else Icons.Outlined.Notifications, if (news > 0) "Notifications, $news new" else if (available) "Notifications, update available" else "Notifications", Modifier.glassInk().size(if (getting != null) 18.dp else if (com.streamtube.app.ui.LocalTelevision.current) 22.dp else 20.dp), tint = navInk)
             if (available && news == 0) Box(Modifier.align(Alignment.TopEnd).size(10.dp)
                 .clip(androidx.compose.foundation.shape.CircleShape).background(accent))
             if (news > 0) Box(

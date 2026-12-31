@@ -29,7 +29,10 @@ jobs:
             sdk: 34
             platform: '34'
             image: '34'
-            ram: 3072M
+            # The legacy indirect renderer on API 34 drops the AVD connection
+            # while switching player surfaces. Use ANGLE over software GLES.
+            graphics: '-gpu swangle -feature -Vulkan'
+            ram: 4096M
             target: google_apis
             profile: pixel_5
           # The official x86_64 Android TV catalog currently offers API 36,
@@ -93,5 +96,5 @@ jobs:
           profile: ${{ matrix.profile }}
           disable-linux-hw-accel: false
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window ${{ matrix.graphics || '-gpu swiftshader_indirect' }} -no-snapshot -noaudio -no-boot-anim
           script: bash .github/scripts/android-playback-smoke.sh exercise ${{ matrix.device }} ${{ matrix.sdk }}

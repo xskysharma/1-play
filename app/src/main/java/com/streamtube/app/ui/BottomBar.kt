@@ -62,7 +62,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.streamtube.app.ui.icons.AppIcons
-import com.streamtube.app.ui.components.LiquidPane
+import com.streamtube.app.ui.components.ClearPane
+import com.streamtube.app.ui.components.glassInk
 import com.streamtube.app.ui.components.NavigationChrome
 import com.streamtube.app.ui.components.navigationSurface
 import com.streamtube.app.ui.components.adaptiveNavigationInk
@@ -92,22 +93,20 @@ internal fun BottomBar(places: List<BarPlace>, chosen: Int, names: Boolean, glas
     val round = RoundedCornerShape(faceHeight / 2)
     Box(modifier.fillMaxWidth().height(BarHeight)) {
         val face = Modifier.align(Alignment.Center).fillMaxWidth().height(faceHeight)
-            .shadow(if (glass != null && sees) 5.dp else 0.dp, round, clip = false,
-                ambientColor = Color.Black.copy(alpha = 0.45f), spotColor = Color.Black.copy(alpha = 0.52f))
-        if (glass != null) LiquidPane(glass, round, faceHeight / 2, face, sees, writing = names, navigation = true, adaptivePhone = true)
-        else Box(face.navigationSurface(round, LocalSettings.current.glassBar, adaptivePhone = true))
-        if (collapsed) {
-            val active = places.getOrNull(chosen)
-            val expandLabel = stringResource(R.string.nav_expand)
-            if (active != null) Box(
-                Modifier.align(Alignment.Center).size(BarHeight).focusRing(CircleShape)
-                    .clickable(role = Role.Button, onClick = onExpand)
-                    .semantics { contentDescription = expandLabel; stateDescription = active.label },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(active.iconSelected, null, Modifier.size(if (television) 26.dp else 24.dp), tint = adaptiveNavigationInk())
-            }
-        } else Places(places, chosen, names, faceHeight)
+        ClearPane(face, round, faceHeight / 2, glass.takeIf { sees }) {
+            if (collapsed) {
+                val active = places.getOrNull(chosen)
+                val expandLabel = stringResource(R.string.nav_expand)
+                if (active != null) Box(
+                    Modifier.align(Alignment.Center).size(BarHeight).focusRing(CircleShape)
+                        .clickable(role = Role.Button, onClick = onExpand)
+                        .semantics { contentDescription = expandLabel; stateDescription = active.label },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(active.iconSelected, null, Modifier.glassInk().size(if (television) 26.dp else 24.dp), tint = adaptiveNavigationInk())
+                }
+            } else Places(places, chosen, names, faceHeight)
+        }
     }
 }
 
@@ -238,51 +237,44 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
                 if (place.picture != null) com.streamtube.app.ui.components.Avatar(place.picture, diameter, name = place.profile)
                 else Text(place.profile.take(1).uppercase(), color = Color.White, fontSize = if (names) 12.sp else 14.sp, lineHeight = 16.sp)
             }
-        } else Icon(if (on) place.iconSelected else place.icon, null, mark.size(if (names) 22.dp else if (LocalTelevision.current) 26.dp else 24.dp), tint = ink)
+        } else Icon(if (on) place.iconSelected else place.icon, null, mark.glassInk().size(if (LocalTelevision.current) 26.dp else 22.dp), tint = ink)
         // The whole word where there is room for it.
-        if (names) Text(if (room.value >= 98f * density.fontScale) place.label else place.short, Modifier.padding(top = 1.dp), color = ink, fontSize = if (room >= 68.dp) 13.sp else 12.sp, lineHeight = 16.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, letterSpacing = 0.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        if (names) Text(if (room.value >= 98f * density.fontScale) place.label else place.short, Modifier.padding(top = 1.dp).glassInk(), color = ink, fontSize = if (room >= 68.dp) 13.sp else 12.sp, lineHeight = 16.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, letterSpacing = 0.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
 /** Two distinct targets. Moving them together keeps voice directly above search. */
 @Composable
-internal fun SeekButtons(away: Boolean, onSearch: () -> Unit, onVoice: () -> Unit, modifier: Modifier = Modifier) {
-    // Separate, plate-free glyphs; each retains its full touch and accessibility region.
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (!away) Lens("Search by voice", AppIcons.Voice, AppIcons.VoiceShadow, onVoice)
-        Lens("Search", AppIcons.SearchBold, AppIcons.SearchShadow, onSearch, onVoice)
+internal fun SeekButtons(
+    away: Boolean, onSearch: () -> Unit, onVoice: () -> Unit, modifier: Modifier = Modifier,
+    backdrop: HazeState? = null, horizontal: Boolean = false,
+) {
+    val buttons: @Composable () -> Unit = {
+        if (!away) Lens("Search by voice", AppIcons.Voice, AppIcons.VoiceShadow, backdrop, onVoice)
+        Lens("Search", AppIcons.SearchBold, AppIcons.SearchShadow, backdrop, onSearch, onVoice)
     }
-}
-
-/** Continuous-corner approximation of a superellipse: no circular backplate and no abrupt corner join. */
-private val SeekSquircle = GenericShape { size, _ ->
-    val w = size.width
-    val h = size.height
-    moveTo(w * 0.5f, 0f)
-    cubicTo(w * 0.94f, 0f, w, h * 0.06f, w, h * 0.5f)
-    cubicTo(w, h * 0.94f, w * 0.94f, h, w * 0.5f, h)
-    cubicTo(w * 0.06f, h, 0f, h * 0.94f, 0f, h * 0.5f)
-    cubicTo(0f, h * 0.06f, w * 0.06f, 0f, w * 0.5f, 0f)
-    close()
+    if (horizontal) Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
+    else Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
 }
 
 @Composable
-private fun Lens(label: String, icon: ImageVector, silhouette: ImageVector, onClick: () -> Unit, onHold: (() -> Unit)? = null) {
+private fun Lens(label: String, icon: ImageVector, silhouette: ImageVector, backdrop: HazeState?, onClick: () -> Unit, onHold: (() -> Unit)? = null) {
     val source = remember { MutableInteractionSource() }
     Box(
         Modifier.size(SeekSize).pressScale(source, 0.93f)
-            .focusRing(SeekSquircle)
+            .focusRing(CircleShape)
             .combinedClickable(interactionSource = source, indication = null, role = Role.Button, onLongClick = onHold, onLongClickLabel = if (onHold != null) "Search by voice" else null, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        // Opposite-contrast halo follows the actual vector stroke, not a rectangular backplate.
-        // No Haze, render effect or sampling layer is needed for these two controls.
-        val dark = NavigationStyle.mobilePalette(com.streamtube.app.ui.theme.StreamTubeTheme.extra.isDark, LocalSettings.current.amoled).dark
-        val paint = NavigationStyle.mobileSeekInk(dark)
-        val mark = Modifier.size(NavigationStyle.mobileSeekGlyphDp.dp)
-        Icon(silhouette, null, mark, tint = Color(paint.outline))
-        Icon(icon, null, mark, tint = Color(paint.foreground))
+        ClearPane(Modifier.align(Alignment.Center).size(46.dp), CircleShape, 23.dp, backdrop) {
+            val ink = adaptiveNavigationInk()
+            val mark = Modifier.size(NavigationStyle.mobileSeekGlyphDp.dp)
+            if (onHold != null) com.streamtube.app.ui.components.SearchOrbit(mark)
+            else {
+                Icon(silhouette, null, mark, tint = if (ink == Color.White) Color.Black else Color.White)
+                Icon(icon, null, mark.glassInk(), tint = ink)
+            }
+        }
     }
 }

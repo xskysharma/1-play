@@ -59,6 +59,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import com.streamtube.app.ui.components.clearEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -274,8 +275,10 @@ fun SearchScreen(initial: String?) {
                 Results(vm, grid)
             }
         }
-        if (entering) Row(Modifier.widthIn(max = 660.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp).heightIn(min = 52.dp).relief(20.dp, field = true).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (entering) Row(Modifier.widthIn(max = 660.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp).heightIn(min = 52.dp).clearEdge(androidx.compose.foundation.shape.CircleShape).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { closeEditor() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close search editor") }
+            com.streamtube.app.ui.components.SearchOrbit(Modifier.size(21.dp))
+            Spacer(Modifier.width(8.dp))
             Row(
                 Modifier.weight(1f).heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -291,7 +294,7 @@ fun SearchScreen(initial: String?) {
                     modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { if (it.isFocused) editing = true },
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.CenterStart) {
-                            if (field.text.isEmpty()) Text("Videos, channels or links", maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                            if (field.text.isEmpty()) Text("Hi, I'm Sky", maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
                             inner()
                         }
                     },

@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.streamtube.app.ui.components.clearEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -186,7 +187,7 @@ private fun TvKey(
     val round = RoundedCornerShape(8.dp)
     Box(
         modifier.zIndex(if (focused) 1f else 0f).onFocusChanged { focused = it.isFocused }
-            .graphicsLayer { val k = 1f + 0.10f * lift.value; scaleX = k; scaleY = k; shadowElevation = 6.dp.toPx() * lift.value; shape = round; clip = true }.height(tall)
+            .graphicsLayer { val k = 1f + 0.10f * lift.value; scaleX = k; scaleY = k;  shape = round; clip = true }.height(tall)
             .drawBehind {
                 when {
                     focused -> drawRect(ink)
@@ -230,15 +231,15 @@ internal fun TvTypingLine(typing: Typing, open: () -> Unit) {
         if (x < scroll.value + 24) scroll.scrollTo((x - seen / 3).coerceAtLeast(0)) else if (x > scroll.value + seen - 24) scroll.scrollTo(x - seen + 48)
     }
     Row(
-        Modifier.fillMaxWidth().height(48.dp).clip(shape).background(StreamTubeTheme.extra.chip).onFocusChanged { focused = it.isFocused }
+        Modifier.fillMaxWidth().height(48.dp).clip(shape).clearEdge(shape).onFocusChanged { focused = it.isFocused }
             .border(if (focused) 3.dp else 1.dp, if (focused) ink else ink.copy(alpha = 0.16f), shape).pressable(onClick = open, corner = 16.dp, highlight = false, ring = false)
             .semantics { contentDescription = "Open system keyboard. ${typing.text}" }.padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Outlined.Keyboard, null, Modifier.size(21.dp), tint = quiet)
+        com.streamtube.app.ui.components.SearchOrbit(Modifier.size(23.dp))
         Box(Modifier.weight(1f).padding(start = 12.dp).horizontalScroll(scroll).padding(end = 3.dp)) {
             Text(
-                typing.text.ifEmpty { "Search videos, channels or links" }, color = if (typing.text.isEmpty()) quiet else ink, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, onTextLayout = { laid = it },
+                typing.text.ifEmpty { "Hi, I'm Sky" }, color = if (typing.text.isEmpty()) quiet else ink, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, onTextLayout = { laid = it },
                 modifier = Modifier.drawWithContent {
                     drawContent()
                     val l = laid ?: return@drawWithContent

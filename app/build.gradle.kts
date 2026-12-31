@@ -36,8 +36,8 @@ android {
         applicationId = "app.bbmtube.player"
         minSdk = 26
         targetSdk = 36
-        versionCode = 311
-        versionName = "3.0.11"
+        versionCode = 312
+        versionName = "3.0.12"
         // Where in-app updates come from, as owner/name; it can also be set in the app (Settings › About).
         buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("xskysharma/1-play")}\"")
         vectorDrawables { useSupportLibrary = true }
@@ -189,6 +189,7 @@ dependencies {
     implementation(libs.okhttp.doh)
     implementation(libs.serialization.json)
     implementation(libs.coroutines.android)
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:${libs.versions.coroutines.get()}")
     implementation(libs.newpipe.extractor)
     implementation(libs.ytdlp.library)
     implementation(libs.ytdlp.ffmpeg)

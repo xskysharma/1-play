@@ -8,6 +8,13 @@
     <uses-feature android:name="android.software.leanback" android:required="true" tools:replace="android:required" />
 
     <application>
+        <activity android:name="com.streamtube.app.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEARCH" />
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <receiver android:name="com.streamtube.app.NowPlayingWidget" tools:node="remove" />
         <receiver android:name="com.streamtube.app.SearchWidget" tools:node="remove" />
     </application>

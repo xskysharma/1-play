@@ -72,6 +72,7 @@ pub(crate) struct DirectXRendererDevices {
 struct DirectXResources {
     // Direct3D rendering objects
     swap_chain: IDXGISwapChain1,
+    liquid_crops: Vec<([u32; 4], ID3D11Texture2D, Option<ID3D11ShaderResourceView>)>,
     render_target: Option<ID3D11Texture2D>,
     render_target_view: Option<ID3D11RenderTargetView>,
 
@@ -375,7 +376,17 @@ impl DirectXRenderer {
                 .map(|annotation| Annotation::new(annotation, HSTRING::from(batch.label())));
             match batch {
                 PrimitiveBatch::Shadows(range) => self.draw_shadows(range.start, range.len()),
-                PrimitiveBatch::Quads(range) => self.draw_quads(range.start, range.len()),
+                PrimitiveBatch::Quads(range) => {
+                    let mut start = range.start;
+                    for i in range.clone() {
+                        if let Some(crop) = scene.quads[i].backdrop_crop(self.width, self.height) {
+                            self.draw_quads(start, i - start)?;
+                            self.draw_liquid(i, crop)?;
+                            start = i + 1;
+                        }
+                    }
+                    self.draw_quads(start, range.end - start)
+                },
                 PrimitiveBatch::Paths(range) => {
                     let paths = &scene.paths[range];
                     self.draw_paths_to_intermediate(paths)?;
@@ -383,7 +394,28 @@ impl DirectXRenderer {
                 }
                 PrimitiveBatch::Underlines(range) => self.draw_underlines(range.start, range.len()),
                 PrimitiveBatch::MonochromeSprites { texture_id, range } => {
-                    self.draw_monochrome_sprites(texture_id, range.start, range.len())
+                    let sprites = &scene.monochrome_sprites;
+                    let mut start = range.start;
+                    while start < range.end {
+                        let key = sprites[start].pad & 0x7fff_ffff;
+                        let mut end = start + 1;
+                        while end < range.end && (sprites[end].pad & 0x7fff_ffff) == key { end += 1; }
+                        if key != 0 {
+                            let ctx = &self.devices.as_ref().context("devices missing")?.device_context;
+                            let resources = self.resources.as_ref().context("resources missing")?;
+                            let view = resources.liquid_crops.iter().rev().find(|(b, _, _)|
+                                b[0]+1 == key & 65535 && b[1]+1 == key >> 16
+                            ).and_then(|(_, _, view)| view.clone());
+                            unsafe { ctx.PSSetShaderResources(2, Some(&[view])) };
+                        }
+                        self.draw_monochrome_sprites(texture_id, start, end - start)?;
+                        if key != 0 {
+                            let ctx = &self.devices.as_ref().context("devices missing")?.device_context;
+                            unsafe { ctx.PSSetShaderResources(2, Some(&[None])) };
+                        }
+                        start = end;
+                    }
+                    Ok(())
                 }
                 PrimitiveBatch::SubpixelSprites { texture_id, range } => {
                     self.draw_subpixel_sprites(texture_id, range.start, range.len())
@@ -603,7 +635,40 @@ impl DirectXRenderer {
         )
     }
 
-    fn draw_quads(&mut self, start: usize, len: usize) -> Result<()> {
+    // Only sample the rectangular region of this control. Keep these small
+    // shader resources on the same device as the swap chain, with no readback.
+    fn draw_liquid(&mut self, index: usize, [x, y, w, h]: [u32; 4]) -> Result<()> {
+        let devices = self.devices.as_ref().context("devices missing")?;
+        let ctx = &devices.device_context;
+        let resources = self.resources.as_mut().context("resources missing")?;
+        let crops = &mut resources.liquid_crops;
+        let slot = match crops.iter().position(|e| e.0 == [x, y, w, h]) {
+            Some(slot) => slot,
+            None => {
+                let Ok((tex, view)) = create_path_intermediate_texture(&devices.device, w, h) else {
+                    return self.draw_quads(index, 1);
+                };
+                if crops.len() >= 8 { crops.remove(0); }
+                crops.push(([x, y, w, h], tex, view));
+                crops.len() - 1
+            }
+        };
+        let (_, tex, view) = &crops[slot];
+        let source = resources.render_target.as_ref().context("render target missing")?;
+        let area = D3D11_BOX { left: x, top: y, right: x+w, bottom: y+h, front: 0, back: 1 };
+        unsafe {
+            ctx.OMSetRenderTargets(None, None);
+            ctx.CopySubresourceRegion(tex, 0, 0, 0, 0, source, 0, Some(&area));
+            ctx.OMSetRenderTargets(Some(slice::from_ref(&resources.render_target_view)), None);
+            ctx.PSSetSamplers(0, Some(slice::from_ref(&self.globals.sampler)));
+            ctx.PSSetShaderResources(2, Some(slice::from_ref(view)));
+        }
+        let result = self.draw_quads(index, 1);
+        unsafe { ctx.PSSetShaderResources(2, Some(&[None])) };
+        result
+    }
+
+    fn draw_quads(&self, start: usize, len: usize) -> Result<()> {
         if len == 0 {
             return Ok(());
         }
@@ -910,6 +975,7 @@ impl DirectXResources {
 
         Ok(Self {
             swap_chain,
+            liquid_crops: Vec::new(),
             render_target: Some(render_target),
             render_target_view,
             path_intermediate_texture,

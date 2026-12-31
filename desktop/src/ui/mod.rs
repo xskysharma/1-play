@@ -101,14 +101,33 @@ impl Pal {
     }
 
     pub fn from_settings(dark: bool, s: &crate::store::Settings) -> Self {
+        let paper = match s.theme.as_str() {
+            "white" => Some(0xFFFFFF),
+            "cream" => Some(0xF8EFDD),
+            "mist" => Some(0xE6EFFA),
+            "off_white" => Some(0xF7F6F2),
+            "off_blue" => Some(0xEDF6FF),
+            "off_cream" => Some(0xFFFAED),
+            "mustard" => Some(0xFFF0BC),
+            _ => None,
+        };
+        let page = |mut p: Self| {
+            if let Some(color) = paper.filter(|_| !dark) {
+                p.bg = rgb(color).into();
+                p.glow = p.bg.blend(p.accent.opacity(p.light * 0.45));
+                p.surface = p.bg.blend(white().opacity(0.42));
+                p.surface2 = p.bg.blend(black().opacity(0.055));
+            }
+            p
+        };
         let p = Self::new(dark, s.accent).tinted();
         if !s.glass_theme {
-            return p.legible();
+            return page(p).legible();
         }
         // an orange or yellow accent dims its light until white text is clear on the brightest spot
         let mut strength = 1.;
         loop {
-            let lit = p.glass_lit(&s.glass_look, strength).legible();
+            let lit = page(p.glass_lit(&s.glass_look, strength)).legible();
             if strength < 0.2 || lit.clear() {
                 return lit;
             }
@@ -345,7 +364,7 @@ fn system_reduces_motion(#[cfg_attr(windows, allow(unused_variables))] cx: &mut 
 pub fn apply_theme(window: Option<&mut Window>, cx: &mut App) {
     let s = crate::store::settings_snapshot();
     let dark = match s.theme.as_str() {
-        "light" => false,
+        "light" | "white" | "cream" | "mist" | "off_white" | "off_blue" | "off_cream" | "mustard" => false,
         "system" => window.as_ref().map(|w| matches!(w.appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark)).unwrap_or(true),
         _ => true,
     };

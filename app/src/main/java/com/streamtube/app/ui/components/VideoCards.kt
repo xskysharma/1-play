@@ -153,6 +153,7 @@ fun VideoThumbnail(
     progress: Float = 0f,
     showBadges: Boolean = true,
     light: PosterLight? = null,
+    badgeInset: androidx.compose.ui.unit.Dp = 0.dp,
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     val extra = StreamTubeTheme.extra
@@ -186,7 +187,7 @@ fun VideoThumbnail(
             }
             if (badge != null) {
                 Row(
-                    Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = if (progress > 0.01f) 14.dp else 10.dp)
+                    Modifier.align(Alignment.BottomEnd).padding(end = 10.dp + badgeInset, bottom = if (progress > 0.01f) 14.dp else 10.dp)
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(if (video.isLive) extra.live else Color.Black.copy(alpha = 0.82f))
                         .padding(horizontal = 9.dp, vertical = 3.dp),
@@ -236,6 +237,9 @@ fun VideoCard(
     val light = remember { PosterLight() }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val style = feedCardStyle(maxWidth.value, rounded, edgeToEdge)
+        val lane = com.streamtube.app.ui.LocalSeekLane.current.coerceAtMost((maxWidth - 100.dp).coerceAtLeast(0.dp))
+        val compactActions = style.compact || maxWidth - lane < 288.dp
+        val posterLane = lane.coerceAtMost((maxWidth - 146.dp).coerceAtLeast(0.dp))
         val poster = if (rounded) RoundedCornerShape(style.posterRadius.dp) else RectangleShape
         val colours = MaterialTheme.colorScheme
         val surface = Modifier.relief(style.outerRadius.dp).padding(style.inset.dp)
@@ -278,7 +282,7 @@ fun VideoCard(
                     sink = 0.985f, corner = style.outerRadius.dp, posterLight = light,
                 ).then(surface),
         ) {
-            VideoThumbnail(video, light = light, shape = poster, thumbnailOverride = branding.thumbnail, progress = progress)
+            VideoThumbnail(video, light = light, shape = poster, badgeInset = posterLane, thumbnailOverride = branding.thumbnail, progress = progress)
             Row(
                 Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp, top = 3.dp),
                 verticalAlignment = Alignment.Top,
@@ -298,16 +302,16 @@ fun VideoCard(
                     if (video.channelName.isNotBlank()) Text(video.channelName, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp), color = colours.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (rest.isNotBlank()) Text(rest, style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp), color = colours.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (!style.compact) controls()
+                if (!compactActions) { controls(); Spacer(Modifier.width(lane)) }
             }
             // On narrow multi-column layouts give the title room, rather than
             // shrinking or overlapping the accessible 48 dp action targets.
-            if (style.stacked) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+            if (style.stacked) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
                 // Very narrow, explicitly selected dense grids need an extra
                 // row per action to retain usable hit targets.
                 avatarTarget()
                 controls()
-            } else if (style.compact) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { controls() }
+            } else if (compactActions) Row(Modifier.fillMaxWidth().padding(end = lane), horizontalArrangement = Arrangement.End) { controls() }
         }
     }
 }

@@ -22,6 +22,10 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.windowInsetsPadding
 import com.streamtube.app.ui.components.glass
 import com.streamtube.app.ui.components.pageLight
 import androidx.compose.foundation.focusGroup
@@ -362,6 +366,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     // Opened from the TV's own Home: the first page, unless a video fills the screen.
                     it == "streamtube://open/home" -> if (sheet.progress.value < 0.5f || manager.state.value.current == null) actions.goHome()
                     it == "streamtube://open/search" -> actions.openSearch()
+                    television && it.startsWith("streamtube://open/search?q=") ->
+                        actions.openSearch(android.net.Uri.parse(it).getQueryParameter("q")?.take(512))
                     it == "streamtube://open/voice" -> actions.listen()
                     it == "streamtube://open/transfer" -> actions.moveChannels()
                     it.startsWith(com.streamtube.app.data.transfer.TransferCode.LINK, ignoreCase = true) -> actions.moveChannels(it)
@@ -555,6 +561,9 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val headerBackdrop = sees && (dest?.hasRoute<HomeRoute>() == true ||
                 dest?.hasRoute<SubscriptionsRoute>() == true || dest?.hasRoute<LibraryRoute>() == true)
 
+            val seekVisible = !television && !inShorts && dest != null && tabs.any { dest.hasRoute(it.route::class) }
+            val seekRow = LocalConfiguration.current.screenHeightDp.dp < barHeight + miniSpace + 234.dp
+            val seekRoom = if (seekVisible) SeekGap + if (seekRow) SeekSize else SeekSize * 2 + 8.dp else 0.dp
             // On a wide window the mini player rests beside the bar, which makes way for it.
             val docked = if (!television && showPlayer && settings.miniPlayerStyle == "youtube") sheet.docked else 0
             val floatW = if (docked != 0) (screenWidth.dp * sheet.floatScale).coerceAtLeast(150.dp) else 150.dp
@@ -571,7 +580,9 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val barOnTop = television && settings.tvMenu != "side"
             val namesShown = !barOnTop && settings.tvMenuOpen && config.screenWidthDp >= 800 && dest?.hasRoute<SettingsRoute>() != true && dest?.hasRoute<SearchRoute>() != true
             val rail = if (barOnTop) com.streamtube.app.ui.screens.tv.TvBarGutter else if (namesShown) com.streamtube.app.ui.screens.tv.TvRailPinned else com.streamtube.app.ui.screens.tv.TvRailWidth
-            val edge = if (television) Modifier.padding(horizontal = (config.screenWidthDp * settings.tvEdge / 100f).dp, vertical = (config.screenHeightDp * settings.tvEdge / 100f).dp) else Modifier
+            val tvX = (config.screenWidthDp * settings.tvEdge / 100f).dp
+            val tvY = (config.screenHeightDp * settings.tvEdge / 100f).dp
+            val edge = if (television) Modifier.padding(horizontal = tvX, vertical = tvY) else Modifier
             val pageFocus = remember { androidx.compose.ui.focus.FocusRequester() }
             val dockFocus = remember { androidx.compose.ui.focus.FocusRequester() }
             val inDock = television && showPlayer && minimized
@@ -587,6 +598,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
 
             // The remote goes from the side menu into the page by a step of its own: Home reaches under the
             // menu, where Android's search for the nearest place finds no way across.
+            var inTabs by remember { mutableStateOf(false) }
             var inMenu by remember { mutableStateOf(false) }
             var inPage by remember { mutableStateOf(false) }
             var enter by remember { mutableStateOf(0) }
@@ -628,7 +640,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val updateFocus = remember { androidx.compose.ui.focus.FocusRequester() }
             var onUpdate by remember { mutableStateOf(false) }
             fun toUpdate() = runCatching { updateFocus.requestFocus() }.getOrDefault(false)
-            LaunchedEffect(enter, backStack?.id) { walking = false; if (enter > 0 && television && (inMenu || onDock || onUpdate) && !covered) intoPage() }
+            LaunchedEffect(enter, backStack?.id) { walking = false; if (enter > 0 && television && (inMenu || inTabs || onDock || onUpdate) && !covered) intoPage() }
             // One set for the bar and the side menu, so a download that ended isn't forgotten while a video covers them.
             val transfers = if (television) com.streamtube.app.ui.screens.tv.rememberTvTransfers() else null
             // A page chosen in the menu, or come back to, takes the remote. Search places it itself.
@@ -686,9 +698,14 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 @Composable fun Above(height: androidx.compose.ui.unit.Dp, behindBar: Color = Color.Unspecified, content: @Composable () -> Unit) =
                     Box(Modifier.fillMaxSize().background(behindBar).padding(bottom = if (floating) height else 0.dp)) { content() }
                 CompositionLocalProvider(LocalShowButtons provides showButtons,
-                    LocalBarInset provides if (floating) BarHeight + BarGap + navInset + miniRoom else miniRoom,
+                    LocalBarInset provides if (floating) BarHeight + BarGap + navInset + miniRoom + seekRoom else miniRoom,
+                    LocalSeekLane provides (if (seekVisible) (if (seekRow) SeekSize * 2 + 20.dp else SeekSize + 18.dp) else 0.dp),
                     com.streamtube.app.ui.components.LocalNavigationBackdrop provides haze.takeIf { headerBackdrop }) {
-                val seeThrough = wall?.let { MaterialTheme.colorScheme.copy(surfaceContainer = com.streamtube.app.ui.screens.tv.paneColour(StreamTubeTheme.extra.isDark)) } ?: MaterialTheme.colorScheme
+                val seeThrough = wall?.let {
+                    val scheme = MaterialTheme.colorScheme
+                    val pane = com.streamtube.app.ui.screens.tv.paneColour(StreamTubeTheme.extra.isDark)
+                    scheme.copy(surfaceContainer = com.streamtube.app.ui.components.reliefFace(pane, scheme.background))
+                } ?: MaterialTheme.colorScheme
                 MaterialTheme(seeThrough, MaterialTheme.shapes, MaterialTheme.typography) {
                 NavHost(
                     navController = nav,
@@ -743,7 +760,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 }
                 if (television && !covered && dest?.hasRoute<WebSignInRoute>() != true) com.streamtube.app.ui.screens.tv.TvUpdateCard(
                     updateFocus, inMenu, onHere = { onUpdate = it }, leave = { enter++ },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = (config.screenWidthDp * settings.tvEdge / 100f).dp + 20.dp, bottom = (config.screenHeightDp * settings.tvEdge / 100f).dp + miniSpace + 16.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = tvX + 20.dp, bottom = tvY + miniSpace + 16.dp),
                 )
 
                 // Bottom navigation slides away as the player opens.
@@ -792,7 +809,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                                 else -> null
                             },
                             modifier = Modifier.align(Alignment.TopCenter).onFocusChanged { inMenu = it.hasFocus }.then(walks), here = menuFocus, transfers = transfers!!, above = ::toUpdate,
-                            edgeX = (config.screenWidthDp * settings.tvEdge / 100f).dp, edgeY = (config.screenHeightDp * settings.tvEdge / 100f).dp, onLeave = { enter++ },
+                            edgeX = tvX, edgeY = tvY, onLeave = { enter++ },
                         )
                     } else com.streamtube.app.ui.screens.tv.TvRail(
                         buildList {
@@ -824,7 +841,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                             else -> null
                         },
                         Modifier.align(Alignment.CenterStart).onFocusChanged { inMenu = it.hasFocus }.then(walks), transfers = transfers!!, above = ::toUpdate, pinned = namesShown, here = menuFocus, onLeave = { enter++ },
-                        edgeX = (config.screenWidthDp * settings.tvEdge / 100f).dp, edgeY = (config.screenHeightDp * settings.tvEdge / 100f).dp,
+                        edgeX = tvX, edgeY = tvY,
                     )
                 }
 
@@ -866,8 +883,20 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     Column(
                         // It slides away under the opening player; the shift is read while placing it, not while building it.
                         Modifier.align(Alignment.BottomCenter)
-                            .offset { androidx.compose.ui.unit.IntOffset((barShift * (1f - open())).roundToPx(), ((barHeight + 12.dp) * open()).roundToPx()) }
-                            .padding(bottom = if (tvBar) BarGap else navInset + glassGap).width((if (tvBar) minOf(368.dp, barWidth) else barWidth).coerceAtLeast(0.dp)),
+                            .offset { androidx.compose.ui.unit.IntOffset(if (tvBar) 0 else (barShift * (1f - open())).roundToPx(), ((barHeight + 12.dp) * open()).roundToPx()) }
+                            .then(if (tvBar) Modifier
+                                .padding(start = tvX, end = tvX, bottom = tvY + BarGap)
+                                .onFocusChanged { inTabs = it.hasFocus }
+                                .onPreviewKeyEvent {
+                                    val key = it.nativeKeyEvent
+                                    if (key.action == android.view.KeyEvent.ACTION_DOWN &&
+                                        key.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP &&
+                                        key.repeatCount == 0
+                                    ) runCatching { pageFocus.requestFocus() }.getOrDefault(false)
+                                    else pace.tooSoon(key)
+                                }.focusGroup()
+                                else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(bottom = navInset + glassGap))
+                            .width((if (tvBar) minOf(368.dp, barWidth) else barWidth).coerceAtLeast(0.dp)),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         val selectedTab = tabs.indexOfFirst { it.route::class.qualifiedName == currentTab }.coerceAtLeast(0)
@@ -881,10 +910,11 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     val seekBottom = barHeight + SeekGap
                     val rise by androidx.compose.animation.core.animateDpAsState(miniSpace + if (showPlayer && settings.miniPlayerStyle == "youtube") sheet.clears.dp else 0.dp, androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 380f), label = "rise")
                     // On the bar's own pages only: the others have a search of their own, or buttons in that corner.
-                    if (!television && !inShorts && dest != null && tabs.any { dest.hasRoute(it.route::class) }) SeekButtons(
+                    if (seekVisible) SeekButtons(
+                        backdrop = haze.takeIf { sees }, horizontal = seekRow,
                         away = false, onSearch = { actions.openSearch() }, onVoice = { actions.listen() },
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = seekBottom)
-                            .offset { androidx.compose.ui.unit.IntOffset(((SeekWidth + 40.dp) * open() - (if (showPlayer) sheet.aside.dp else 0.dp)).roundToPx(), -rise.roundToPx()) },
+                        modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(end = 12.dp, bottom = seekBottom)
+                            .offset { androidx.compose.ui.unit.IntOffset((((if (seekRow) SeekWidth * 2 else SeekWidth) + 40.dp) * open() - (if (showPlayer) sheet.aside.dp else 0.dp)).roundToPx(), -rise.roundToPx()) },
                     )
                     flyout?.let { (which, centre) ->
                         val open = places.getOrNull(tabs.indexOfFirst { it.route == SubscriptionsRoute })?.open
@@ -956,7 +986,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             if (movingChannels) com.streamtube.app.ui.transfer.TransferPanel(movingCode) { movingChannels = false }
             if (listening) VoicePanel { said, resume ->
                 listening = false
-                val ask = said?.let { VoiceAsk.of(it, playing = manager.state.value.current != null) }
+                val ask = said?.let { VoiceAsk.of(it, playing = manager.state.value.current != null, television = television) }
                 val search = searchBySpeech ?: { q: String -> actions.openSearch(q) }
                 // What was paused to listen goes on, unless the words were about it.
                 if (ask !is VoiceAsk.Pause && ask !is VoiceAsk.Stop && ask !is VoiceAsk.Play && ask !is VoiceAsk.YouTube) resume()
@@ -999,7 +1029,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                             search(ask.query)
                         }
                     }
-                    is VoiceAsk.Search -> search(ask.words)
+                    is VoiceAsk.Search -> if (ask.words.isBlank()) actions.openSearch() else search(ask.words)
                     is VoiceAsk.Play -> scope.launch {
                         val rules = com.streamtube.app.data.ContentFilter(container.settings.current, container.library.blocked.first().map { it.url }.toSet(), emptySet())
                         val first = runCatching { container.youtube.search(ask.words, com.streamtube.app.data.SearchFilter.Videos) }.getOrNull()?.items?.firstOrNull { it is VideoItem && rules.allows(it) } as? VideoItem

@@ -126,11 +126,13 @@ pub struct WgpuSurfaceConfig {
 
 struct WgpuPipelines {
     quads: wgpu::RenderPipeline,
+    liquid: wgpu::RenderPipeline,
     shadows: wgpu::RenderPipeline,
     path_rasterization: wgpu::RenderPipeline,
     paths: wgpu::RenderPipeline,
     underlines: wgpu::RenderPipeline,
     mono_sprites: wgpu::RenderPipeline,
+    glass_icons: wgpu::RenderPipeline,
     subpixel_sprites: Option<wgpu::RenderPipeline>,
     poly_sprites: wgpu::RenderPipeline,
     #[allow(dead_code)]
@@ -186,6 +188,8 @@ struct WgpuResources {
     pipelines: WgpuPipelines,
     bind_group_layouts: WgpuBindGroupLayouts,
     atlas_sampler: wgpu::Sampler,
+    // A tiny, bounded pool. Reuse it even while the dock moves.
+    liquid_crops: Vec<(u32, wgpu::Texture, wgpu::BindGroup)>,
     atlas_texture_bind_groups: FxHashMap<AtlasTextureId, CachedTextureBindGroup>,
     globals_buffer: wgpu::Buffer,
     globals_bind_group: wgpu::BindGroup,
@@ -462,7 +466,8 @@ impl WgpuRenderer {
         }
 
         let surface_config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | (surface_caps.usages & wgpu::TextureUsages::COPY_SRC),
             format: surface_format,
             color_space: wgpu::SurfaceColorSpace::Auto,
             width: clamped_width.max(1),
@@ -768,6 +773,9 @@ impl WgpuRendererCore {
                                module: &wgpu::ShaderModule| {
             let mut bind_group_layouts = vec![Some(globals_layout), Some(data_layout)];
             bind_group_layouts.extend(texture_layout.map(Some));
+            if name == "glass_icons" {
+                bind_group_layouts.push(Some(&layouts.texture));
+            }
             let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some(&format!("{name}_layout")),
                 bind_group_layouts: &bind_group_layouts,
@@ -808,6 +816,13 @@ impl WgpuRendererCore {
                 cache: None,
             })
         };
+
+        let liquid = create_pipeline(
+            "liquid", "vs_quad", "fs_liquid",
+            &layouts.globals, &layouts.instances, Some(&layouts.texture),
+            wgpu::PrimitiveTopology::TriangleStrip,
+            &[Some(color_target.clone())], 1, &shader_module,
+        );
 
         let quads = create_pipeline(
             "quads",
@@ -880,6 +895,13 @@ impl WgpuRendererCore {
             &[Some(color_target.clone())],
             1,
             &shader_module,
+        );
+
+        let glass_icons = create_pipeline(
+            "glass_icons", "vs_mono_sprite", "fs_glass_icon",
+            &layouts.globals, &layouts.instances, Some(&layouts.texture),
+            wgpu::PrimitiveTopology::TriangleStrip,
+            &[Some(color_target.clone())], 1, &shader_module,
         );
 
         let mono_sprites = create_pipeline(
@@ -957,11 +979,13 @@ impl WgpuRendererCore {
 
         WgpuPipelines {
             quads,
+            liquid,
             shadows,
             path_rasterization,
             paths,
             underlines,
             mono_sprites,
+            glass_icons,
             subpixel_sprites,
             poly_sprites,
             surfaces,
@@ -1369,6 +1393,7 @@ impl WgpuRendererCore {
                 pipelines,
                 bind_group_layouts,
                 atlas_sampler,
+                liquid_crops: Vec::new(),
                 atlas_texture_bind_groups: FxHashMap::default(),
                 globals_buffer,
                 globals_bind_group,
@@ -1500,6 +1525,34 @@ impl WgpuRendererCore {
             })
     }
 
+    fn glass_crop(&mut self, key: u32, width: u32, height: u32, format: wgpu::TextureFormat)
+        -> (wgpu::Texture, wgpu::BindGroup) {
+        let res = self.resources_mut();
+        if let Some((_, tex, group)) = res.liquid_crops.iter().find(|(k, tex, _)| *k == key &&
+            tex.width() == width && tex.height() == height && tex.format() == format) {
+            return (tex.clone(), group.clone());
+        }
+        let tex = res.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("control backdrop"),
+            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+            format, usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let view = tex.create_view(&Default::default());
+        let group = res.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("control backdrop"),
+            layout: &res.bind_group_layouts.texture,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&res.atlas_sampler) },
+            ],
+        });
+        if res.liquid_crops.len() >= 8 { res.liquid_crops.remove(0); }
+        res.liquid_crops.push((key, tex.clone(), group.clone()));
+        (tex, group)
+    }
+
     fn record_frame(
         &mut self,
         scene: &Scene,
@@ -1546,14 +1599,41 @@ impl WgpuRendererCore {
                 ..Default::default()
             });
 
+            let mut panes = Vec::new();
             for batch in scene.batches() {
                 match batch {
-                    PrimitiveBatch::Quads(range) => self.draw_instances(
-                        &instance_bindings.quads,
-                        &self.resources().pipelines.quads,
-                        instance_range(range),
-                        &mut pass,
-                    ),
+                    PrimitiveBatch::Quads(range) => {
+                        let mut start = range.start;
+                        let frame = frame_view.texture();
+                        if frame.usage().contains(wgpu::TextureUsages::COPY_SRC) {
+                            for i in range.clone() {
+                                let Some([x, y, w, h]) = scene.quads[i].backdrop_crop(frame.width(), frame.height()) else { continue };
+                                self.draw_instances(&instance_bindings.quads, &self.resources().pipelines.quads,
+                                    instance_range(start..i), &mut pass);
+                                drop(pass);
+                                let key = scene.quads[i].backdrop_key();
+                                let (crop, group) = self.glass_crop(key, w, h, frame.format());
+                                panes.push((key, group.clone()));
+                                let mut src = frame.as_image_copy();
+                                src.origin = wgpu::Origin3d { x, y, z: 0 };
+                                encoder.copy_texture_to_texture(src, crop.as_image_copy(), crop.size());
+                                pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                                    label: Some("draw glass"),
+                                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                                        view: frame_view, resolve_target: None, depth_slice: None,
+                                        ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+                                    })],
+                                    ..Default::default()
+                                });
+                                pass.set_bind_group(2, &group, &[]);
+                                self.draw_instances(&instance_bindings.quads, &self.resources().pipelines.liquid,
+                                    instance_range(i..i+1), &mut pass);
+                                start = i+1;
+                            }
+                        }
+                        self.draw_instances(&instance_bindings.quads, &self.resources().pipelines.quads,
+                            instance_range(start..range.end), &mut pass);
+                    }
                     PrimitiveBatch::Shadows(range) => self.draw_instances(
                         &instance_bindings.shadows,
                         &self.resources().pipelines.shadows,
@@ -1603,13 +1683,21 @@ impl WgpuRendererCore {
                         &mut pass,
                     ),
                     PrimitiveBatch::MonochromeSprites { texture_id, range } => {
-                        self.draw_sprites(
-                            &instance_bindings.monochrome_sprites,
-                            texture_id,
-                            &self.resources().pipelines.mono_sprites,
-                            instance_range(range),
-                            &mut pass,
-                        )?;
+                        let sprites = &scene.monochrome_sprites;
+                        let mut start = range.start;
+                        while start < range.end {
+                            let key = sprites[start].pad & 0x7fff_ffff;
+                            let mut end = start + 1;
+                            while end < range.end && (sprites[end].pad & 0x7fff_ffff) == key { end += 1; }
+                            let pipelines = &self.resources().pipelines;
+                            let pipeline = if let Some((_, group)) = panes.iter().rev().find(|(k, _)| *k == key) {
+                                pass.set_bind_group(3, group, &[]);
+                                &pipelines.glass_icons
+                            } else { &pipelines.mono_sprites };
+                            self.draw_sprites(&instance_bindings.monochrome_sprites, texture_id,
+                                pipeline, instance_range(start..end), &mut pass)?;
+                            start = end;
+                        }
                     }
                     PrimitiveBatch::SubpixelSprites { texture_id, range } => {
                         let resources = self.resources();

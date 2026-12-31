@@ -200,38 +200,45 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
             }
         }
     }
-    if (system) {
-        var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
-            mutableStateOf(TextFieldValue(text, TextRange(text.length)))
-        }
-        val field = remember { FocusRequester() }
-        val keyboard = LocalSoftwareKeyboardController.current
-        fun close() { keyboard?.hide(); system = false }
-        fun search() {
-            val q = query.text.trim()
-            if (q.isNotEmpty()) { close(); go(q) }
-        }
-        AlertDialog(
-            onDismissRequest = { close() },
-            title = { Text("Search YouTube") },
-            text = {
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth().focusRequester(field),
-                    singleLine = true, placeholder = { Text("Videos, channels or links") },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { search() }),
-                )
-                LaunchedEffect(Unit) {
-                    field.requestFocus()
-                    androidx.compose.runtime.withFrameNanos { }
-                    keyboard?.show()
-                }
-            },
-            confirmButton = { TvPill("Search", icon = com.streamtube.app.ui.icons.AppIcons.SearchBold) { search() } },
-            dismissButton = { TvPill("Cancel") { close() } },
-        )
+    if (system) TvSystemSearch(text) { result ->
+        system = false
+        if (result != null) go(result)
     }
+}
+
+/** Real editable field for TV input methods, including remote keyboard dictation. */
+@Composable
+internal fun TvSystemSearch(text: String, title: String = "Hi, I'm Sky", onDone: (String?) -> Unit) {
+    var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(text, TextRange(text.length)))
+    }
+    val field = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun close() { keyboard?.hide(); onDone(null) }
+    fun search() {
+        val q = query.text.trim()
+        if (q.isNotEmpty()) { keyboard?.hide(); onDone(q) }
+    }
+    AlertDialog(
+        onDismissRequest = { close() },
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = query, onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth().focusRequester(field),
+                singleLine = true, placeholder = { Text("Videos, channels or links") },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { search() }),
+            )
+            LaunchedEffect(Unit) {
+                field.requestFocus()
+                androidx.compose.runtime.withFrameNanos { }
+                keyboard?.show()
+            }
+        },
+        confirmButton = { TvPill("Search", icon = com.streamtube.app.ui.icons.AppIcons.SearchBold) { search() } },
+        dismissButton = { TvPill("Cancel") { close() } },
+    )
 }
 
 @Composable

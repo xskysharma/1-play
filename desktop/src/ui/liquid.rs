@@ -1,6 +1,5 @@
 //! The one place for the look of the app's glass: its colours, radii, rims and the marks on it.
-//! GPUI has no blur behind an element, so a pane that lies over a page is denser than one that
-//! stands on the window's own backdrop.
+//! Navigation samples a control-sized crop on compatible Direct3D and WGPU surfaces.
 use super::*;
 
 /// Panes that hold a whole part of the window: the sidebar, dialogs.
@@ -12,7 +11,7 @@ pub const LENS_RADIUS: f32 = 12.;
 /// Free space around a floating pane.
 pub const GAP: f32 = 10.;
 /// Height of the bar at the foot of a narrow window, as on the phone.
-pub const BAR_HEIGHT: f32 = 52.;
+pub const BAR_HEIGHT: f32 = 44.;
 
 /// Contrast of two solid colours, from 1 to 21.
 pub fn contrast(a: Hsla, b: Hsla) -> f32 {
@@ -95,27 +94,30 @@ fn soft(color: Hsla, y: f32, blur: f32, spread: f32) -> BoxShadow {
 }
 
 impl Pal {
+    // Resolve translucent theme colours over the page before adding the bevel.
+    // Both gradient stops also participate in the palette's text contrast checks.
+    fn tile_face(&self) -> [Hsla; 2] {
+        let ground = over(self.surface, self.bg);
+        let shadow = if self.dark { black().opacity(0.08) } else { hsla(0.60, 0.28, 0.36, 0.04) };
+        [over(white().opacity(if self.dark { 0.045 } else { 0.48 }), ground), over(shadow, ground)]
+    }
+
     /// Raised matte surface. The light comes from the top left. Shadows
     /// paint outside the card without changing the virtual list's measurements.
     pub(super) fn relief<E: Styled>(&self, d: E) -> E {
         let highlight = white().opacity(if self.dark { 0.12 } else { 0.88 });
         let shade = if self.dark { black().opacity(0.46) } else { hsla(0.60, 0.28, 0.36, 0.23) };
-        let top = over(white().opacity(if self.dark { 0.045 } else { 0.48 }), self.surface);
-        let base = over(shade.opacity(0.18), self.surface);
-        let mut shadows = vec![
+        let [top, base] = self.tile_face();
+        let d = d.bg(linear_gradient(155., linear_color_stop(top, 0.), linear_color_stop(base, 1.)));
+        // Build only the rim on compact PCs. Most feed frames draw many tiles.
+        if crate::memory::compact() {
+            return d.shadow(vec![edge(highlight, 1., 1.)]);
+        }
+        d.shadow(vec![
             BoxShadow { offset: point(px(2.), px(4.)), ..soft(shade, 4., 9., -2.) },
             edge(highlight, 1., 1.),
-        ];
-        if !crate::memory::compact() {
-            shadows.push(BoxShadow { offset: point(px(-2.), px(-3.)), ..soft(highlight, -3., 8., -2.) });
-        }
-        let d = d.bg(linear_gradient(155., linear_color_stop(top, 0.), linear_color_stop(base, 1.)));
-        // Compact mode avoids blurred shadows on every virtualized feed card.
-        if crate::memory::compact() {
-            d.shadow(vec![edge(highlight, 1., 1.)])
-        } else {
-            d.shadow(shadows)
-        }
+            BoxShadow { offset: point(px(-2.), px(-3.)), ..soft(highlight, -3., 8., -2.) },
+        ])
     }
 
     /// Opaque, rounded floating player with one short shadow. Do not tint the
@@ -325,7 +327,7 @@ impl Pal {
         let lit = |c: Hsla| over(self.accent2.opacity(self.light * 0.85), over(self.accent.opacity(self.light), c));
         let base: Hsla = if self.dark { rgb(0x15161b).into() } else { rgb(0xf7f7fa).into() };
         let pages = if self.light == 0. { vec![self.bg] } else { vec![self.bg, lit(self.bg), lit(self.glow)] };
-        let mut out = Vec::new();
+        let mut out = Vec::from(self.tile_face());
         if self.light > 0. {
             // the sidebar over its picture, at the clearest
             let veil = over(base.opacity(VEIL_CLEAR), glass_limit(self.dark));
@@ -449,39 +451,62 @@ pub fn smoked<E: Styled>(d: E) -> E {
         .border_1().border_color(white().opacity(0.24))
 }
 
-// A neutral smoked lens keeps white symbols stable over light pages, dark
-// pages and artwork. Use a translucent gradient, avoiding a scene readback.
+// These are the fallback stops on render targets that disallow copying.
 fn navigation_body(glass: bool, dark: bool) -> [Hsla; 2] {
-    let c = |rgb_value, alpha| Hsla::from(rgb(rgb_value)).opacity(alpha);
-    match (glass, dark) {
-        (true, true) => [c(0x101015, 0.76), c(0x030306, 0.72)],
-        (true, false) => [c(0x19191e, 0.78), c(0x07070b, 0.74)],
-        (false, true) => [c(0x242429, 1.), c(0x101014, 1.)],
-        (false, false) => [c(0x393940, 1.), c(0x222229, 1.)],
+    if glass {
+        [black().opacity(0.20), black().opacity(0.28)]
+    } else if dark {
+        [rgb(0x242429).into(), rgb(0x101014).into()]
+    } else {
+        [rgb(0xffffff).into(), rgb(0xf0f1f3).into()]
     }
 }
 
-pub fn navigation_ink(_dark: bool) -> Hsla {
-    white()
+pub fn on_backdrop(ground: Hsla) -> bool {
+    contrast(white(), ground) >= contrast(black(), ground)
+}
+
+pub fn navigation_ink(dark: bool) -> Hsla {
+    if dark { white() } else { black() }
+}
+
+/// Moving imagery has no stable background colour. A one-pixel opposing
+/// contour keeps the path readable when it crosses from dark to bright.
+pub fn search_orbit(size: f32) -> Div {
+    div().relative().flex().flex_none().size(px(size)).rounded_full().items_center().justify_center()
+        .border(px(1.)).border_color(rgb(0xa4ecff)).shadow(vec![edge(black().opacity(0.68), 0., 1.)])
+        .child(div().size(px(size - 3.)).rounded_full().border(px(3.)).border_color(rgb(0x159ee0)))
+        .child(div().absolute().top(px(1.)).left(px(size * 0.30)).w(px(size * 0.4))
+            .h(px(1.5)).rounded_full().bg(white().opacity(0.84)))
+}
+
+/// Use opposing edges for the icon over a moving feed.
+pub fn navigation_mark(name: &str, size: impl Into<Length> + Clone, dark: bool) -> Div {
+    let ink = navigation_ink(dark).backdrop_ink(false);
+    let rim = navigation_ink(!dark).backdrop_ink(true);
+    let mut d = div().flex().relative().flex_none().size(size);
+    for (x,y) in [(0., -1.), (1., 0.), (0., 1.), (-1., 0.)] {
+        d = d.child(icon(name).absolute().left(px(x)).top(px(y)).size_full().text_color(rim));
+    }
+    d.child(icon(name).size_full().text_color(ink))
 }
 
 pub fn navigation_lens(dark: bool) -> Background {
-    let ink = navigation_ink(dark);
-    linear_gradient(180., linear_color_stop(ink.opacity(0.15), 0.), linear_color_stop(ink.opacity(0.085), 1.))
+    let ink = if dark { white() } else { Hsla::from(rgb(0xe3ecff)) };
+    linear_gradient(180., linear_color_stop(ink.opacity(0.25), 0.), linear_color_stop(ink.opacity(0.12), 1.))
 }
 
 /// Independently toggle glass on the dock and top-right controls in any page theme.
 pub fn navigation_chrome<E: Styled>(d: E, glass: bool, dark: bool) -> E {
     let [top, bottom] = navigation_body(glass, dark);
-    let rim = white().opacity(if glass { 0.27 } else { 0.16 });
+    let rim = navigation_ink(dark).opacity(if glass { 0.25 } else { 0.16 });
+    let fill = linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(bottom, 1.));
     let d = d.rounded_full().border_1()
-        .bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(bottom, 1.)))
+        .bg(if glass { fill.with_liquid_backdrop() } else { fill })
         .border_color(rim).text_color(navigation_ink(dark));
-    // One small zero-radius edge and a bounded shadow, no full-window blur. Compact
-    // systems omit both shadows but retain the frosted stops and contrasting ink.
+    // The renderer adds the rim. Compact systems skip the outer shadow.
     if glass && !crate::memory::compact() {
-        d.shadow(vec![edge(white().opacity(0.26), 0., 1.),
-            soft(black().opacity(if dark { 0.22 } else { 0.12 }), 3., 8., -2.)])
+        d.shadow(vec![soft(black().opacity(if dark { 0.26 } else { 0.15 }), 4., 14., -2.)])
     } else { d }
 }
 
@@ -491,7 +516,7 @@ pub fn navigation_button(id: impl Into<ElementId>, name: &str, dark: bool) -> St
         .size_10().rounded_full().cursor_pointer().text_color(ink)
         .hover(move |s| s.bg(ink.opacity(0.11)))
         .active(move |s| s.bg(ink.opacity(0.12)))
-        .child(icon(name).text_color(ink))
+        .child(navigation_mark(name, px(19.), dark))
 }
 
 /// Independent rounded-square control over the page, with a constant-contrast material.
@@ -499,9 +524,9 @@ pub fn navigation_squircle(id: impl Into<ElementId>, name: &str, glass: bool, da
     let ink = navigation_ink(dark);
     navigation_chrome(div().id(id.into()).flex().flex_none().items_center().justify_center()
         .size(rems(3.)).cursor_pointer().text_color(ink), glass, dark)
-        .rounded(rems(1.0))
+        .rounded_full()
         .hover(move |s| s.border_color(ink.opacity(0.24))).active(move |s| s.border_color(ink.opacity(0.45)))
-        .child(icon(name).size(rems(1.55)).text_color(ink))
+        .child(if name == "search" { search_orbit(23.) } else { navigation_mark(name, rems(1.45), dark) })
 }
 
 pub fn glass_tile(name: &str, size: f32, _cx: &App) -> Div {
@@ -577,10 +602,21 @@ mod tests {
     }
 
     #[test]
+    fn titles_and_channel_labels_contrast_with_both_tile_stops() {
+        every_look(|p, name| {
+            for face in p.tile_face() {
+                assert!(contrast(p.text, face) >= 4.5, "title ({name})");
+                assert!(contrast(p.text2, face) >= 4.5, "channel ({name})");
+            }
+        });
+    }
+
+    #[test]
     fn navigation_is_legible_on_both_page_themes() {
         for glass in [true, false] {
             for dark in [true, false] {
                 let ink = navigation_ink(dark);
+                if glass { assert_eq!(navigation_body(true, true), navigation_body(true, false)); }
                 for behind in [white(), black(), rgb(0x808080).into(), rgb(0xff92bc).into(), rgb(0x08bde5).into()] {
                     for stop in navigation_body(glass, dark) {
                         assert_eq!(stop.a < 1., glass);
@@ -588,7 +624,9 @@ mod tests {
                         // Include stacked gesture and hover tints, not just resting controls.
                         for tint in [0., 0.08, 0.11, 0.12, 0.15, 0.22] {
                             let active = over(ink.opacity(tint), ground);
-                            assert!(contrast(ink, active) >= 4.5, "navigation glass={glass}, dark={dark}: {}", contrast(ink, active));
+                            let foreground = if glass { navigation_ink(on_backdrop(active)) } else { ink };
+                            assert!(contrast(foreground, active) >= 4.5, "navigation glass={glass}, dark={dark}: {}", contrast(foreground, active));
+                            assert!(contrast(ink, navigation_ink(!dark)) >= 20.);
                         }
                     }
                 }

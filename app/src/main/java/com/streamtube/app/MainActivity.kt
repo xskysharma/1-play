@@ -131,6 +131,12 @@ class MainActivity : ComponentActivity(), ActivityHooks {
     private fun handleIntent(intent: Intent?) {
         intent ?: return
         val link = when (intent.action) {
+            // A remote or assistant may deliver a completed search instead of a key.
+            // Keep it as text, even when the words look like a deep link.
+            Intent.ACTION_SEARCH, android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH -> if (television) {
+                val query = intent.getStringExtra(android.app.SearchManager.QUERY)?.trim()?.take(512)
+                if (query.isNullOrBlank()) "streamtube://open/search" else "streamtube://open/search?q=" + android.net.Uri.encode(query)
+            } else null
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let { t -> Regex("https?://\\S+").find(t)?.value ?: t }?.also {
                 val seen = getSharedPreferences("links", MODE_PRIVATE)
                 if (!television && isYouTubeLink(it) && com.streamtube.app.ui.LinkSetup.ours(this) == false && !seen.getBoolean("told", false)) {
@@ -165,6 +171,18 @@ class MainActivity : ComponentActivity(), ActivityHooks {
     }
 
     // ------------------------------------------------------------ media session
+
+    // Only respond to events delivered to our foreground window. Fire OS can reserve
+    // the Alexa key entirely, in which case the on-screen microphone is the entry point.
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (television && event.keyCode == android.view.KeyEvent.KEYCODE_VOICE_ASSIST) {
+            if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                lifecycleScope.launch { links.emit("streamtube://open/voice") }
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
 
     /** The remote's Search key, on every page. */
     override fun onSearchRequested(): Boolean {

@@ -183,6 +183,41 @@ class TvScreensTest {
         }
     }
 
+    @Test fun nightCardsAndDockStayInsideTvEdges() {
+        val old = c.settings.current
+        val keys = com.streamtube.app.data.prefs.K
+        try {
+            runBlocking {
+                c.settings.set(keys.tvBack, "night")
+                c.settings.set(keys.tvEdge, 5)
+                c.settings.set(keys.glassTheme, true)
+            }
+            seedContinueWatching()
+            show()
+            val first = hasText(videos.first().title) and androidx.compose.ui.test.hasClickAction()
+            compose.waitUntil(timeoutMillis = 8_000) {
+                settle(100)
+                compose.onAllNodes(first).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNode(first).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+            settle(450)
+            val view = compose.activity.window.decorView
+            val card = compose.onNode(first and isFocused()).fetchSemanticsNode()
+            val b = card.boundsInRoot
+            assertTrue("Complete focused card: $b", b.left >= view.width * .05f && b.right <= view.width * .95f &&
+                b.top >= view.height * .05f && b.bottom <= view.height * .95f && b.height >= card.size.height - 2)
+            val tab = compose.onNode(hasContentDescription("Open Home")).fetchSemanticsNode().boundsInRoot
+            assertTrue("Dock within safe area: $tab", tab.bottom <= view.height * .95f + 1 && tab.height > 0)
+            shot("night_safe_home")
+        } finally {
+            runBlocking {
+                c.settings.set(keys.tvBack, old.tvBack)
+                c.settings.set(keys.tvEdge, old.tvEdge)
+                c.settings.set(keys.glassTheme, old.glassTheme)
+            }
+        }
+    }
+
     @Test fun homeWithTheRemote() {
         seedContinueWatching()
         show()

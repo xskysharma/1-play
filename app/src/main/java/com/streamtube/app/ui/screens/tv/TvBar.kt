@@ -1,7 +1,8 @@
 package com.streamtube.app.ui.screens.tv
 
 import com.streamtube.app.ui.LocalSettings
-import com.streamtube.app.ui.components.navigationSurface
+import com.streamtube.app.ui.components.clearEdge
+import com.streamtube.app.ui.components.glassInk
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -104,10 +105,10 @@ internal fun TvBar(
         val room = maxWidth - edgeX * 2
         // With a large interface the pages are icons too, all but the open one; they say their names to the remote.
         val compact = room < 760.dp
-        com.streamtube.app.ui.theme.DarkOverlay {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
             Row(
                 // One pane of glass across the top, and one light that glides along it.
-                Modifier.padding(start = edgeX + 22.dp, end = edgeX + 22.dp, top = edgeY + 9.dp).fillMaxWidth().height(52.dp).navigationSurface(RoundedCornerShape(26.dp), LocalSettings.current.glassBar)
+                Modifier.padding(start = edgeX + 22.dp, end = edgeX + 22.dp, top = edgeY + 9.dp).fillMaxWidth().height(52.dp).clearEdge(RoundedCornerShape(26.dp))
                     .lensHost(lens).padding(horizontal = 18.dp).fits(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -117,7 +118,7 @@ internal fun TvBar(
                 )
                 Spacer(Modifier.weight(1f))
                 // The remote goes left from Home to Time to spare, Search and Now playing.
-                BarPane(glass) { before.forEach { TvBarIcon(lens, it, it.key == current, Modifier.at(it.key)) } }
+                BarPane { before.forEach { TvBarIcon(lens, it, it.key == current, Modifier.at(it.key)) } }
                 Spacer(Modifier.width(8.dp))
                 kept.forEach { p ->
                     val chosen = p.key == current
@@ -125,7 +126,7 @@ internal fun TvBar(
                     if (compact && !chosen) TvBarIcon(lens, p, false, m) else TvBarName(lens, p, chosen, m)
                 }
                 Spacer(Modifier.width(8.dp)); Spacer(Modifier.weight(1f))
-                BarPane(glass) {
+                BarPane {
                     after.forEach { TvBarIcon(lens, it, it.key == current, Modifier.at(it.key)) }
                     if (download != null) Box {
                         var reached by remember { mutableStateOf(false) }
@@ -152,12 +153,10 @@ internal fun Modifier.fits() = layout { inner, limits ->
 
 /** One pane of glass under a few icons. */
 @Composable
-private fun BarPane(glass: Boolean, content: @Composable RowScope.() -> Unit) {
-    val rim = androidx.compose.ui.graphics.Color.White
-    val dark = StreamTubeTheme.extra.isDark
+private fun BarPane(content: @Composable RowScope.() -> Unit) {
     Row(
         Modifier.height(44.dp).then(
-            Modifier.background(rim.copy(alpha = if (glass) 0.09f else if (dark) 0.07f else 0.05f), CircleShape).border(1.dp, rim.copy(alpha = 0.12f), CircleShape)
+            Modifier.clearEdge(CircleShape)
         ).padding(horizontal = 3.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp), content = content,
     )
@@ -166,7 +165,7 @@ private fun BarPane(glass: Boolean, content: @Composable RowScope.() -> Unit) {
 @Composable
 private fun TvBarName(lens: TvLens, p: TvPlace, chosen: Boolean, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
-    val ink = androidx.compose.ui.graphics.Color.White
+    val ink = MaterialTheme.colorScheme.onSurface
     val glow = StreamTubeTheme.extra.glow
     Box(
         modifier.onFocusChanged { focused = it.isFocused }.lensSpot(lens).height(38.dp).clip(CircleShape)
@@ -192,7 +191,7 @@ private fun TvBarName(lens: TvLens, p: TvPlace, chosen: Boolean, modifier: Modif
 private fun TvBarIcon(lens: TvLens, place: TvPlace, chosen: Boolean, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val grow = animateFloatAsState(if (focused) 1.04f else 1f, spring(dampingRatio = 0.92f, stiffness = 520f), label = "barIcon")
-    val ink = androidx.compose.ui.graphics.Color.White
+    val ink = MaterialTheme.colorScheme.onSurface
     val rest = ink.copy(alpha = 0.92f)
     Box(contentAlignment = Alignment.Center) {
         Box(
@@ -201,7 +200,10 @@ private fun TvBarIcon(lens: TvLens, place: TvPlace, chosen: Boolean, modifier: M
                 .border(1.5.dp, ink.copy(alpha = if (focused) 0.90f else 0f), CircleShape)
                 .pressable(onClick = place.open, corner = 19.dp, highlight = false, ring = false).semantics { contentDescription = place.label; selected = chosen },
             contentAlignment = Alignment.Center,
-        ) { Icon(place.icon, null, Modifier.size(22.dp), tint = lensInk(focused, rest)) }
+        ) {
+            if (place.key == "search") com.streamtube.app.ui.components.SearchOrbit(Modifier.size(23.dp))
+            else Icon(place.icon, null, Modifier.glassInk().size(22.dp), tint = lensInk(focused, rest))
+        }
         if (focused) Tip(place.label)
     }
 }

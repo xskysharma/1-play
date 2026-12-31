@@ -1,6 +1,7 @@
 package com.streamtube.app.ui.components
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -11,11 +12,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.streamtube.app.ui.theme.StreamTubeTheme
+
+// A glass tint is only a foreground layer. Forcing its alpha to one would
+// turn the TV's faint white highlight into a solid white tile in night mode.
+internal fun reliefFace(surface: Color, background: Color): Color =
+    if (surface.alpha == 1f) surface else surface.compositeOver(background)
 
 /**
  * Top-left light, cool contact shadow and a fine bevel. The penumbra uses
@@ -29,7 +36,11 @@ internal fun Modifier.relief(
     field: Boolean = false,
 ): Modifier {
     val dark = StreamTubeTheme.extra.isDark
-    val base = surface.copy(alpha = 1f)
+    val base = reliefFace(surface, MaterialTheme.colorScheme.background)
+    if (com.streamtube.app.ui.LocalTelevision.current) {
+        val shape = RoundedCornerShape(corner)
+        return clip(shape).background(base)
+    }
     return drawWithCache {
         val radius = corner.toPx().coerceIn(0f, size.minDimension / 2f)
         val round = CornerRadius(radius)
