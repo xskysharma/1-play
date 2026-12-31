@@ -37,5 +37,5 @@ jobs:
           python3 -c "from PIL import Image" || python3 -m pip install pillow
           cp qa312/probe.mp4 .
           echo "75f84adfbbdfac6f9796a13c61a53283815c17663447ecb3c05fdd332b08fce6  probe.mp4" | sha256sum -c -
-      - name: Exercise upgrades, ART, player, recovery and frame presentation with GLES
+      - name: Exercise upgrades, ART, player, recovery and frame presentation after an emulator reboot
         run: bash qa312/run
