@@ -15,7 +15,7 @@ jobs:
     steps:
       - name: Identify the failing stage in each of two offline device runs
         run: |
-          for job in 163728485408 163728485977; do
+          for job in 163733194856 163739001847; do
             code=$(curl -sS --proto '=https' --proto-redir '=https' -L -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/xskysharma/1-play/actions/jobs/$job/logs" -o log)
             if [ "$code" != 200 ]; then echo "::warning::No log available for $job, status $code"; continue; fi
             python3 - "$job" <<'PY'
@@ -25,7 +25,7 @@ jobs:
           for row in lines.splitlines():
             if ('am_anr' in row or 'am_crash' in row or 'mresumedactivity' in row or 'topresumedactivity' in row or 'timed out' in row) and ('app.bbmtube' in row or 'activity' in row) and 'http' not in row:
               print('::notice::'+sys.argv[1]+' '+re.sub('[^a-z0-9_ .()-]',' ', row[28:])[:190])
-          tags=['device offline','device not found','emulator-5554 offline', 'app crash/anr recorded','uncaught exception','fatal exception','process changed (expected','could not verify emulator has no active network','required player ui (player) never appeared','required player ui (recovery) never appeared','required player ui (away) never appeared','java.lang.verifyerror','adb: failed to install','smoke route failed','timed out','emulator booted','network is unreachable']
+          tags=["emulator booted", "emulator not found", "emulator: error", "adb: error", "device disconnected", "android emulator version", "image not found", "process exited", "segmentation fault", "emulator api 34", "successfully installed", "emulator has not booted", "error: closed", "emulator failed", "device still authorizing", "no devices", 'device offline','device not found','emulator-5554 offline', 'app crash/anr recorded','uncaught exception','fatal exception','process changed (expected','could not verify emulator has no active network','required player ui (player) never appeared','required player ui (recovery) never appeared','required player ui (away) never appeared','java.lang.verifyerror','adb: failed to install','smoke route failed','timed out','emulator booted','network is unreachable']
           print('::notice::'+sys.argv[1]+' '+', '.join(t for t in tags if t in lines))
           PY
           done
