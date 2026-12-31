@@ -13,19 +13,18 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Identify the failing stage in each of two offline device runs
+      - name: Classify Android emulator failures by job
         run: |
-          for job in 163733194856 163739001847; do
-            code=$(curl -sS --proto '=https' --proto-redir '=https' -L -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/xskysharma/1-play/actions/jobs/$job/logs" -o log)
-            if [ "$code" != 200 ]; then echo "::warning::No log available for $job, status $code"; continue; fi
+          set -eu
+          for job in 163849710491 163742895426 163742727810; do
+            gh api "repos/xskysharma/1-play/actions/jobs/$job/logs" > log
             python3 - "$job" <<'PY'
-          import sys
-          lines=open("log", errors="ignore").read().lower()
-          import re
-          for row in lines.splitlines():
-            if any(x in row for x in ('segmentation fault','process changed (expected','adb: device', 'error: device', 'error: closed','emulator api 34','emulator booted','emulator diagnostics follow','emulator exited')) and 'http' not in row:
-              print('::notice::'+sys.argv[1]+' '+re.sub('[^a-z0-9_ .()-]',' ', row[:170])[:190])
-          tags=["emulator booted", "emulator not found", "emulator: error", "adb: error", "device disconnected", "android emulator version", "image not found", "process exited", "segmentation fault", "emulator api 34", "successfully installed", "emulator has not booted", "error: closed", "emulator failed", "device still authorizing", "no devices", 'device offline','device not found','emulator-5554 offline', 'app crash/anr recorded','uncaught exception','fatal exception','process changed (expected','could not verify emulator has no active network','required player ui (player) never appeared','required player ui (recovery) never appeared','required player ui (away) never appeared','java.lang.verifyerror','adb: failed to install','smoke route failed','timed out','emulator booted','network is unreachable']
-          print('::notice::'+sys.argv[1]+' '+', '.join(t for t in tags if t in lines))
+          import sys,re
+          lines=open('log',errors='ignore').read().lower().splitlines()
+          markers=['emulator booted','segmentation fault','emulator not found','device offline','adb: error','emulator: error','error: device','device disconnected','invalid color buffer','cannot connect','process changed','player surface','crash/anr','java.lang.verifyerror','verifier rejected','unable to resolve','signal 11','am_anr','app crash','process exited','failed to find','normal exit','am_crash','visible player','no matching','foreground','unexpected','not found','shutting down','emulator process','failed to process','error: closed','failed to bind','diagnostics follow','not observed','unable to find','anr in','exit code','failed to boot']
+          print('::notice::'+sys.argv[1]+' tags '+', '.join(t for t in markers if any(t in row for row in lines)))
+          hits=[r for r in lines if not any(k in r for k in ('http','auth','token','passw','key=','secret','signature','gradle','sdkmanager')) and any(t in r for t in markers[:-1]+['app.bbmtube.player','activitytaskmanager','player route','player not','watch route','timed out','smoke','emulator version','adb shell','uid ','failed','fatal','^error','activityresumed'])]
+          for row in hits[-22:]:
+            print('::notice::'+sys.argv[1]+' '+re.sub('[^a-z0-9_ .()-]',' ',row[:222]))
           PY
           done
