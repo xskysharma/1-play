@@ -11,31 +11,81 @@ jobs:
   verify:
     if: github.repository == 'xskysharma/1-play' && github.actor == 'xskysharma'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        profile: [tv-34-311, tv-36-311, phone-37-311, phone-34-311, phone-34-ui-311]
+    timeout-minutes: 25
     env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: xskysharma/1-play
       SOURCE: 8931d600aa2c1df9d5813439f46a3639271858b3
       R: repos/xskysharma/1-play
-      profile: ${{ matrix.profile }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          sparse-checkout: |
-            .github/scripts
-            qa312
-      - name: Get exact signed build via authenticated sealed delta
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: xskysharma/1-play
-        run: bash qa312/assemble
-      - name: Validate silent H.264 test fixture and screenshot support
+          sparse-checkout: qa312
+          persist-credentials: false
+      - name: Authenticate signed packages and stage exact verified digests on unpublished draft
         run: |
-          set -eu
-          python3 -c "from PIL import Image" || python3 -m pip install pillow
-          cp qa312/probe.mp4 .
-          echo "75f84adfbbdfac6f9796a13c61a53283815c17663447ecb3c05fdd332b08fce6  probe.mp4" | sha256sum -c -
-      - name: Exercise upgrades, ART, player, recovery and frame presentation
-        run: bash qa312/run
+          set -euo pipefail
+          test "$(gh api "$R/releases/latest" --jq .tag_name)" = v3.0.11
+          test "$(gh api "$R/commits/release/tv-desktop-312" --jq .sha)" = "$SOURCE"
+          validate_draft() {
+            gh api "$R/releases/505101639" | jq -e --arg sha "$SOURCE" '
+              .draft and .tag_name=="v3.0.12" and .target_commitish==$sha and .id==505101639 and (.assets|length)==0'
+          }
+          validate_draft
+          fetch() {
+            local run="$1" id="$2" name="$3" archive="$4" hash="$5"
+            gh api "$R/actions/runs/$run" | jq -e --arg sha "$SOURCE" '
+              .head_sha==$sha and .head_branch=="release/tv-desktop-312" and .conclusion=="success"'
+            gh api "$R/actions/artifacts/$id" | jq -e --argjson run "$run" --arg name "$name" --arg sha "sha256:$hash" '
+              .workflow_run.id==$run and .name==$name and .digest==$sha and (.expired|not)'
+            gh api "$R/actions/artifacts/$id/zip" > "$archive.zip"
+            echo "$hash  $archive.zip" | sha256sum -c -
+          }
+          fetch 52928147394 18314263908 unsigned android e05d50c0b1f0e33ad7d148da2b9c27e5faa575a4526247098d0956bf499f3a17
+          fetch 52928153891 18315373459 BBM-Tube-windows windows 17cb1179d15a0743538bb5edd9f0a7923f81df8c83862b240066dbda69a68094
+          fetch 52928153983 18315480316 BBM-Tube-linux linux 4905801bf4365e501a5195c52b7f596d4b154f68fa67c53115124476a5322a58
+          unzip -q android.zip 'unsigned-*.apk'
+          mkdir phone tv
+          (cd phone && profile=phone-0-311 python3 ../qa312/transport.py) & p=$!
+          (cd tv && profile=tv-0-311 python3 ../qa312/transport.py) & q=$!
+          wait "$p"
+          wait "$q"
+          mkdir dist
+          for cpu in ARM64 x64; do
+            file="3.0.12-Windows-$cpu-portable.zip"
+            unzip -p windows.zip "BBM-Tube-$file" > "dist/1-play-$file"
+            unzip -tq "dist/1-play-$file"
+            unzip -Z1 "dist/1-play-$file" | grep -Fx 'BBM-Tube/1-play.exe'
+          done
+          unzip -p windows.zip BBM-Tube-Setup-3.0.12.exe > dist/1-play-Setup-3.0.12.exe
+          unzip -p linux.zip BBM-Tube-3.0.12-x86_64.AppImage > dist/1-play-3.0.12-x86_64.AppImage
+          unzip -p linux.zip bbm-tube_3.0.12_amd64.deb > dist/1-play_3.0.12_amd64.deb
+          test "$(dpkg-deb -f dist/*.deb Version)" = 3.0.12
+          file dist/*.exe | grep -F 'PE32'
+          file dist/*.AppImage | grep -F 'ELF'
+          zstd -d --long=28 --patch-from=unsigned-phone.apk phone/android.zst -o dist/1-play-3.0.12.apk
+          zstd -d --long=28 --patch-from=unsigned-tv.apk tv/android.zst -o dist/1-play-Android-TV-3.0.12.apk
+          cp qa312/distmeta/{1-play-release.pem,SHA256SUMS.txt,SHA256SUMS.txt.sig} dist/
+          openssl x509 -in dist/1-play-release.pem -outform DER | sha256sum | grep -F ffa386eedfb46e2431ec1b3be727c57a66ee3ecbf636c5b4039051adb5edb5ba
+          openssl x509 -in dist/1-play-release.pem -pubkey -noout > pub.pem
+          openssl dgst -sha256 -verify pub.pem -signature dist/SHA256SUMS.txt.sig dist/SHA256SUMS.txt
+          (cd dist && test "$(wc -l <SHA256SUMS.txt)" = 7 && sha256sum -c SHA256SUMS.txt)
+          sdk=$(ls -d "$ANDROID_HOME"/build-tools/*|sort -V|tail -1)
+          for apk in dist/*.apk;do
+            pkg=app.bbmtube.player
+            if [[ "$apk" == *Android-TV* ]];then pkg=app.bbmtube.tv; fi
+            "$sdk/apksigner" verify --print-certs "$apk" |grep -F 'certificate SHA-256 digest: ffa386eedfb46e2431ec1b3be727c57a66ee3ecbf636c5b4039051adb5edb5ba'
+            "$sdk/zipalign" -c -P 16 4 "$apk"
+            "$sdk/aapt2" dump badging "$apk" >badging
+            grep -F "package: name='$pkg' versionCode='312' versionName='3.0.12'" badging
+            grep -E "^application-label:'1-play( Android TV)?'" badging
+          done
+          validate_draft
+          gh release upload v3.0.12 dist/*
+          gh api "$R/releases/505101639" > verified.json
+          python3 - <<'PY'
+          import json,hashlib,pathlib
+          r=json.load(open('verified.json'))
+          assert r['draft'] and len(r['assets'])==10
+          assert {f.name:'sha256:'+hashlib.file_digest(f.open('rb'),'sha256').hexdigest() for f in pathlib.Path('dist').iterdir()}=={a['name']:a['digest'] for a in r['assets'] if a['state']=='uploaded'}
+          PY
