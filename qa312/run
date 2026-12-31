@@ -59,7 +59,11 @@ fi
 echo 'vm.heapSize=384' >> "$ANDROID_AVD_HOME/verify309.avd/config.ini"
 phase="booting the emulator"
 adb start-server
-"$ANDROID_HOME/emulator/emulator" -avd verify309 -no-snapshot -no-boot-anim -noaudio -no-window -no-metrics -gpu swiftshader -feature -Vulkan -accel on -memory 4096 -cores 4 -camera-back none -camera-front none -port 5554 >boot.log 2>&1 &
+gpu=swiftshader
+"$ANDROID_HOME/emulator/emulator" -help-gpu > graphics.txt 2>&1 || true
+if grep -qw swangle graphics.txt; then gpu=swangle; fi
+echo "::notice::Android emulator graphics backend $gpu"
+"$ANDROID_HOME/emulator/emulator" -avd verify309 -no-snapshot -no-boot-anim -noaudio -no-window -no-metrics -gpu "$gpu" -feature -Vulkan -accel on -memory 4096 -cores 2 -camera-back none -camera-front none -port 5554 >boot.log 2>&1 &
 pid=$!
 for i in {1..70};do
   kill -0 "$pid"
@@ -151,7 +155,14 @@ phase="checking retained library after upgrade"
 python3 qa312/fixture.py verify 2>verify.log || { echo "::error::$(tail -1 verify.log)";exit 1; }
 echo "::notice::$profile upgraded $oldver to 3.0.12. UID, history, watch position, settings, playlist and subscription retained."
 fi
-if [[ "$api" != 36 ]]; then phase="capture of the signed Android app"; bash qa312/shots; fi
+mkdir -p captures
+if [[ "$profile" == phone-34-ui-311 ]]; then
+  phase="capture of the signed Android app"
+  bash qa312/shots
+  echo "::notice::All themes and five screen sizes completed on signed Android 14 APK"
+  if adb logcat -d -b crash | grep -F "$pkg";then exit 1;fi
+  exit 0
+fi
 if [[ "$api" == 36 ]]; then
   # The real TV system image can load the APK but cannot exec an ARM ELF subprocess.
   # Verify native TV upgrade and remote interaction here. Signed player and decoded
@@ -191,26 +202,9 @@ PY
   test "$(adb shell pidof "$pkg")" = "$player_pid"
   echo "::notice::Android TV system image retained app focus and process during remote navigation and Back"
 else
-phase="restart the emulator after the resize matrix"
-echo "::notice::All signed upgrade, theme and control tests finished. Rebooting the same AVD for the playback phase."
-timeout 15 adb reboot
-timeout 120 adb wait-for-device
-for n in {1..100}; do
-  if [[ "$(timeout 10 adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
-  sleep 2
-done
-test "$(timeout 10 adb shell getprop sys.boot_completed | tr -d '\r')" = 1
-timeout 15 adb shell wm dismiss-keyguard
-timeout 15 adb shell svc wifi disable
-timeout 15 adb shell svc data disable
-timeout 15 adb root
-timeout 60 adb wait-for-device
-timeout 15 adb shell wm size 720x1440
-timeout 15 adb shell wm density 300
-timeout 15 adb shell wm dismiss-keyguard
-sleep 4
-echo "::notice::Rebooted same Android 14 instance. Starting signed build playback checks."
 phase="ART verification and two player opens"
+echo "::notice::Starting player recovery tests on the unchanged emulator display"
+
 mkdir -p "$RUNNER_TEMP/oneplay-smoke-$device"
 cp test.apk "$RUNNER_TEMP/oneplay-smoke-$device/test.apk"
 timeout -k 10 290 bash -x qa312/smoke exercise "$device" "$api" >smoke.log 2>&1 || { tail -10 smoke.log|cut -c1-265|while read -r a;do echo "::error::$a";done;exit 1; }

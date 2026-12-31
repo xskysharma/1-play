@@ -67,8 +67,10 @@ if 'android.permission.RECORD_AUDIO' in shell('dumpsys package '+pkg):
 try:
  for w,h in [(320,480),(360,380),(640,280),(800,640),(412,860)]:
   shell('am force-stop '+pkg)
+  shell('input keyevent KEYCODE_HOME')
+  time.sleep(3)
   shell(f'wm density 320; wm size {w*2}x{h*2}; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard')
-  time.sleep(2)
+  time.sleep(5)
   for key in ('Search','Search by voice'):
    buttons=home()
    if key=='Search':capture(f'{w}x{h}')
