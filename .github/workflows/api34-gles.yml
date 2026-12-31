@@ -1,0 +1,81 @@
+name: Android 14 graphics diagnostic
+on:
+  push:
+    branches: [checks/phone-targets-7458dd4]
+    paths: [.github/workflows/api34-gles.yml]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: github.repository == 'xskysharma/1-play' && github.actor == 'xskysharma'
+    name: Exact release code and playback tests on a fresh Android 14 GLES emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: phone
+            sdk: 34
+            platform: '34'
+            image: '34'
+            ram: 4096M
+            target: google_apis
+            profile: pixel_5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 354a31de4babd3944c2b070378d458252e9730f2
+          persist-credentials: false
+      - name: Confirm the release source and unmodified test script
+        run: test "$(git rev-parse HEAD)" = "354a31de4babd3944c2b070378d458252e9730f2"
+      - name: Verify hardware acceleration and enable KVM access
+        run: |
+          set -euo pipefail
+          uname -a
+          id
+          if [[ ! -c /dev/kvm ]]; then
+            echo '::error::No KVM character device on this GitHub-hosted runner. Actual emulator tests require a KVM-enabled runner; no software fallback or skipped test counts as a pass.'
+            ls -l /dev/kvm 2>&1 || true
+            exit 1
+          fi
+          ls -l /dev/kvm
+          # This VM is disposable. The udev notification is asynchronous, so
+          # apply permissions directly after the device is confirmed present.
+          sudo chmod 0666 /dev/kvm
+          ls -l /dev/kvm
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            echo '::error::Runner still lacks read/write access to /dev/kvm after permission setup.'
+            exit 1
+          fi
+          # Opening the hardware device is stronger than checking only mode bits.
+          python3 - <<'PY'
+          import fcntl, os
+          with open('/dev/kvm', 'r+b', buffering=0) as kvm:
+              version = fcntl.ioctl(kvm.fileno(), 0xAE00, 0)  # Linux KVM_GET_API_VERSION
+              if version != 12:
+                  raise SystemExit(f'Unexpected KVM API version: {version}')
+              print(f'KVM character device opened successfully, API version {version}')
+          PY
+      - name: Prepare SDK and non-minified release-mode smoke APK
+        env:
+          DEVICE: ${{ matrix.device }}
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"
+          bash .github/scripts/android-playback-smoke.sh prepare "$DEVICE"
+      - name: Exercise installed release-mode APK on emulator
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.platform }}
+          system-image-api-level: ${{ matrix.image }}
+          ram-size: ${{ matrix.ram }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          disable-linux-hw-accel: false
+          disable-animations: true
+          emulator-options: -no-window -gpu swangle -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          script: timeout 480 bash .github/scripts/android-playback-smoke.sh exercise ${{ matrix.device }} ${{ matrix.sdk }}
