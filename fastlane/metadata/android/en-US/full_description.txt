@@ -1,0 +1,9 @@
+1-play Premium is a new home for YouTube by Aakash Sharma.
+
+The quality you pick is the quality that plays. Android, Android TV, Windows and Linux, without an account, with downloads, picture-in-picture and Google Cast from your phone.
+
+Free and open source under GPL-3.0. No ads, no tracking, no account required.
+
+Developer: Aakash Sharma
+GitHub: https://github.com/xskysharma
+Twitter / X: https://x.com/xskysharma
