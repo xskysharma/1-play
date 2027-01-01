@@ -10,18 +10,18 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 
 ## About 1-play
 
-**1-play Premium is an independent YouTube player for Android, Android TV, Windows and Linux.** Follow channels without a Google account, rewind live streams, pick your exact quality, and download for offline. Subscriptions, playlists, history and the download queue stay on your device. Bring your subscriptions and playlists in once, and the app picks up where you left off.
+**1-play Premium is a home for YouTube that runs on your terms, for Android phones, Android TV, Windows and Linux.** Follow channels without a Google account, keep your subscriptions, playlists and history on your own device, and watch in the quality you choose, with no ads inside the app. It never tries to be clever at your expense: no accounts, no tracking, no lock-in, and no surprise changes to the settings you picked.
 
 ## What’s new in 1-play Premium 3.0.13  
 
-**Install 3.0.13 over 3.0.12 and keep your library.** After updating, confirm Settings → About shows Version 3.0.13.
+**Install 3.0.13 over 3.0.12 and keep your library and settings.** After updating, confirm Settings → About shows Version 3.0.13, then set your preferred quality once in Settings → Playback quality.
 
-- **Playback quality** · The quality you pick is the quality that plays. Exact quality, frame rate, captions and saved preferences apply on the next video, next launch and next day, and Auto respects the maximum you set.
-- **Live streams and chat** · Rewind a live stream on your phone, return to Live, and read live chat with the stream; streams with chat disabled say so.
-- **Phone player** · Keep watching in a corner while you browse, and cast to a TV with Google Cast, with a queue you control.
-- **Sky search and settings** · Search settings by name, turn on voice search for the channels you follow, and pick what the app tells you about.
-- **Android TV** · The same exact quality, subscriptions and library, made for the remote.
-- **Windows and Linux** · The same exact quality and library on the desktop, with the mini player, captions and downloads.
+- **Exact quality, remembered** · The quality you pick is the quality that plays, from 144p to 2160p. Your choice applies to the next video, the next launch, and tomorrow, on phone, TV, Windows and Linux. It is the release's headline fix, and it is why Settings → About should show Version 3.0.13.
+- **Google Cast from your phone** · Send a video to a Chromecast or Android TV, queue what plays next, skip or reorder from your phone, and hand the TV back cleanly. Casting is phone-only in this release; it is not on Android TV, Windows or Linux.
+- **Sky search** · Find videos, channels and playlists in one search, sorted by what you meant, with a voice option. Search results no longer hide behind what is already playing.
+- **Search inside Settings** · Type a few letters and the right setting appears, instead of hunting through screens.
+- **Live streams that behave** · Rewind a live stream to the moment you missed and return to Live without the player freezing or dropping to a lower quality. Live chat works again, and its panel takes the stream's name.
+- **Small player, same video** · The mini player keeps the same quality, captions, speed and volume when it shrinks and grows, so nothing resets when you move it.
 
 
 ### 1-play 3.0.9 on Windows and Linux
