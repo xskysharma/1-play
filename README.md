@@ -3,26 +3,26 @@
 </p>
 <h1 align="center">1-play Premium</h1>
 <p align="center"><strong>Version 3.0.13</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
-A new home for YouTube. The quality you pick is the quality that plays.<br>
+A new home for YouTube. Install over the existing app to keep your subscriptions, playlists and history.<br>
 Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</strong></a></p>
 
 <p align="center"><a href="https://github.com/xskysharma/1-play/releases/download/v3.0.13/1-play-3.0.13.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.13/1-play-Android-TV-3.0.13.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.13/1-play-Setup-3.0.13.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/releases/download/v3.0.13/1-play_3.0.13_amd64.deb"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/1-play/tree/v3.0.13">3.0.13 source</a></p>
 
 ## About 1-play
 
-**1-play is an independent YouTube player for Android, Android TV, Windows and Linux, by Aakash Sharma.** Follow channels without a Google account, rewind live streams when DVR is available, listen in the background and keep a video above other windows while you work. Your subscriptions can move between devices by QR code over your own Wi-Fi, without a cloud account.
+**1-play Premium is an independent YouTube player for Android, Android TV, Windows and Linux.** Follow channels without a Google account, rewind live streams, pick your exact quality, and download for offline. Subscriptions, playlists, history and the download queue stay on your device. Bring your subscriptions and playlists in once, and the app picks up where you left off.
 
 ## What’s new in 1-play Premium 3.0.13  
 
-**Install 3.0.13 over your existing app and keep your library. After updating, confirm Settings → About shows Version 3.0.13.**
+**Install 3.0.13 over 3.0.12 and keep your library.** After updating, confirm Settings → About shows Version 3.0.13.
 
-- **Quality** · The quality you pick is the quality that plays, on Android, Android TV, Windows and Linux.
-- **Google Cast** · Cast from your phone to your TV.
-- **Liquid Glass** · The upper controls and dock use a translucent smoked finish with white icons across Android, Android TV, Windows and Linux.  
-- **Navigation** · The dock folds down to one icon as you scroll. Tap it or reverse the scroll to expand it. 
-- **Android TV** · Reduced artwork memory use, safer remote seeking after a video change and improved playback stability. 
-- **Windows and Linux** · Improvements to window controls, playback shutdown, image caching and navigation. 
-- **Region and language** · Automatic selection uses system language and device or network country. Automatic region selection now keeps working in new installations.
+- **Playback quality** · The quality you pick is the quality that plays. Exact quality, frame rate, captions and saved preferences apply on the next video, next launch and next day, and Auto respects the maximum you set.
+- **Live streams and chat** · Rewind a live stream on your phone, return to Live, and read live chat with the stream; streams with chat disabled say so.
+- **Phone player** · Keep watching in a corner while you browse, and cast to a TV with Google Cast, with a queue you control.
+- **Sky search and settings** · Search settings by name, turn on voice search for the channels you follow, and pick what the app tells you about.
+- **Android TV** · The same exact quality, subscriptions and library, made for the remote.
+- **Windows and Linux** · The same exact quality and library on the desktop, with the mini player, captions and downloads.
+
 
 ### 1-play 3.0.9 on Windows and Linux
 
@@ -37,7 +37,7 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 </tr>
 </table>
 
-### 1-play 3.0.9 on Android
+<h3>1-play 3.0.13 on Windows and Linux</h3><table><tr><td align="center"><img src="https://raw.githubusercontent.com/xskysharma/1-play/oneplay-300/docs/images/Screenshot_2027-01-01_011524.png" alt="1-play 3.0.13 on Windows: home feed"><br><strong>Home feed</strong></td><td align="center"><img src="https://raw.githubusercontent.com/xskysharma/1-play/oneplay-300/docs/images/Screenshot_2027-01-01_011544.png" alt="1-play 3.0.13 on Windows: subscriptions"><br><strong>Subscriptions</strong></td></tr><tr><td align="center"><img src="https://raw.githubusercontent.com/xskysharma/1-play/oneplay-300/docs/images/Screenshot_2027-01-01_011607.png" alt="1-play 3.0.13 on Windows: watch page"><br><strong>Watch page</strong></td><td align="center"><img src="https://raw.githubusercontent.com/xskysharma/1-play/oneplay-300/docs/images/Screenshot_2027-01-01_011615.png" alt="1-play 3.0.13 on Windows: channel page"><br><strong>Channel page</strong></td></tr><tr><td align="center"><img src="https://raw.githubusercontent.com/xskysharma/1-play/oneplay-300/docs/images/Screenshot_2027-01-01_011634.png" alt="1-play 3.0.13 on Windows: playlist page"><br><strong>Playlist page</strong></td><td align="center"><img src="https://raw.githubusercontent.com/xskysharma/1-play/oneplay-300/docs/images/Screenshot_2027-01-01_011647.png" alt="1-play 3.0.13 on Windows: settings"><br><strong>Settings</strong></td></tr><tr><td align="center"><img src="https://raw.githubusercontent.com/xskysharma/1-play/oneplay-300/docs/images/Screenshot_2027-01-01_011721.png" alt="1-play 3.0.13 on Windows: about"><br><strong>About Version 3.0.13</strong></td></tr></table><h3>1-play 3.0.9 on Android</h3>
 
 <table>
 <tr>
@@ -50,7 +50,7 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 </tr>
 </table>
 
-## Move your subscriptions
+<h3>1-play 3.0.13 on Android</h3><table><tr><td align="center"><img src="https://raw.githubusercontent.com/xskysharma/1-play/oneplay-300/docs/images/image-0056cac3.png" alt="1-play 3.0.13 on Android: home feed" width="260"><br><strong>Home feed</strong></td><td align="center"><img src="https://raw.githubusercontent.com/xskysharma/1-play/oneplay-300/docs/images/image-56234584.png" alt="1-play 3.0.13 on Android: subscriptions" width="260"><br><strong>Subscriptions</strong></td><td align="center"><img src="https://raw.githubusercontent.com/xskysharma/1-play/oneplay-300/docs/images/image-3fa4d39f.png" alt="1-play 3.0.13 on Android: player" width="260"><br><strong>Player</strong></td></tr></table><h2>Move your subscriptions</h2>
 
 Connect both devices to the same trusted Wi-Fi. Open the QR button, show the code on one device and scan it with the other. Choose which way to copy channels, or merge both lists. Existing subscriptions stay in place. Keep the pairing code private.
 
@@ -65,7 +65,7 @@ Connect both devices to the same trusted Wi-Fi. Open the QR button, show the cod
 | [Linux DEB](https://github.com/xskysharma/1-play/releases/download/v3.0.13/1-play_3.0.13_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
 | [Linux AppImage](https://github.com/xskysharma/1-play/releases/download/v3.0.13/1-play-3.0.13-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
 
-Install the matching 3.0.13 package directly over 3.0.11 to keep your library. If you already have an Android test build with version code 310 or higher, wait for a newer release. Uninstalling to downgrade can erase your data.
+Install the matching 3.0.13 package directly over 3.0.12 to keep your library. If you already have an Android test build with version code 310 or higher, wait for a newer release. Uninstalling to downgrade can erase your data.
 
 ## Find your controls
 
